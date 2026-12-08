@@ -38,7 +38,7 @@ The firmware build (CI log, run 45457568730) reports **image 580,764 B against t
 
 The user's instruction: **remove the hidden features to reclaim as much space as possible.** They don't need to stay recoverable, but the code from before the removal gets a tag.
 
-**First, before removing anything: the user is tagging the pre-removal commit on GitHub.** The tag is `pre-strip` on `5c6ba29` (main as of 25 Nov 2026). Pushing the tag from Claude's session was refused (HTTP 403 from the git proxy; branch pushes work), so the user will create it on GitHub: Releases → Draft a new release → new tag `pre-strip`, target `main` (`5c6ba29`) → publish the release (a saved draft doesn't create the tag). Check it's there before the first removal commit: `git ls-remote --tags origin pre-strip`.
+**Done (8 Dec 2026): the tag `pre-strip` is on GitHub at `5c6ba29`, as the published release "Pre-strip".** It's the code from before any removal.
 
 Candidates, roughly biggest first. Check each before removing it.
 
