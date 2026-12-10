@@ -91,13 +91,6 @@ typedef struct {                      /* one track's runtime (interrupt only) */
     uint8_t ratchet, ratchets;        /* multiply: hits done, hits wanted */
     uint8_t flam_gap;                 /* flam: 32nds of a step to the step's own hit after the grace (0 none) */
     uint16_t pass;                    /* passes of the pattern since start (conditions, skips, ramps) */
-    /* random (PL_RAND), interrupt only: the phrase seeds, re-rolled at a generator cycle's wrap, and the
-     * pool lane's cache (pattern.h LANE_POOL) */
-    uint32_t st_seed_pit, st_seed_rh;
-    uint16_t st_cycle, st_pool_epoch;
-    uint8_t st_cyc, st_step, st_pool_lane;   /* the generator step, the step firing (ratchets reuse it), cached lane */
-    uint8_t st_cover, st_last_note, st_last_vel;   /* a pulse's covered steps repeat the note that fired */
-    uint32_t st_last_len;
     uint32_t to_next;                 /* samples to the next step, Q8 */
     uint32_t step_q8;                 /* the current step's length (ratchets, bends) */
     uint32_t rng;
@@ -149,34 +142,11 @@ typedef struct {
     uint32_t age, len, hold;          /* samples into the gap, its length, the part held flat before the ramp */
 } lane_rt_t;
 
-typedef struct {                      /* a player (per track; the arp's clock runs here) */
-    uint8_t held[16], nheld;          /* the keys down, in order */
-    uint8_t latched;                  /* hold: notes stay */
-    uint8_t arp_oct, arp_dir;
-    uint32_t arp_i;                   /* the arp's position in its cycle */
-    uint8_t arp_note;                 /* sounding arp note, 0 none */
-    uint8_t arp_vel;                  /* the last key's velocity: the arp's */
-    uint8_t arp_side;                 /* stereo: the side of the next note */
-    int8_t pan_sent;                  /* the pan last sent through the sink */
-    uint32_t arp_to_next, arp_to_off; /* Q8 */
-    uint8_t chord[SN * 2], nchord;    /* maestro: the recorded chord (up to 8 notes) */
-    uint8_t maestro_root;             /* the key playing it, 0 none */
-    uint8_t roll_i; uint32_t roll_to_next;
-    uint8_t sounding[16], nsounding;  /* notes the player holds on the engine (for their offs) */
+typedef struct {                      /* a track's keys (MiniTraxFM: LOOM-8's players, the arp, strum, hold and random, left out) */
     uint32_t phys[4];                 /* the keys physically down (bit note) */
     uint8_t nphys;
-    uint8_t roll[SN * 2], nroll;      /* maestro: the strum in its order */
-    uint8_t roll_vel;
-    uint8_t arp_wait;                 /* the first arp note waits for the grid */
     uint16_t drums_down;              /* a drum track: bit sound = its key is down (released through drum_off) */
-    uint8_t type_seen, latch_seen;    /* TP_PLAYER and TP_P4 last seen: a change lets the old player's notes go */
-    uint8_t quiet;                    /* the last key came in over MIDI: what the player plays from it is not sent */
-    uint8_t sq[SN], nsq;              /* arp: the step's notes, held with the keys for the step's length */
-    uint32_t sq_to_off;               /* Q8, NEVER none */
-    uint8_t sroll[SN * 2], nsroll;    /* strum: a step's chord in its order, rolled */
-    uint8_t sroll_i, sroll_vel;
-    uint32_t sroll_to_next, sroll_left;   /* Q8: to the next note; to the chord's end (each note's off) */
-    uint32_t sroll_tag;               /* TAG_STEP | the step's: a note's tag adds its index */
+    uint8_t quiet;                    /* the last key came in over MIDI: what it plays is not sent */
     uint32_t sent[4];                 /* the MIDI notes on out on the track's channel (bit note): their offs follow
                                        * them, MIDI OUT turned off meanwhile or not */
 } player_t;
@@ -289,7 +259,6 @@ void seq_key_midi(seq_t *s, int trk, int note, int on, int vel);
 void seq_key_all_off(seq_t *s, int trk);
 /* ALL NOTES OFF's last word: an off for every MIDI note still on out there (after the tracks' seq_key_all_off) */
 void seq_midi_notes_off(seq_t *s);
-void seq_maestro_record(seq_t *s, int trk, const uint8_t *notes, int n);   /* the maestro's chord (up to 8) */
 /* a key on the BRAIN track: the lowest key held is the chord's root, its pitch class against the key's tonic
  * (in the octave of middle C) sets the degree; the link track plays the key as pressed, in parallel */
 void seq_brain_key(seq_t *s, int note, int on);

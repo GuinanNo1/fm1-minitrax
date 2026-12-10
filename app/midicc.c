@@ -157,7 +157,7 @@ static void key_midi(int ch, int note, int on, int vel)
     if (!on) {                                     /* a release: let go from whatever counted it */
         if ((*m & MD_SREC) && srec)
             step_rec_key_up();
-        if ((*m & MD_CHORD) && cmode && !ui.chord_pool)
+        if ((*m & MD_CHORD) && cmode)
             step_chord_key_up();
         if (*m & MD_MEM)
             chord_del(note);
@@ -170,10 +170,7 @@ static void key_midi(int ch, int note, int on, int vel)
         if (*m & MD_CHORD)
             return;
         *m |= MD_CHORD;
-        if (ui.chord_pool)
-            pool_toggle(trk, ui.chord_pat % NPATT, note % 12);
-        else
-            step_chord_key(note);
+        step_chord_key(note);
         return;
     }
     if (!is_drum(trk) && !(*m & MD_MEM)) {

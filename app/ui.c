@@ -173,7 +173,6 @@ static void sound_reset(uint8_t *par, int engine)   /* the engine's defaults; MI
 static void set_tp(int trk, int p, int v)
 {
     uint8_t *par = proj.trk[trk].par;
-    int was_rand;
     if (p < 0 || p >= NTP)
         return;
     if (!is_aux(trk)) {
@@ -193,7 +192,6 @@ static void set_tp(int trk, int p, int v)
         return;
     }
     undo_sound(trk);
-    was_rand = !is_aux(trk) && !is_drum(trk) && par[TP_PLAYER] % NPL == PL_RAND;
     if (p == TP_LTYPE && !is_aux(trk)) {         /* another LFO type: a knob that means the same there keeps its
                                                   * value (wave and drift share speed, amount, dest, param); one
                                                   * that means another thing starts from its default */
@@ -237,17 +235,6 @@ static void set_tp(int trk, int p, int v)
         }
     } else
         engine_set(trk, p, v);
-    if (p == TP_PLAYER && !is_aux(trk) && !is_drum(trk) && v == PL_RAND) {
-        static const uint8_t SD[8] = {64, 32, 32, 0, 0, 16, 0, 0};   /* note, pitch, rhythm, oct down, time, length, vel, gate */
-        for (int i = 0; i < 8; i++) {                                /* a new random track makes a phrase at once */
-            par[TP_P1 + i] = SD[i];
-            engine_set(trk, TP_P1 + i, SD[i]);
-        }
-        par[TP_RUP] = 0;                                             /* (oct up) */
-        engine_set(trk, TP_RUP, 0);
-    }
-    if (was_rand && (is_drum(trk) || par[TP_PLAYER] % NPL != PL_RAND))
-        lane_pool_free(pats.lane, trk);              /* (another player, or an engine without one) */
     if (is_aux(trk))
         apply_aux(trk);
     if (p == TP_BRAIN)
@@ -748,13 +735,7 @@ static void step_toggle(int i)
         step_fresh_if_empty(st);
         step_say(s, kit_has(st, ui.dsound + 1));
     } else if (step_empty(st)) {
-        uint8_t one = 0;
-        if (pl_type(trk) == PL_RAND)
-            one = ui.nrem ? ui.rem[0] : 60;      /* (a random slot's note only sets its register: the pitch is drawn) */
-        if (one)
-            step_set_notes(st, &one, 1, 100);
-        else
-            step_set_notes(st, ui.rem, ui.nrem ? ui.nrem : 1, 100);
+        step_set_notes(st, ui.rem, ui.nrem ? ui.nrem : 1, 100);
         step_say(s, 1);
     } else {
         memset(st, 0, sizeof *st);
@@ -1135,19 +1116,6 @@ static void step_chord_key_up(void)
         ui.chord_down--;
 }
 
-/* the random pool picker's key: a pitch class of the current pattern's pool (pattern.h LANE_POOL) */
-static void pool_toggle(int trk, int pat, int pc)
-{
-    uint16_t m;
-    if (!is_seqt(trk) || is_drum(trk))
-        return;
-    m = lane_pool_get(pats.lane, trk, pat) ^ (uint16_t)(1u << pc);
-    undo_pat(trk, pat, UNDO_RUN_MS);
-    if (lane_pool_set(pats.lane, trk, pat, m) < 0)
-        say_no("NO LANE LEFT", "clear locks first");
-    else
-        mark_dirty();
-}
 
 /* ------------------------------------------------------------- keys --- */
 static void chord_add(int note)
@@ -1512,10 +1480,7 @@ static void key_down(int k)
             ui.kmode[k] = KM_STEPCHORD;
             ui.knote[k] = (uint8_t)note;
             engine_key(trk, note, 1, 127);
-            if (ui.chord_pool)
-                pool_toggle(trk, ui.chord_pat % NPATT, note % 12);
-            else
-                step_chord_key(note);
+            step_chord_key(note);
             return;
         }
         if ((ui.btn >> B_SEQ & 1u) || ui.rec_armed || seq.rec || seq.rec_wait) {   /* a keyboard: SEQ held, recording */
@@ -1656,8 +1621,7 @@ static void key_up(int k)
         break;
     case KM_STEPCHORD:
         engine_key(trk, ui.knote[k], 0, 0);
-        if (!ui.chord_pool)
-            step_chord_key_up();
+        step_chord_key_up();
         break;
     case KM_STEP: {
         int w = ordinal(WHITE_K, 16, k);
@@ -2316,7 +2280,7 @@ static void presets(int32_t e)
                                   ui.page == P_SENDS)) {
             ui.dsound = (uint8_t)((ui.dsound + d + DL_NSOUND) % DL_NSOUND);
             say("KEY", DL_SOUND_NAME[ui.dsound]);
-        } else if (!is_aux(trk) && ui.page >= P_ENGINE && ui.page <= P_PLAYERS3)
+        } else if (!is_aux(trk) && ui.page >= P_ENGINE && ui.page <= P_LFO2)
             preset_step(trk, d);
         (void)t;
         break;
@@ -3640,7 +3604,7 @@ static void save_key(int k)
     int w = ui.knote[k];
     if (w > 15)
         return;
-    if (ui.page >= P_ENGINE && ui.page <= P_PLAYERS3 && !is_aux(sel_trk())) {
+    if (ui.page >= P_ENGINE && ui.page <= P_LFO2 && !is_aux(sel_trk())) {
         act_save_preset(w);
         return;
     }
@@ -3711,13 +3675,10 @@ static void input(void)
                     ui.chord_held = ui.held;
                     ui.chord_bar = ui.bar;
                     ui.chord_pat = (uint8_t)cur_pat(sel_trk());
-                    ui.chord_pool = (uint8_t)(pl_type(sel_trk()) == PL_RAND);
                 }
                 ui.chordmode = (uint8_t)!ui.chordmode;
-                if (!ui.chordmode)
-                    ui.chord_pool = 0;
                 ui.chord_down = 0;
-                say(ui.chord_pool ? "POOL" : "CHORD", ui.chordmode ? "on" : "off");
+                say("CHORD", ui.chordmode ? "on" : "off");
                 ui.held_used = 1;
                 ui.touched = -1;
                 ui.btn_used |= m;
@@ -4573,12 +4534,9 @@ void ui_frame(void)
 {
     input();
     bt_poll();
-    if (ui.chordmode && (ui.page != P_STEPS || !is_seqt(sel_trk()) || is_drum(sel_trk()) ||
-                         (pl_type(sel_trk()) == PL_RAND) != ui.chord_pool)) {
+    if (ui.chordmode && (ui.page != P_STEPS || !is_seqt(sel_trk()) || is_drum(sel_trk())))
         ui.chordmode = 0;                        /* (chord mode lives on a melodic track's Steps page only: any way off
                                                   * it, SELECT to Bar, an engine turned kit, ends it) */
-        ui.chord_pool = 0;
-    }
     if (playing() != ui.playing) {
         ui.playing = (uint8_t)playing();
         if (!ui.playing)
