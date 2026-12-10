@@ -1,4 +1,4 @@
-# MiniTraxFM: handoff (25 Nov 2026)
+# MiniTraxFM: handoff (updated 10 Dec 2026)
 
 ## Where things stand
 
