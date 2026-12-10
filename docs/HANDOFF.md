@@ -32,26 +32,28 @@ Two more rules from the user:
 - **The one deliberate difference from the Circuit is piano-roll editing.** A piano roll in the converter is possible later.
 - Each stage goes to the website emulator for the user to try before the next starts.
 
-## Next step: reclaim flash. The user wants as much as possible removed
+## The strip (10 Dec 2026): done on branch `strip`, not yet merged
 
-The firmware build (CI log, run 45457568730) reports **image 580,764 B against the app slot 0x8DFBC = 581,564 B, so only about 800 B is free**. RAM has 2,776 B free. The Mixer and FX pages won't fit until code is removed.
+The fallback is the tag `pre-strip` (`5c6ba29`). Everything below is on branch `strip` (and `strip-engines`), pushed; **merging into main is the user's call.**
+The project format and enums are unchanged (TP_BRAIN, the brain/weave/punch patterns, EG_*/DM_* numbers stay, unused), so the converter needs no change. verify.py matches every note on I Feel Love, Blue Monday, PRODIGY Final and Out Of Space (whole songs); all host unit tests pass.
 
-The user's instruction: **remove the hidden features to reclaim as much space as possible.** They don't need to stay recoverable, but the code from before the removal gets a tag.
+Device image sizes from CI (`.github/workflows/size.yml` builds every non-main branch push), app slot 581,564 B:
 
-**Done (8 Dec 2026): the tag `pre-strip` is on GitHub at `5c6ba29`, as the published release "Pre-strip".** It's the code from before any removal.
+| Commit | Removed | Image (B) | Saved |
+| --- | --- | --- | --- |
+| baseline (main) | | 580,764 | |
+| Strip 1 | acid engine, synthesised drums (909, digisophie), 909 cymbal resources | 508,064 | 72,700 |
+| Strip 2 | weave | 499,988 | 8,076 |
+| Strip 3 | throws / punch-in FX, loops, fills | 492,008 | 7,980 |
+| Strip 4 | players (arp, strum, hold, random, pitch pool) | 480,164 | 11,844 |
+| Strip 5 | conductor chords/follow/link/routing (key and scale kept for Scales) | 473,136 | 7,028 |
+| `strip-engines` (off Strip 2) | jacquard + wavetables, rayon, bellows, cane, voile: synth tracks knit only | 428,716 vs 499,988 | 71,272 |
 
-Candidates, roughly biggest first. Check each before removing it.
+Strip 5 leaves about **108 KB free** (RAM free 14,128 B). With the engines branch on top it would be roughly 175 KB free. **Open decision for the user: keep the extra synth engines or not.** If not, merge `strip-engines` onto `strip`.
 
-1. **The acid engine:** `app/dsp/bass303.c` (1,049 lines) plus `bass303.h`. `EG_ACID` isn't allowed on any track (`mt_engine_ok` in `app/app.h` allows only KNIT, RAYON, JACQUARD, BELLOWS, CANE and VOILE). Also remove the other disallowed engines' code in `synth.c` and `engine.c`: acid, sample, slice, midi, and any engine besides those six.
-2. **Factory drum synthesis:** `app/dsp/d909.c` (740 lines) and the analog/909 models in `drumline.c`. Drum keys are sample-only (`DM_SAMPLE`; `set_tp` refuses anything else). Dropping them also frees the **resource region's 909 cymbals** (`fm1.toml` resources and `app/res.c`; the large type also lives there). Check `digisophie.c` (388 lines) the same way.
-3. **The conductor/brain** (`AUX_BRAIN`, about 160 references to "brain"), **weave** (`AUX_WEAVE`, about 110), **punch/throw** (`AUX_PUNCH`), the **FX aux tracks** (`AUX_FX1/2`: but check whether reverb and delay live there before cutting, since the FX page needs them), **players** (`PL_*`), **tricks/components** (`comp_*`, "trick"). These are spread across `seq/seq.c`, `ui.c`, `pages.c`, `engine.c` and `project.c`.
-4. **Unused pages** in `pages.c` and `ui.c`: the weave steps, step pool, chord page, P_STATUS, the lock pages, the aux engine pages, and the old `draw_steps_as` cells. The old cell view still draws aux tracks and chord mode; SEQ now draws `draw_roll`, `draw_dgrid` and `draw_patset`.
-5. `app/dsp/bench.c` is compiled in (`o2` list in `fm1.toml`) but should be empty unless `XY_BENCH=1`. Confirm it costs nothing.
-6. `app/bt.c`, `app/midicc.c`: keep unless the user agrees to drop them (MIDI matters for the MIDI 1/2 tracks).
+Important: code space and song space are separate flash areas. Freed code room is for the new UI; more songs need a flash-map change (raise NPROJ in app.h, and/or give the resource region's ~72 KB now unused, since only the 16 KB large fonts remain at APP_RES_BASE 0xAB000, to the projects pool).
 
-**Project format:** removing tracks or parameters changes `proj_t` and the backup layout. Then bump `PROJ_MAGIC` and `APP_BACKUP_MAGIC` in `app/app.h` and update the converter (`tools/ct2mtx/consts.py`, whose `check()` compares against the headers, and the `mt*` host import commands in `app/host.c`). Re-run `tools/ct2mtx/verify.py` on the test packs afterwards.
-
-**Measuring size:** the device toolchain only runs in CI (the shared builder `zvenson/fm1-build`). Push, then read it with `gh run view <id> -R GuinanNo1/fm1-minitrax --log | grep " ok  *image"`. The host build is only a rough guide to relative size.
+Leftovers still in the code: the old step cells (`draw_steps_as`, `draw_step_chord`), P_STATUS, pool lanes in pattern.c, the engine's s_pan sink, TP_BRAIN's "follow" name in synth.c. Several LOOM scenarios in tests/scenarios use removed commands (demo_cmds.xy, recknob.xy, pages.xy): rewrite or delete.
 
 ## How to build and test locally
 
