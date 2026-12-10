@@ -12,7 +12,6 @@
 #include "seq/seq.h"
 #include "dsp/synth.h"
 #include "dsp/drumline.h"
-#include "dsp/d909.h"                 /* d909_res_get, d909_res_ok: the 909 cymbals' samples (the resource region) */
 #include "dsp/fx.h"
 
 extern seq_t seq;
@@ -95,7 +94,6 @@ extern volatile uint8_t eng_voices, eng_voices_max;      /* sounding, and the gu
 extern volatile uint16_t eng_quiet;                      /* blocks in a row the output stayed under -60 dB (to 65535) */
 extern volatile uint32_t eng_guard_count;
 extern volatile uint8_t eng_usb_stereo;            /* Setup's USB AUDIO stereo: tracks 1..8 not sent (no taps) */
-extern volatile uint32_t eng_acid_lite_count;      /* the 303s switched to lite (engine.c ACID_LITE_ON) */
 extern volatile uint16_t eng_heals;                      /* NaNs caught in the mix: the states cleared */
 extern volatile uint32_t eng_punch_drum, eng_punch_mel;  /* the FX in effect */
 extern volatile float eng_pump_db;                       /* the master's pump: its duck now, dB (the Master out page) */

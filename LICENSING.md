@@ -1,13 +1,13 @@
 # LOOM-8 licensing
 
 LOOM-8 is free software, file by file: each file says its licence in its first lines (`SPDX-License-Identifier`).
-Most are under the Mozilla Public License, version 2.0 (`MPL-2.0`, full text in `LICENSE`); the acid engine
-(`app/dsp/bass303.c`, `bass303.h`) and the 909 kit models (`app/dsp/d909.c`, `d909.h`) are under the GNU General
-Public License, version 3 only (`GPL-3.0-only`, full text in `COPYING`). The firmware and the browser emulator are built with it, so each, as a whole, is under **GPL-3.0-only**
-(the MPL-2.0 files may be combined with GPL-3.0 code: MPL-2.0 section 3.3, none of them is marked "Incompatible With
-Secondary Licenses"), and its whole source must be available under it when you distribute it. Each MPL-2.0 file stays
-MPL-2.0 on its own: take it out of LOOM-8 and it is MPL-2.0 again. A build that linked JieLi's binary libraries
-(`ble_stack = "jieli"`, WiFi) could not include the acid engine: it would have to leave it out.
+Most are under the Mozilla Public License, version 2.0 (`MPL-2.0`, full text in `LICENSE`).
+
+**MiniTraxFM (December 2026):** LOOM-8's GPL-3.0-only parts, the acid engine (`app/dsp/bass303.c`) and the 909 kit
+models (`app/dsp/d909.c`), are left out of MiniTraxFM, as are the 909 cymbals, the x drum models, sophie and clang
+(digisophie): the drum tracks play samples only. The firmware itself is therefore under **MPL-2.0**. The rows and
+notes below that describe those parts are kept as LOOM-8's history; they are no longer in this firmware. (The
+factory closed hat, below, is still GPL-3.0: it lives in the sample bank and the emulator, not in the firmware.)
 
 LOOM-8 was GPL-3.0-only up to 0.7. Its author relicensed it to MPL-2.0 for 0.8, so that it can link JieLi's
 Bluetooth libraries (binary only), as fm1-base allows a firmware to. It now runs Bluetooth on fm1-base's own stack

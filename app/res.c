@@ -28,5 +28,3 @@ static const uint8_t *res_section(uint32_t t, uint32_t *len)
     }
     return 0;
 }
-/* the 909 cymbals' samples (dsp/d909.c d909_res_get) */
-static const uint8_t *res_samples(uint32_t *len) { return res_section(RES_TAG('N', '9', 'S', '1'), len); }
