@@ -186,10 +186,9 @@ static const char *const CLOCK_ROW[SEQ_NCLK] = {"internal", "sends", "receives"}
 static const char *const METRO_NAME[3] = {"off", "rec", "on"};
 static const char *const ONOFF[2] = {"off", "on"};
 static const char *const LINK_NAME[9] = {"off", "T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8"};
-static const char *const FOLLOW_NAME[NBM] = {"no", "diatonic", "transpose", "harmony", "ch. deg"};
 static const char *const CORE2_NAME[4] = {"one core", "two cores", "lost", "barred"};
 static const char *const USBA_NAME[3] = {"follows knob", "full", "stereo"};
-static const char *const BRAIN_KNOB[3] = {"key", "scale", "link"};
+static const char *const BRAIN_KNOB[2] = {"key", "scale"};
 
 /* the keys: 0 = F3; the white and the black ones in order */
 static const uint8_t WHITE_K[16] = {0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26};
@@ -278,7 +277,7 @@ static struct {
 enum { LK_KNOB, LK_MORE, LK_ACTION, LK_PICK, LK_NOTE, LK_HEAD };   /* LK_NOTE: a line that says what to do; LK_HEAD:
                                                                     * a section's name (neither ever picked) */
 enum { A_CLEAR_NOTES, A_CLEAR_LOCKS, A_CLEAR_BOTH, A_COPY_PAT, A_PASTE_PAT, A_ROT_FWD, A_ROT_BACK, A_DUP_BAR,
-       A_ENGINE, A_PRESET, A_SCRAMBLE, A_SAVE_PRESET, A_INIT, A_FOLLOW, A_INSERT_SLOT, A_DELETE_SLOT, A_CLEAR_SONG,
+       A_ENGINE, A_PRESET, A_SCRAMBLE, A_SAVE_PRESET, A_INIT, A_INSERT_SLOT, A_DELETE_SLOT, A_CLEAR_SONG,
        A_PLAY_SONG, A_LOAD_PROJ, A_NEW_PROJ, A_USB_AUDIO, A_CLEAR_SCENE, A_PANIC, A_EFFECT, A_REMOVE_NOTE,
        A_COUNT_IN, A_PLAYMODE, A_FTYPE, A_FX_HP, A_FX_LP, A_FX_SEND, A_THEME, A_PUMP_BY, A_PUMP_REL,
        A_PUMP_ACC, A_LEVEL, A_SCENE_AT, A_SAVE_TO, A_AUTOSAVE, A_RANDOM_SOUNDS, A_MIDI_OUT, A_COPY_BAR,
@@ -289,7 +288,7 @@ enum { A_CLEAR_NOTES, A_CLEAR_LOCKS, A_CLEAR_BOTH, A_COPY_PAT, A_PASTE_PAT, A_RO
        A_SHIFT, A_LARGE_TYPE, A_CC_IN, A_FX_WIDTH, NACTIONS };
 static const char *const ACTION_NAME[NACTIONS] = {
     "CLEAR NOTES", "CLEAR LOCKS", "CLEAR NOTES AND LOCKS", "COPY PATTERN", "PASTE PATTERN", "ROTATE FORWARD",
-    "ROTATE BACK", "DUPLICATE BAR", "ENGINE", "PRESET", "SCRAMBLE", "SAVE AS PRESET", "RESET SOUND", "FOLLOWS CONDUCTOR",
+    "ROTATE BACK", "DUPLICATE BAR", "ENGINE", "PRESET", "SCRAMBLE", "SAVE AS PRESET", "RESET SOUND",
     "INSERT SLOT", "DELETE SLOT", "CLEAR SONG", "PLAY SONG", "LOAD PROJECT", "NEW PROJECT", "USB AUDIO", "CLEAR SCENE",
     "ALL NOTES OFF", "EFFECT", "REMOVE", "COUNT-IN", "PLAY MODE", "FILTER TYPE", "HIGH-PASS", "LOW-PASS",
     "TO FX II", "THEME", "PUMP BY", "RELEASE", "ACCENT", "MASTER LEVEL", "SCENES SWITCH", "SAVE TO", "AUTOSAVE",
@@ -303,7 +302,7 @@ static const char *const CLEAR_WHAT[3] = {"notes", "locks", "notes and locks"};
 static int pick_sets(int a)
 {
     switch (a) {
-    case A_FOLLOW: case A_USB_AUDIO: case A_COUNT_IN: case A_THEME: case A_LARGE_TYPE: case A_PLAYMODE: case A_FTYPE:
+    case A_USB_AUDIO: case A_COUNT_IN: case A_THEME: case A_LARGE_TYPE: case A_PLAYMODE: case A_FTYPE:
     case A_FX_HP: case A_FX_LP: case A_FX_SEND: case A_PUMP_BY: case A_PUMP_REL: case A_PUMP_ACC: case A_LEVEL:
     case A_SCENE_AT: case A_AUTOSAVE: case A_MIDI_OUT: case A_CC_OUT: case A_SCENES_OUT: case A_MIDI_CC:
     case A_USB_HOST: case A_KIT_FILTER: case A_CC_IN: case A_FX_WIDTH:
@@ -614,8 +613,6 @@ static const char *page_name_of(int p, int trk)
         return "Kit env";
     if (is_drum(trk) && p == P_PLAY2)
         return "Sends";
-    if (trk == AUX_BRAIN && p == P_SUB)
-        return "Follow";
     if (trk < NTRK && p == P_SUB && proj.trk[trk].par[TP_ENGINE] == EG_SAMPLE)
         return "Loop";
     if ((is_drum(trk) || is_midi(trk)) && p == P_SUB)
@@ -692,7 +689,7 @@ static int group_n(int g)
 {
     int trk = sel_trk(), b = PAGE_BTN[g].btn;
     if (b == B_EDIT)                                 /* (grp_page: the conductor's Sub third; a kit, an FX track: two) */
-        return trk == AUX_PUNCH ? 1 : trk == AUX_BRAIN ? 3 : is_aux(trk) ? 2
+        return trk == AUX_PUNCH || trk == AUX_BRAIN ? 1 : is_aux(trk) ? 2
              : x_page(trk) ? 4 : 3;      /* (a kit: Engine, Key, Sends: the key's own; Engine 2 after Engine when the
                                           * key's model has eight knobs) */
     if (b == B_ENV)
@@ -712,8 +709,6 @@ static int grp_page(int g, int i)
 {
     if ((PAGE_BTN[g].btn == B_ENV || PAGE_BTN[g].btn == B_LFO) && is_midi(sel_trk()))
         return P_ENGINE;                             /* (a MIDI track has no sound to shape: its knobs instead) */
-    if (PAGE_BTN[g].btn == B_EDIT && sel_trk() == AUX_BRAIN)   /* Engine, Play (routing), Sub (Follow) */
-        return i == 2 ? P_SUB : P_ENGINE + i;
     if (PAGE_BTN[g].btn == B_EDIT && sel_trk() < NTRK && (proj.trk[sel_trk()].par[TP_ENGINE] == EG_SAMPLE ||
         is_drum(sel_trk()) || is_midi(sel_trk())) && x_page(sel_trk())) {  /* a looping sample: its Loop page second, after Engine (a
                                                       * kit's key of eight knobs: Engine 2) */
@@ -758,8 +753,8 @@ static int tp_page_param(int p, int k, int trk)
     if (is_aux(trk)) {
         if (p == P_MIX)                              /* (the conductor and the throws: no sound, no fader) */
             return k == 3 && is_fx(trk) ? TP_LEVEL : -1;
-        if (trk == AUX_BRAIN && (p == P_ENGINE || p == P_SUB))   /* key, scale, link; the Follow page: its track */
-            return p == P_SUB ? (k ? -1 : TP_E1) : k < 3 ? TP_E2 + k : -1;
+        if (trk == AUX_BRAIN && p == P_ENGINE)       /* key, scale (MiniTraxFM: the conductor's chords left out) */
+            return k < 2 ? TP_E2 + k : -1;
         if (p == P_ENGINE)
             return trk == AUX_PUNCH && k ? -1 : TP_E1 + k;
         if (p == P_PLAY && is_fx(trk)) {             /* an FX track's page 2: high-pass, low-pass, the feed into FX II,
@@ -1539,7 +1534,6 @@ static void aux_engine_knobs(knob_t *k, int trk)
     if (trk == AUX_BRAIN) {
         kname(&k[0], BRAIN_KNOB[0], NOTE_NAME, par[TP_E2], 12);
         kname(&k[1], BRAIN_KNOB[1], BS_NAME, par[TP_E3], NBS);
-        kname(&k[2], BRAIN_KNOB[2], LINK_NAME, par[TP_E4], 9);
     } else {
         fx_knobs(k, trk);
     }
@@ -1572,10 +1566,6 @@ static void page_knobs(knob_t *k)
     }
     if (steps_page(p) && ui.held && is_seqt(trk)) {
         step_knobs(k);
-        return;
-    }
-    if (trk == AUX_BRAIN && p == P_SUB) {            /* the Follow page: the track whose notes set the chords */
-        kname(&k[0], "FOLLOW", LINK_NAME, proj.trk[AUX_BRAIN].par[TP_E1] % 9u, 9);
         return;
     }
     switch (p) {
@@ -2174,7 +2164,7 @@ static void page_footer(char *t)
         if (ui.rec_armed)
             s_cat(t, "KEYS write|OCT skip, back|REC+OCT clear|REC done");
         else if (trk == AUX_BRAIN)
-            s_cat(t, ui.page == P_PLAY ? "BLACK route track" : ui.page == P_SUB ? "BLACK the track" : "KEYS chord");
+            s_cat(s_cat(t, "KEYS play "), TRACK_NAME[ui.last_inst % NTRK]);
         else if (is_aux(trk))
             s_cat(s_cat(t, "KEYS play "), TRACK_NAME[ui.last_inst % NTRK]);
         else if (is_drum(trk) && ui.page == P_FILTER)
@@ -2788,14 +2778,10 @@ static void list_home(int keep)
 /* EDIT: the sound's actions (EDIT only: the other buttons' lists are their knobs) */
 static void list_sound(int trk)
 {
-    static char slot_t[24], fol_t[24], kit_t[24], nm[NTRK][16], from_t[24], key_t[24];
+    static char slot_t[24], kit_t[24], nm[NTRK][16], from_t[24], key_t[24];
     int sc = snd_clip ? snd_clip - 1 : -1, paste = sc >= 0 && sc != trk && sc < NTRK && is_drum(sc) == is_drum(trk);
     if (trk == AUX_BRAIN) {
-        list_head("follow");
-        for (int t = 0; t < NTRK; t++) {
-            s_cat(num_s((uint32_t)t + 1u, s_cat(nm[t], "T")), " FOLLOWS");
-            list_add(nm[t], FOLLOW_NAME[proj.trk[t].par[TP_BRAIN] % NBM], LK_PICK, A_FOLLOW);
-        }
+        (void)nm;                                    /* (the conductor: no actions; MiniTraxFM's follow list left out) */
     } else if (is_fx(trk)) {
         list_add(ACTION_NAME[A_EFFECT], fx_label(ui.pick_fx % NFXPICK), LK_PICK, A_EFFECT);
     } else if (is_drum(trk)) {                     /* the key's play mode, then the kit's */
@@ -2838,8 +2824,6 @@ static void list_sound(int trk)
             num_s((uint32_t)sc + 1u, s_cat(from_t, "from T"));
             list_add(ACTION_NAME[A_PASTE_SOUND], from_t, LK_ACTION, A_PASTE_SOUND);
         }
-        s_cat(fol_t, FOLLOW_NAME[proj.trk[trk].par[TP_BRAIN] % NBM]);
-        list_add(ACTION_NAME[A_FOLLOW], fol_t, LK_PICK, A_FOLLOW);
         if (is_midi(trk)) {                          /* its knobs' CCs (its notes always go out: no MIDI OUT) */
             list_head("MIDI");
             for (int k = 0; k < 8; k++) {
@@ -4518,83 +4502,6 @@ static void draw_engine(void)
 }
 
 /* the aux tracks' pages */
-/* the conductor in large type (82 px): the key at 20 px (its own knobs show it at 31 on Engine), with the degree on
- * Engine; then what the page says (12 px, as the hints), and the tracks that follow as today's 22 px chips */
-static void brain_large(const uint8_t *p, int key, int sc, int deg, int src)
-{
-    char t[48], *e;
-    int32_t cy;                                      /* the chips' row */
-    e = s_cat(s_cat(t, NOTE_NAME[key]), " ");
-    s_cat(e, BS_NAME[sc]);
-    cv_text(12, cap_y(0, 26, &FONT_B), &FONT_B, t, K_TEXT);
-    if (ui.page == P_PLAY) {
-        cv_text(12, 28, F_CAP, "routing: black keys 1 to 8 toggle a track", K_DIM);
-        cv_text(12, 42, F_CAP, "tracks that follow", K_DIM);
-        cy = 58;
-    } else if (ui.page == P_SUB) {                   /* (the follow track's name: on its knob, and in the line) */
-        /* (what the chips are: Engine says it over the same chips; here the follow track's two lines) */
-        if (!src)
-            cv_text(12, 29, F_CAP, "off: the chords come from the", K_DIM), cv_text(12, 41, F_CAP, "conductor's own keys and steps", K_DIM);
-        else if (is_drum(src - 1)) {
-            s_cat(s_cat(t, TRACK_NAME[src - 1]), " is a kit: it has no notes");
-            cv_text(12, 29, F_CAP, t, K_REC);
-        } else {
-            s_cat(s_cat(t, TRACK_NAME[src - 1]), "'s notes set the chord:");
-            cv_text(12, 29, F_CAP, t, K_DIM);
-            cv_text(12, 41, F_CAP, "chords, a bass line; it follows nothing", K_DIM);
-        }
-        cy = 58;
-    } else {
-        e = s_cat(t, "degree ");
-        if (deg > 0)
-            e = s_cat(e, "+");
-        num_i(deg, e);
-        text_r(230, cap_y(0, 26, &FONT_B), &FONT_B, t, deg ? K_NOW : K_DIM);
-        {   /* under the degree: a link, and the active chord's tones (what harmony plays) left of it */
-            int32_t r = 230;
-            if (p[TP_E4]) {
-                text_r(r, 30, &FONT_XS, LINK_NAME[p[TP_E4] % 9], K_DIM);
-                r -= text_w(&FONT_XS, LINK_NAME[p[TP_E4] % 9]) + 4;
-                text_r(r, 30, &FONT_XS, "link", K_FAINT);
-                r -= text_w(&FONT_XS, "link") + 8;
-            }
-            if (seq.brain_chord) {
-                char cb[24], *q = cb;
-                *q = 0;
-                for (int i = 0; i < SN; i++) {
-                    int v = (int)(seq.brain_chord >> (8 * i) & 0xFFu);
-                    if (!v)
-                        continue;
-                    if (q != cb)
-                        q = s_cat(q, " ");
-                    q = s_cat(q, NOTE_NAME[v % 12]);
-                }
-                text_r(r, 30, &FONT_XS, cb, K_FAINT);
-            }
-        }
-        cv_text(12, 36, F_CAP, src ? "tracks that follow; the chords' in its colour" : "tracks that follow", K_DIM);
-        cy = 52;
-    }
-    for (int i = 0; i < NTRK; i++) {                 /* (as today's: 22 px, 27 apart) */
-        int32_t x = 12 + i * 27;
-        int m = proj.trk[i].par[TP_BRAIN] % NBM;
-        num_s((uint32_t)i + 1u, t);
-        if (src == i + 1) {
-            cv_round(x, cy, 22, 22, 5, trk_ink(i));
-            text_c(x + 11, cap_y(cy, 22, &FONT_B), &FONT_B, t, K_BG);
-            continue;
-        }
-        if (m == BM_DIATONIC || m == BM_HARMONY)
-            cv_round(x, cy, 22, 22, 5, K_TEXT);
-        else if (m == BM_TRANSPOSE || m == BM_DEGREE)
-            cv_frame(x, cy, 22, 22, 5, K_TEXT, K_BG);
-        else
-            cv_frame(x, cy, 22, 22, 5, K_LINE, K_BG);
-        if (m >= BM_HARMONY)                          /* the harmony modes: a bar under the number (as today's) */
-            cv_rect(x + 6, cy + 18, 10, 2, m == BM_HARMONY ? K_BG : K_TEXT);
-        text_c(x + 11, cap_y(cy, 22, &FONT_B), &FONT_B, t, m == BM_DIATONIC || m == BM_HARMONY ? K_BG : m ? K_TEXT : K_FAINT);
-    }
-}
 /* a page's title (FONT_B) and the line that says what it does: today under it; large type, right-aligned on the title's
  * line when it fits there (else under it). Returns the y under them */
 static int32_t title_sub(const char *title, const char *sub, uint16_t sc)
@@ -4611,93 +4518,16 @@ static int32_t title_sub(const char *title, const char *sub, uint16_t sc)
     cv_text(12, 25, F_CAP, sub, sc);
     return 40;
 }
-static void draw_brain(void)
+static void draw_brain(void)                         /* the project's key and scale (MiniTraxFM: the chords left out) */
 {
-    const uint8_t *p = proj.trk[AUX_BRAIN].par;
-    int key = seq.brain_key % 12, sc = seq.brain_scale % NBS, deg = (int8_t)seq.brain_deg, src = p[TP_E1] % 9u;
-    uint32_t chord = seq.brain_chord;
-    uint32_t h = hash_u(hash_u(hash_u(2166136261u, 0xB0u), (uint32_t)key | (uint32_t)sc << 4 |
-                                          (uint32_t)(deg + 64) << 8 | (uint32_t)src << 16 | (uint32_t)ui.page << 20 |
-                                          (uint32_t)p[TP_E4] << 26), chord);
-    char t[48], *e;
-    for (int i = 0; i < NTRK; i++)
-        h = hash_u(h, proj.trk[i].par[TP_BRAIN] | (uint32_t)is_drum(i) << 4);
+    int key = seq.brain_key % 12, sc = seq.brain_scale % NBS;
+    uint32_t h = hash_u(hash_u(2166136261u, 0xB0u), (uint32_t)key | (uint32_t)sc << 4);
+    char t[48];
     if (!begin_main(h))
         return;
-    if (LARGE) {
-        brain_large(p, key, sc, deg, src);
-        cv_blit(0, MAIN_Y);
-        return;
-    }
-    e = s_cat(s_cat(t, NOTE_NAME[key]), " ");
-    s_cat(e, BS_NAME[sc]);
-    cv_text(12, 4, &FONT_L, t, K_TEXT);
-    if (src) {
-        s_cat(s_cat(t, "chords from "), TRACK_NAME[src - 1]);
-        text_r(230, LY(6, 3), F_CAP, t, K_DIM);
-    }
-    if (ui.page == P_PLAY) {
-        cv_text(12, LY(44, 34), F_CAP, "routing: black keys 1 to 8 toggle a track", K_DIM);
-    } else if (ui.page == P_SUB) {
-        if (!src)
-            cv_text(12, LY(34, 35), F_CAP, "off: the chords come from the", K_DIM), cv_text(12, LY(48, 46), F_CAP, "conductor's own keys and steps", K_DIM);
-        else if (is_drum(src - 1)) {
-            s_cat(s_cat(t, TRACK_NAME[src - 1]), " is a kit: it has no notes");
-            cv_text(12, LY(40, 38), F_CAP, t, K_REC);
-        } else {
-            s_cat(s_cat(t, TRACK_NAME[src - 1]), "'s notes set the chord:");
-            cv_text(12, 34, &FONT_XS, t, K_DIM);
-            cv_text(12, 48, &FONT_XS, "chords, a bass line; it follows nothing", K_DIM);
-        }
-    } else {
-        e = s_cat(t, "degree ");
-        if (deg > 0)
-            e = s_cat(e, "+");
-        num_i(deg, e);
-        cv_text(12, 44, &FONT_B, t, deg ? K_NOW : K_DIM);
-        if (chord) {                         /* the active chord: the tones harmony plays */
-            char cb[24];
-            char *q = cb;
-            *q = 0;
-            for (int i = 0; i < SN; i++) {
-                int v = (int)(chord >> (8 * i) & 0xFFu);
-                if (!v)
-                    continue;
-                if (q != cb)
-                    q = s_cat(q, " ");
-                q = s_cat(q, NOTE_NAME[v % 12]);
-            }
-            text_r(230, 44, &FONT_XS, cb, K_FAINT);
-        }
-        if (p[TP_E4])
-            text_r(230, LY(48, 34), &FONT_XS, LINK_NAME[p[TP_E4] % 9], K_DIM), text_r(230 - text_w(&FONT_XS, LINK_NAME[p[TP_E4] % 9]) - 4, LY(48, 34), &FONT_XS, "link", K_FAINT);
-    }
-    {   /* large type, Follow: "tracks that / follow" at the chips' left (the lines above taken) */
-        int side = LARGE && ui.page == P_SUB;
-        if (side)
-            cv_text(4, 60, F_CAP, "tracks that", K_DIM), cv_text(4, 69, F_CAP, src ? "follow:" : "follow", K_DIM);
-        else
-            cv_text(12, LY(70, 48), F_CAP, src ? "tracks that follow; the chords' in its colour" : "tracks that follow", K_DIM);
-    }
-    for (int i = 0; i < NTRK; i++) {
-        int32_t x = 12 + i * 27;
-        int m = proj.trk[i].par[TP_BRAIN] % NBM;
-        num_s((uint32_t)i + 1u, t);
-        if (src == i + 1) {                          /* the FOLLOW track: the chords come from it */
-            cv_round(x, LY(86, 63), LY(22, 18), LY(22, 18), 5, trk_ink(i));
-            text_c(x + LY(11, 9), LY(90, 64), LY(&FONT_B, &LFONT_B), t, K_BG);
-            continue;
-        }
-        if (m == BM_DIATONIC || m == BM_HARMONY)
-            cv_round(x, 86, 22, 22, 5, K_TEXT);
-        else if (m == BM_TRANSPOSE || m == BM_DEGREE)
-            cv_frame(x, 86, 22, 22, 5, K_TEXT, K_BG);
-        else
-            cv_frame(x, 86, 22, 22, 5, K_LINE, K_BG);
-        if (m >= BM_HARMONY)                          /* the harmony modes: a bar under the number */
-            cv_rect(x + 6, 104, 10, 2, m == BM_HARMONY ? K_BG : K_TEXT);
-        text_c(x + 11, 90, &FONT_B, t, m == BM_DIATONIC || m == BM_HARMONY ? K_BG : m ? K_TEXT : K_FAINT);
-    }
+    s_cat(s_cat(s_cat(t, NOTE_NAME[key]), " "), BS_NAME[sc]);
+    cv_text(12, LY(4, cap_y(0, 26, &FONT_B)), LY(&FONT_L, &FONT_B), t, K_TEXT);
+    cv_text(12, LY(44, 34), F_CAP, "the project's key and scale", K_DIM);
     cv_blit(0, MAIN_Y);
 }
 static void draw_fxtrack(int trk)                    /* AUX_FX1 / AUX_FX2: the effect and a picture of it */
@@ -5272,22 +5102,6 @@ static void draw_lfo(void)
     cv_blit(0, MAIN_Y);
 }
 #define BLACK_KEY(n) ((0x54Au >> ((n) % 12)) & 1)          /* C# D# F# G# A#: a black key's semitones */
-/* the pitch classes a random track may use at present (the pool picker's dots): its follow mode's notes */
-static int rand_in_scale(int t, int pc)
-{
-    int mode = proj.trk[t].par[TP_BRAIN] % NBM;
-    if (!((seq.brain_route >> t) & 1u) || mode == BM_NO)
-        return 0;
-    if (mode >= BM_HARMONY && seq.brain_chord) {
-        for (int i = 0; i < SN; i++) {
-            int n = (int)(seq.brain_chord >> (8 * i)) & 0xFF;
-            if (n && n % 12 == pc)
-                return 1;
-        }
-        return 0;
-    }
-    return (BRAIN_SCALE[seq.brain_scale % NBS] >> (((pc - seq.brain_key) % 12 + 12) % 12)) & 1u;
-}
 /* chord mode (a step held, SEQ tapped), on Steps: the keys are a keyboard (Players') writing the held step's chord
  * instead of playing it. Shown in red (K_REC), as every lock is: the step's own notes lit in the track's ink, a key
  * still down bright, so the chord being built is always legible, not "in limbo" */

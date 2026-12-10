@@ -909,20 +909,6 @@ static void t_components(void)
         hi += on_n(i)->a == 61;
     }
     CHECK(lo > 10 && lo < 60 && lo + hi == 100);
-    /* with the brain: ignore sits the step out, transpose only moves it chromatically */
-    reset();
-    par[0][TP_BRAIN] = 1;
-    note(0, 0, 60, 100);
-    st(0, 0)->comp = SC_TONALITY;
-    st(0, 0)->cval = 0;
-    note(0, 1, 62, 100);
-    st(0, 1)->comp = SC_TONALITY;
-    st(0, 1)->cval = 1;
-    note(0, 2, 62, 100);
-    start();
-    seq_brain_key(&S, 64, 1);         /* +2 degrees */
-    run(3 * L16);
-    CHECK(on_n(0)->a == 60 && on_n(1)->a == 66 && on_n(2)->a == 65);
     printf("ok %s\n", cur);
 }
 
@@ -1097,228 +1083,6 @@ static void t_song_bars(void)
     printf("ok %s\n", cur);
 }
 
-static void t_brain(void)
-{
-    cur = "brain";
-    CHECK(brain_shift(60, 0, BS_MAJOR, 2, 1) == 64 && brain_shift(62, 0, BS_MAJOR, 2, 1) == 65 &&
-          brain_shift(64, 0, BS_MAJOR, 2, 1) == 67);
-    CHECK(brain_shift(60, 0, BS_MAJOR, 2, 2) == 64 && brain_shift(62, 0, BS_MAJOR, 2, 2) == 66);
-    CHECK(brain_shift(60, 0, BS_MAJOR, -1, 1) == 59 && brain_shift(60, 0, BS_MAJOR, 7, 1) == 72);
-    CHECK(brain_shift(61, 0, BS_MAJOR, 1, 1) == 62);          /* C# snaps to C first */
-    CHECK(brain_shift(60, 0, BS_MAJOR, 2, 0) == 60);
-    CHECK(scale_step(60, 0, BS_CHROMATIC, 3) == 63 && scale_step(60, 9, BS_MINOR, 1) == 62);
-    /* the brain in the sequence: the BRAIN track's key sets the degree, routed tracks follow */
-    reset();
-    note(0, 0, 60, 100);
-    note(1, 0, 60, 100);
-    par[0][TP_BRAIN] = 1;
-    start();
-    seq_brain_key(&S, 64, 1);         /* E over C major: +2 degrees */
-    run(17 * L16);
-    CHECK(on_n(0)->a == 60 && on_n(1)->a == 64);
-    CHECK(nth(E_ON, 1, 1)->a == 60);  /* not routed */
-    /* a brain step: a chord whose lowest note is A3 (57), two degrees under C: the C goes to A */
-    P.pat[AUX_BRAIN][0].st[0].note[0] = 60;
-    P.pat[AUX_BRAIN][0].st[0].note[1] = 57;
-    P.pat[AUX_BRAIN][0].st[0].note[2] = 64;
-    P.pat[AUX_BRAIN][0].st[0].vel = 100;
-    stop();
-    nev = 0;
-    start();
-    run(L16);
-    CHECK(on_n(0)->a == 57);
-    /* a chord on the brain's keys: the lowest key held is the root */
-    P.pat[AUX_BRAIN][0].st[0].note[0] = P.pat[AUX_BRAIN][0].st[0].note[1] = P.pat[AUX_BRAIN][0].st[0].note[2] = 0;
-    stop();
-    nev = 0;
-    seq_brain_key(&S, 64, 0);         /* the E from above goes */
-    seq_brain_key(&S, 71, 1);         /* B, then G under it: a G chord, +4 degrees */
-    seq_brain_key(&S, 67, 1);
-    start();
-    run(L16);
-    CHECK(on_n(0)->a == 67);
-    seq_brain_key(&S, 71, 0);
-    seq_brain_key(&S, 67, 0);
-    run(10);
-    /* the link track plays the brain's keys as pressed, in parallel */
-    par[AUX_BRAIN][TP_E4] = 2;        /* track 2 */
-    par[1][TP_BRAIN] = 0;
-    nev = 0;
-    seq_brain_key(&S, 62, 1);
-    run(10);
-    CHECK(count(E_ON, 1) == 1 && nth(E_ON, 1, 0)->a == 62 && S.brain_link == 2);
-    seq_brain_key(&S, 62, 0);
-    run(10);
-    CHECK(count(E_OFF, 1) == 1);
-    par[AUX_BRAIN][TP_E4] = 0;
-    stop();
-    nev = 0;
-    start();
-    /* a scene carries the brain's state */
-    P.scene[1].used = 1;
-    P.scene[1].brain_deg = (uint8_t)(int8_t)4;
-    P.scene[1].brain_key = 0;
-    P.scene[1].brain_scale = BS_MAJOR;
-    P.pat[AUX_BRAIN][0].st[0].note[0] = 0;
-    seq_set_scene(&S, 1);
-    run(17 * L16);
-    CHECK(on_n(1)->a == 67);
-    printf("ok %s\n", cur);
-}
-
-static void t_follow(void)             /* the conductor's FOLLOW track: its lowest note sets the chord */
-{
-    cur = "follow";
-    reset();
-    par[AUX_BRAIN][TP_E1] = 3;        /* T3's notes */
-    st(2, 0)->note[0] = 67;           /* G under B, D: G is +4 degrees, the nearer way -3 */
-    st(2, 0)->note[1] = 71;
-    st(2, 0)->note[2] = 74;
-    st(2, 0)->vel = 100;
-    note(2, 4, 41, 100);              /* F2, a bass note: +3 whatever its octave */
-    note(0, 0, 60, 100);              /* T1 follows: the same step hears the chord (T3 fires first) */
-    note(0, 4, 60, 100);
-    note(1, 0, 60, 100);              /* T2 does not */
-    par[0][TP_BRAIN] = 1;
-    par[2][TP_BRAIN] = 1;             /* (routed, but the chords' track follows nothing) */
-    start();
-    run(5 * L16 + 10);
-    CHECK(on_n(0)->a == 55 && on_n(1)->a == 65);   /* C down to G (-3), then up to F (+3) */
-    CHECK(nth(E_ON, 1, 0)->a == 60);
-    CHECK(nth(E_ON, 2, 0)->a == 67 && nth(E_ON, 2, 3)->a == 41);   /* T3 plays as written */
-    /* the conductor's own steps give way to the FOLLOW track */
-    stop();
-    nev = 0;
-    P.pat[AUX_BRAIN][0].st[0].note[0] = 62;
-    P.pat[AUX_BRAIN][0].st[0].vel = 100;
-    st(2, 0)->note[0] = 60;           /* C: degree 0 */
-    st(2, 0)->note[1] = st(2, 0)->note[2] = 0;
-    start();
-    run(L16);
-    CHECK(on_n(0)->a == 60);
-    /* its keys too: the lowest held */
-    stop();
-    nev = 0;
-    memset(st(2, 0), 0, sizeof(step_t));
-    memset(st(2, 4), 0, sizeof(step_t));
-    seq_key(&S, 2, 69, 1, 100);       /* A: -2 */
-    run(10);
-    start();
-    run(L16);
-    CHECK(on_n(0)->a == 57);
-    seq_key(&S, 2, 69, 0, 0);
-    par[AUX_BRAIN][TP_E1] = 0;
-    P.pat[AUX_BRAIN][0].st[0].note[0] = 0;
-    printf("ok %s\n", cur);
-}
-
-static void t_harmony(void)            /* harmony: the conductor's chord sets the followers' pitches */
-{
-    cur = "harmony";
-    /* the conductor's step holds a C major triad; "harmony" takes each note to the nearest tone */
-    reset();
-    P.pat[AUX_BRAIN][0].st[0].note[0] = 60;
-    P.pat[AUX_BRAIN][0].st[0].note[1] = 64;
-    P.pat[AUX_BRAIN][0].st[0].note[2] = 67;
-    P.pat[AUX_BRAIN][0].st[0].vel = 100;
-    par[0][TP_BRAIN] = BM_HARMONY;
-    note(0, 0, 61, 100);              /* C#: up to C */
-    note(0, 1, 62, 100);              /* D: a tie between C and E, down */
-    note(0, 2, 66, 100);              /* F#: up to G */
-    note(0, 3, 72, 100);              /* C5: already a tone, its register kept */
-    start();
-    run(4 * L16 + 40);
-    CHECK(on_n(0) && on_n(0)->a == 60);
-    CHECK(on_n(1) && on_n(1)->a == 60);
-    CHECK(on_n(2) && on_n(2)->a == 67);
-    CHECK(on_n(3) && on_n(3)->a == 72);
-    stop();
-    /* "chord deg": the note's place in the scale picks a chord tone (C E G, cycled) */
-    reset();
-    P.pat[AUX_BRAIN][0].st[0].note[0] = 60;
-    P.pat[AUX_BRAIN][0].st[0].note[1] = 64;
-    P.pat[AUX_BRAIN][0].st[0].note[2] = 67;
-    P.pat[AUX_BRAIN][0].st[0].vel = 100;
-    par[0][TP_BRAIN] = BM_DEGREE;
-    note(0, 0, 60, 100);              /* C: the root */
-    note(0, 1, 62, 100);              /* D: the third */
-    note(0, 2, 64, 100);              /* E: the fifth */
-    note(0, 3, 65, 100);              /* F: back to the root */
-    note(0, 4, 67, 100);              /* G: the third */
-    note(0, 5, 69, 100);              /* A: the fifth */
-    note(0, 6, 71, 100);              /* B: the root, an octave up */
-    start();
-    run(7 * L16 + 40);
-    CHECK(on_n(0)->a == 60 && on_n(1)->a == 64 && on_n(2)->a == 67 && on_n(3)->a == 60);
-    CHECK(on_n(4)->a == 64 && on_n(5)->a == 67 && on_n(6)->a == 72);
-    stop();
-    /* a lone conductor note is its diatonic triad (G: G B D) */
-    reset();
-    P.pat[AUX_BRAIN][0].st[0].note[0] = 67;
-    P.pat[AUX_BRAIN][0].st[0].vel = 100;
-    par[0][TP_BRAIN] = BM_HARMONY;
-    note(0, 0, 62, 100);              /* D: the triad's fifth an octave down */
-    start();
-    run(L16 + 40);
-    CHECK(on_n(0)->a == 62);
-    stop();
-    /* the FOLLOW track's step: all of its notes are the chord */
-    reset();
-    par[AUX_BRAIN][TP_E1] = 3;        /* T3 */
-    st(2, 0)->note[0] = 60;           /* C E G, not just the C */
-    st(2, 0)->note[1] = 64;
-    st(2, 0)->note[2] = 67;
-    st(2, 0)->vel = 100;
-    par[0][TP_BRAIN] = BM_HARMONY;
-    note(0, 0, 61, 100);              /* C#: to C, not to the scale's D */
-    start();
-    run(L16 + 40);
-    CHECK(on_n(0)->a == 60);
-    stop();
-    /* the FOLLOW track's held keys are the chord too */
-    reset();
-    par[AUX_BRAIN][TP_E1] = 3;
-    par[0][TP_BRAIN] = BM_HARMONY;
-    note(0, 0, 61, 100);
-    seq_key(&S, 2, 60, 1, 100);
-    seq_key(&S, 2, 64, 1, 100);
-    seq_key(&S, 2, 67, 1, 100);
-    run(10);
-    start();
-    run(L16 + 40);
-    CHECK(on_n(0)->a == 60);
-    seq_key(&S, 2, 60, 0, 0);
-    seq_key(&S, 2, 64, 0, 0);
-    seq_key(&S, 2, 67, 0, 0);
-    stop();
-    /* no chord at all: mode 3 falls back to diatonic (a degree of 0 leaves the note) */
-    reset();
-    par[0][TP_BRAIN] = BM_HARMONY;
-    start();
-    S.brain_chord = 0;                /* (an empty chord: as before harmony) */
-    seq_key(&S, 0, 62, 1, 100);       /* D: C E G would take it down to C */
-    seq_keys_live(&S, 0, &sink);
-    CHECK(on_n(0) && on_n(0)->a == 62);
-    seq_key(&S, 0, 62, 0, 0);
-    seq_keys_live(&S, 0, &sink);
-    stop();
-    printf("ok %s\n", cur);
-}
-
-
-
-
-
-
-
-
-
-
-/* a slice track is percussive for the throws: the drums' octave of keys, the drum fills on its own slices (the
- * downbeat's for the kick, the backbeat's for the snare, an off-beat's for the hat), its notes kept under the
- * octave throw (the engine raises its pitch); a sample track stays melodic */
-
-/* drum offs: the gated and loop play modes end with the step's length, the key's release, or stop */
 static void t_drum_off(void)
 {
     cur = "drum-off";
@@ -2286,8 +2050,6 @@ int main(void)
     t_chord();
     t_pulse();
     t_pulse_kit();
-    t_follow();
-    t_harmony();
     t_hold();
     t_multiply();
     t_velocity();
@@ -2313,7 +2075,6 @@ int main(void)
     t_ghost();
     t_song();
     t_song_bars();
-    t_brain();
     t_drum_off();
     t_record();
     t_rec_wait();

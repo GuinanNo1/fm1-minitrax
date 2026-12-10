@@ -13,7 +13,6 @@
  *   step T PAT S NOTE VEL        write one note on step S (NOTE 0 clears the step)
  *   chord T PAT S LEN N1 N2 [N3 [N4]]  notes together on step S, LEN quarter steps long
  *   scene N                      switch to scene N now
- *   brainkey N on|off            a key on the BRAIN track (MIDI note N)
  *   bpm N                        the project's tempo (a decimal allowed: 0.1 BPM steps)
  *   projnew                      a new project (Setup's NEW PROJECT)
  *   projsave SLOT [NAME]         the project saved into slot SLOT (1..3), named NAME ('_' for a space) if given
@@ -1629,10 +1628,7 @@ int app_host_cmd(const char *cmd, const char *a, const char *b, const char *c, c
         tp->st[s].len = (uint8_t)atoi(d);
     } else if (!strcmp(cmd, "scene"))
         engine_scene((atoi(a) - 1) & (NSCENE - 1), 0);
-    else if (!strcmp(cmd, "brainkey")) {          /* brainkey NOTE on|off */
-        engine_brain_key(atoi(a), !strcmp(b, "on"));
-        run_ms(1);
-    } else if (!strcmp(cmd, "bpm"))
+    else if (!strcmp(cmd, "bpm"))
         set_tempo_x10((int)(atof(a) * 10.0 + 0.5));     /* the project's tempo (saved with it), as SELECT turns it */
     else if (!strcmp(cmd, "projnew"))              /* as Setup's NEW PROJECT */
         do_new_proj();

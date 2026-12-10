@@ -50,7 +50,6 @@ void engine_set(int trk, int param, int val);            /* a knob: the engine's
 void engine_set_all(int trk);                            /* every parameter of a track (load, preset) */
 void engine_key(int trk, int note, int on, int vel);     /* a key through the sequencer's player and brain */
 void engine_keys_off(int trk);
-void engine_brain_key(int note, int on);
 void engine_master(int p, int val);
 void engine_fx(int slot, int pick, const uint8_t knob[4], int hp, int lp, int width);   /* pick: fx.h (effect, reverb
                                                                                         * mode); width: PING WIDTH */

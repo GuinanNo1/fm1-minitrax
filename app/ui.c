@@ -124,18 +124,11 @@ static int key_sound(int k)
 }
 
 /* ---------------------------------------------------- the engine glue --- */
-static void apply_brain(void)
+static void apply_brain(void)                     /* the project's key and scale (MiniTraxFM's Scales) */
 {
     const uint8_t *p = proj.trk[AUX_BRAIN].par;
-    uint16_t route = 0;
-    seq.brain_src = p[TP_E1] % 9u;
     seq.brain_key = p[TP_E2] % 12u;
     seq.brain_scale = p[TP_E3] % NBS;
-    seq.brain_link = p[TP_E4] % 9u;
-    for (int t = 0; t < NTRK; t++)
-        if (proj.trk[t].par[TP_BRAIN] % NBM && t + 1 != seq.brain_src)
-            route |= (uint16_t)(1u << t);
-    seq.brain_route = route;
     pats.scene[cur_scene()].brain_key = seq.brain_key;
     pats.scene[cur_scene()].brain_scale = seq.brain_scale;
 }
@@ -237,8 +230,6 @@ static void set_tp(int trk, int p, int v)
         engine_set(trk, p, v);
     if (is_aux(trk))
         apply_aux(trk);
-    if (p == TP_BRAIN)
-        apply_brain();
     cc_out_param(trk, p);
     mark_dirty();
 }
@@ -1288,15 +1279,6 @@ static int page_btn_held(int b)
 static void keyboard_down(int k)
 {
     int trk = sel_trk(), b = ordinal(BLACK_K, 11, k), srec = ui.rec_armed && !playing();
-    if (trk == AUX_BRAIN) {
-        ui.kmode[k] = KM_BRAIN;
-        ui.knote[k] = (uint8_t)key_note(k);
-        engine_brain_key(key_note(k), 1);
-        chord_remember(key_note(k));
-        if (srec)
-            step_rec_key(key_note(k));
-        return;
-    }
     if (is_aux(trk))
         trk = inst_trk();                        /* FX tracks: the keys audition the instrument selected last */
     if (b >= 0 && is_drum(trk) && playing() && !srec && !seq.rec && !seq.rec_wait && !steps_page(ui.page) &&
@@ -1557,23 +1539,6 @@ static void key_down(int k)
         keyboard_down(k);
         return;
     }
-    if (trk == AUX_BRAIN && p == P_PLAY) {       /* the brain's routing page: black keys toggle the followers */
-        if (b >= 0 && b < NTRK) {
-            ui.kmode[k] = KM_ROUTE;
-            set_tp(b, TP_BRAIN, proj.trk[b].par[TP_BRAIN] ? 0 : 1);
-            say(TRACK_NAME[b], proj.trk[b].par[TP_BRAIN] ? "follows" : "on its own");
-        }
-        return;
-    }
-    if (trk == AUX_BRAIN && p == P_SUB) {        /* the Follow page: a black key picks the chords' track (again: off) */
-        if (b >= 0 && b < NTRK) {
-            int src = proj.trk[AUX_BRAIN].par[TP_E1] % 9u == (unsigned)b + 1u ? 0 : b + 1;
-            ui.kmode[k] = KM_ROUTE;
-            set_tp(AUX_BRAIN, TP_E1, src);
-            say("FOLLOW", src ? TRACK_NAME[b] : "off");
-        }
-        return;
-    }
     if (w >= 0 && kit_edit_steps()) {             /* a kit's EDIT pages: the key shown on the bar's steps. A tap toggles
                                                   * it (at the release, as on Steps); held, the knobs lock this page's
                                                   * knobs on the step (lock_knob: the key put on it if it has not) */
@@ -1649,12 +1614,6 @@ static void key_up(int k)
         ui.touched = -1;
         break;
     }
-    case KM_BRAIN:
-        engine_brain_key(ui.knote[k], 0);
-        chord_del(ui.knote[k]);
-        if (ui.rec_armed && !playing())
-            step_rec_key_up();
-        break;
     case KM_SOUND:
         engine_key(trk, ui.knote[k], 0, 0);
         break;
@@ -2095,7 +2054,7 @@ static void aux_knob(int trk, int k, int32_t e)
     if (p < 0)
         return;
     if (trk == AUX_BRAIN)
-        hi = p == TP_E2 ? 11 : p == TP_E3 ? NBS - 1 : 8;   /* key, scale; link and FOLLOW: off, T1-T8 */
+        hi = p == TP_E2 ? 11 : NBS - 1;           /* key, scale */
     set_tp(trk, p, clampi(is_fx(trk) ? fx_turned(trk, p, e) : par[p] + e, 0, hi));
 }
 /* SEL held, a knob turned: that knob's automation (its motion and locks) cleared, from the pattern, or from the steps
@@ -2385,13 +2344,6 @@ static void list_move(int d)
     list_scroll(0);
     list_mark();
 }
-static int list_follow_trk(void)
-{
-    const char *nm = lst.row[lst.sel].name;
-    if (nm[0] == 'T' && nm[1] >= '1' && nm[1] <= '8' && nm[2] == ' ')
-        return nm[1] - '1';
-    return sel_trk();
-}
 static void list_change_do(int32_t e)
 {
     int d = e > 0 ? 1 : -1;
@@ -2511,11 +2463,6 @@ static void list_change_do(int32_t e)
         case A_MIDI_CC: {                        /* a MIDI track's knob's CC, 0..119 ("KNOB 3 CC") */
             int k = lst.row[lst.sel].name[5] - '1', p = midi_cc_par(k & 7);
             set_tp(sel_trk(), p, clampi(proj.trk[sel_trk()].par[p] + (int)accel(EN_ALGO, e), 0, NMIDI_CC - 1));
-            break;
-        }
-        case A_FOLLOW: {
-            int t = list_follow_trk();
-            set_tp(t, TP_BRAIN, (proj.trk[t].par[TP_BRAIN] % NBM + d + NBM) % NBM);
             break;
         }
         case A_PUMP_BY: case A_PUMP_REL: case A_PUMP_ACC: case A_LEVEL: {   /* the master out page's list */
@@ -3456,8 +3403,6 @@ static void action_run(int a)
             preset_apply(sel_trk(), f);
             ui.preset_i = (uint16_t)f;
         }
-        if (ui.pick_engine == EG_SLICE)          /* its notes pick slices: the conductor's chords would move them */
-            set_tp(sel_trk(), TP_BRAIN, 0);
         say("ENGINE", EG_NAME[ui.pick_engine % NENGINE]);
         break;
     }
@@ -3486,7 +3431,7 @@ static void action_run(int a)
         mark_dirty();
         say("RESET", EG_NAME[proj.trk[sel_trk()].par[TP_ENGINE] % NENGINE]);
         break;
-    case A_FOLLOW: case A_USB_AUDIO: case A_COUNT_IN: case A_THEME: case A_LARGE_TYPE: case A_PLAYMODE: case A_FTYPE: case A_FX_HP: case A_FX_LP:
+    case A_USB_AUDIO: case A_COUNT_IN: case A_THEME: case A_LARGE_TYPE: case A_PLAYMODE: case A_FTYPE: case A_FX_HP: case A_FX_LP:
     case A_FX_SEND: case A_PUMP_BY: case A_PUMP_REL: case A_PUMP_ACC: case A_LEVEL: case A_SCENE_AT: case A_AUTOSAVE:
     case A_MIDI_OUT: case A_CC_OUT: case A_SCENES_OUT: case A_MIDI_CC: case A_USB_HOST: case A_KIT_FILTER:
     case A_CC_IN: case A_FX_WIDTH:
@@ -3849,17 +3794,6 @@ static void leds(void)
             k |= ui.keys;                         /* (white keys: play, same as every other page) */
         } else {
             k |= ui.keys;
-            if (trk == AUX_BRAIN) {               /* the conductor: the key its degree stands for (pressing it sets
-                                                  * this degree), the same note in other octaves at the mid level */
-                int r = seq_brain_root(&seq);
-                for (i = 0; i < 27; i++) {
-                    int d = key_note((int)i) - r;
-                    if (!d)
-                        k |= 1u << i;
-                    else if (d % 12 == 0)
-                        mid |= 1u << i;
-                }
-            }
         }
     }
     loom_lights(b, k, proj.lights == 1, (dim | mid) & ~k, rec);

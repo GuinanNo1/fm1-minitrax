@@ -170,19 +170,6 @@ int scale_step(int note, int key, int scale, int steps)
 
 int scale_snap(int note, int key, int scale) { return scale_step(note, key, scale, 0); }
 
-int brain_shift(int note, int key, int scale, int degree, int mode)
-{
-    uint16_t mask;
-    int d0;
-    if (mode == 0 || degree == 0)
-        return note;
-    if (mode == 1)
-        return scale_step(note, key, scale, degree);
-    mask = scale_mask(scale);
-    key = ((key % 12) + 12) % 12;
-    d0 = note_to_deg(60 + key, key, mask);    /* transpose only: the degree's distance from the tonic, in semitones */
-    return clamp_note(note + deg_to_note(d0 + degree, key, mask) - deg_to_note(d0, key, mask));
-}
 
 /* ------------------------------------------------------------ helpers --- */
 static uint32_t rng_next(uint32_t *r)
@@ -406,223 +393,22 @@ static void cancel_offs(seq_t *s, int t, const seq_sink_t *o)   /* everything pe
         fire_off(s, t, &s->t[t].off[__builtin_ctz(m)], o);
 }
 
-/* ----------------------------------------------------------- the brain --- */
-static int brain_deg(const seq_t *s) { return (int8_t)s->brain_deg; }
-
-static int low_note(const uint8_t *nt, int n)   /* the lowest of n notes (0s skipped), 0 none */
-{
-    int lo = 0;
-    for (int i = 0; i < n; i++)
-        if (nt[i] && (!lo || nt[i] < lo))
-            lo = nt[i];
-    return lo;
-}
-/* the track the conductor takes its chords from (FOLLOW), -1 none */
-static int brain_src(const seq_t *s) { return s->brain_src >= 1 && s->brain_src <= NTRK ? s->brain_src - 1 : -1; }
-/* a track follows: routed, and not the track the chords come from (it would move itself) */
-static int brain_follows(const seq_t *s, int t) { return t < NTRK && s->par[t][TP_BRAIN] && t != brain_src(s); }
-
-/* ------------------------------------------------------- the chord --- */
-/* the active chord is up to SN notes packed in one word, ascending, 0 = none (seq.h brain_chord) */
-static int chord_n(uint32_t w)
-{
-    int n = 0;
-    for (int i = 0; i < SN; i++)
-        n += (w >> (8 * i) & 0xFFu) != 0u;
-    return n;
-}
-static uint32_t chord_word(const uint8_t *nt, int n)   /* ascending, no duplicates, packed (a write's whole value) */
-{
-    uint8_t t[SN];
-    int m = 0, k = 0;
-    uint32_t w = 0;
-    for (int i = 0; i < n && m < SN; i++)
-        if (nt[i])
-            t[m++] = nt[i];
-    for (int i = 1; i < m; i++) {
-        uint8_t v = t[i];
-        int j = i;
-        while (j > 0 && t[j - 1] > v)
-            t[j] = t[j - 1], j--;
-        t[j] = v;
-    }
-    for (int i = 0; i < m; i++)
-        if (!k || t[i] != t[k - 1])
-            t[k++] = t[i];
-    for (int i = 0; i < k; i++)
-        w |= (uint32_t)t[i] << (8 * i);
-    return w;
-}
-/* the chord a single root sets: the root and its third and fifth in the conductor's scale (a diatonic triad) */
-static void brain_chord_of_root(seq_t *s, int root)
-{
-    uint8_t t[3];
-    if (root < 1 || root > 127) {
-        s->brain_chord = 0;
-        return;
-    }
-    t[0] = (uint8_t)root;
-    t[1] = (uint8_t)scale_step(root, s->brain_key, s->brain_scale, 2);
-    t[2] = (uint8_t)scale_step(root, s->brain_key, s->brain_scale, 4);
-    s->brain_chord = chord_word(t, 3);
-}
-/* the chord the conductor's own state implies (a scene stores no chord): the triad on its degree */
-static void brain_chord_from_deg(seq_t *s)
-{
-    uint16_t mask = scale_mask(s->brain_scale < NBS ? s->brain_scale : BS_MAJOR);
-    int key = s->brain_key % 12, base = note_to_deg(60 + key, key, mask);
-    brain_chord_of_root(s, deg_to_note(base + brain_deg(s), key, mask));
-}
-/* the chord an event sets: 2..SN notes are the chord as played; one note is its diatonic triad */
-static void brain_set_chord(seq_t *s, const uint8_t *nt, int n)
-{
-    int m = 0, root = 0;
-    for (int i = 0; i < n && i < SN; i++)
-        if (nt[i]) {
-            if (!m)
-                root = nt[i];
-            m++;
-        }
-    if (!m)
-        return;                          /* (a rest keeps the chord it heard: as the degree does) */
-    if (m == 1)
-        brain_chord_of_root(s, root);
-    else
-        s->brain_chord = chord_word(nt, n);
-}
-
-/* harmony: a note onto the active chord */
-static int chord_snap(int note, uint32_t w)          /* the nearest tone, register kept, ties down */
-{
-    int best = note, bd = 128;
-    for (int i = 0; i < SN; i++) {
-        int t = (int)(w >> (8 * i) & 0xFFu), c;
-        if (!t)
-            continue;
-        c = note - ((note - t) % 12 + 12) % 12;      /* the tone at or under the note */
-        for (int k = 0; k < 2; k++, c += 12) {
-            int d = c > note ? c - note : note - c;
-            if (d < bd || (d == bd && c < best))
-                best = c, bd = d;
-        }
-    }
-    return clamp_note(best);
-}
-static int chord_deg(int note, uint32_t w, int key, int scale)   /* the scale's degree picks a chord tone */
-{
-    uint16_t mask = scale_mask(scale);
-    int n = chord_n(w), len = mask_len(mask), idx, tone;
-    if (n < 1)
-        return note;
-    if (len < 1)
-        len = 1;
-    idx = note_to_deg(note, key % 12, mask) % len;
-    if (idx < 0)
-        idx += len;
-    tone = (int)(w >> (8 * (idx % n)) & 0xFFu);
-    return clamp_note(tone + 12 * floor_div(note - tone + 6, 12));   /* the octave nearest the note */
-}
-
-/* a routed track's note through the brain (steps and live keys alike) */
-static int brain_note(const seq_t *s, int t, int note)
-{
-    int mode = brain_follows(s, t) ? s->par[t][TP_BRAIN] : 0;
-    if (!mode)
-        return note;
-    if (mode >= BM_HARMONY) {
-        uint32_t w = s->brain_chord;                  /* (one read: a chord never changes halfway through) */
-        if (w)
-            return mode == BM_HARMONY ? chord_snap(note, w)
-                                      : chord_deg(note, w, s->brain_key, s->brain_scale);
-        mode = BM_DIATONIC;                           /* no chord yet: as before harmony */
-    }
-    return brain_shift(note, s->brain_key, s->brain_scale, brain_deg(s), mode);
-}
-
-/* the degree a chord root sets: its distance in scale degrees from the tonic in middle C's octave */
-static void brain_set_root(seq_t *s, int root)
-{
-    uint16_t mask = scale_mask(s->brain_scale < NBS ? s->brain_scale : BS_MAJOR);
-    int d = note_to_deg(root, s->brain_key, mask) - note_to_deg(60 + s->brain_key, s->brain_key, mask);
-    d = d < -64 ? -64 : d > 63 ? 63 : d;
-    s->brain_deg = (uint8_t)(int8_t)d;
-}
-
-/* the root note the degree stands for (what pressing it on the conductor's keys sets): brain_set_root undone */
-int seq_brain_root(const seq_t *s)
-{
-    uint16_t mask = scale_mask(s->brain_scale < NBS ? s->brain_scale : BS_MAJOR);
-    int key = s->brain_key % 12;
-    return deg_to_note(note_to_deg(60 + key, key, mask) + brain_deg(s), key, mask);
-}
-
-/* the degree a FOLLOW track's note sets: its place in the scale whatever its octave, the nearer way (in C major a
- * G is 4 down, an F 3 up), so a bass line moves the others as little as a chord would */
-static void brain_set_near(seq_t *s, int root)
-{
-    uint16_t mask = scale_mask(s->brain_scale < NBS ? s->brain_scale : BS_MAJOR);
-    int n = mask_len(mask), d = note_to_deg(root, s->brain_key, mask) - note_to_deg(60 + s->brain_key, s->brain_key, mask);
-    if (n < 1)
-        n = 7;
-    d = ((d % n) + n) % n;
-    if (d > n / 2)
-        d -= n;
-    s->brain_deg = (uint8_t)(int8_t)d;
-}
-
-/* the lowest SN keys of a held set (bit note), ascending: what a held chord plays */
-static int held_notes(const uint32_t *phys, uint8_t *out)
-{
-    int n = 0;
-    for (int w = 0; w < 4 && n < SN; w++)
-        for (int i = 0; i < 32 && n < SN; i++)
-            if (phys[w] >> i & 1u)
-                out[n++] = (uint8_t)(w * 32 + i);
-    return n;
-}
-
-/* an event that sets the chord from a root or from the notes played: the degree stays the lowest note's */
-static void brain_set_root_notes(seq_t *s, const uint8_t *nt, int n)
-{
-    int lo = low_note(nt, n);
-    if (!lo)
-        return;
-    brain_set_root(s, lo);
-    brain_set_chord(s, nt, n);
-}
-static void brain_set_near_notes(seq_t *s, const uint8_t *nt, int n)
-{
-    int lo = low_note(nt, n);
-    if (!lo)
-        return;
-    brain_set_near(s, lo);
-    brain_set_chord(s, nt, n);
-}
-
-/* the BRAIN track's knobs: key / scale taken when they change (a scene may have set the sequencer's own); E1 the
- * FOLLOW track (0 off, 1..8: its notes set the chords), E4 the link track (0 off, 1..8) */
+/* ----------------------------------------------------- the key and scale --- */
+/* the project's key and scale (the CONDUCTOR track's E2 / E3, kept in the project: MiniTraxFM's Scales), taken when
+ * they change (a scene may have set the sequencer's own). (MiniTraxFM: LOOM-8's conductor, its chords, FOLLOW and
+ * link tracks and the tracks routed through it, left out) */
 static void brain_follow_par(seq_t *s)
 {
     const uint8_t *e = &s->par[AUX_BRAIN][TP_E1];
-    uint16_t route = 0;
-    int t;
-    s->brain_src = e[0] <= NTRK ? e[0] : 0;
-    s->brain_link = e[3] <= NTRK ? e[3] : 0;
     if (e[1] != s->brain_seen[1])
         s->brain_key = (uint8_t)(e[1] % 12);
     if (e[2] != s->brain_seen[2])
         s->brain_scale = e[2] < NBS ? e[2] : BS_MAJOR;
-    if (e[1] != s->brain_seen[1] || e[2] != s->brain_seen[2] || !s->brain_chord)
-        brain_chord_from_deg(s);              /* a key or scale change moves the harmony with it */
-    for (t = 0; t < 4; t++)
+    for (int t = 0; t < 4; t++)
         s->brain_seen[t] = e[t];
-    for (t = 0; t < NTRK; t++)
-        if (brain_follows(s, t) && !is_drum(s, t))
-            route |= (uint16_t)(1u << t);
-    s->brain_route = route;
 }
 
-/* the tonality component on a note (tv = the option 0..9; 0 and 1 are the brain's business, see fire_notes) */
+/* the tonality component on a note (tv = the option 0..9; 0 and 1 leave it: the conductor's options, left out) */
 static int tonal(seq_t *s, int t, int note, int tv)
 {
     int key = s->brain_key, sc = s->brain_scale < NBS ? s->brain_scale : BS_MAJOR, n;
@@ -676,10 +462,6 @@ static int step_note(seq_t *s, int t, int note, int tv)
     const seq_trk_t *tr = &s->t[t];
     if (tr->ramp_deg)
         note = scale_step(note, s->brain_key, s->brain_scale, tr->ramp_deg);
-    if (tv == 1)                      /* transpose only: chromatic by the brain's degree (a routed track) */
-        note = brain_follows(s, t) ? brain_shift(note, s->brain_key, s->brain_scale, brain_deg(s), 2) : note;
-    else if (tv != 0)                 /* 0 = ignore the progression: this step sits out the brain */
-        note = brain_note(s, t, note);
     if (tv >= 2)
         note = tonal(s, t, note, tv);
     return clamp_note(note);
@@ -838,8 +620,6 @@ static void fire_notes(seq_t *s, int t, const step_t *st, int p, uint32_t L, int
         emit_note(s, t, note, vel, glide, tag, len_q8, o);
         tr->last_note[n++] = (uint8_t)note;
     }
-    if (n && !ratchet && t == brain_src(s))   /* the FOLLOW track: its notes set the chord */
-        brain_set_near_notes(s, tr->last_note, n);
     tr->nlast = (uint8_t)n;
     tr->last_step = (uint8_t)p;
     tr->last_vel = (uint8_t)vel;
@@ -860,25 +640,6 @@ static void ghost_notes(seq_t *s, int t, const step_t *st, const seq_sink_t *o)
             o->ghost(o->ctx, t, i - 1, vel);
 }
 
-/* the aux tracks' steps: brain chords, punch-in bits */
-static void fire_aux(seq_t *s, int t, const step_t *st, int p, uint32_t L, const seq_sink_t *o)
-{
-    const tpat_t *tp = tpat(s, t);
-    uint32_t len_q8 = st->len ? len_of(L, st->len) : L / 100u * (tp->nlen > 100 ? 100u : tp->nlen);
-    int i;
-    (void)p;
-    if (t == AUX_BRAIN) {             /* the step's notes are the chord; the lowest is its root */
-        if (brain_src(s) < 0)
-            brain_set_root_notes(s, st->note, SN);
-        return;
-    }
-    for (i = 0; i < SN; i++) {
-        int v = (int)st->note[i] - 1;
-        if (v < 0)
-            continue;
-        (void)v, (void)len_q8, (void)o;          /* (MiniTraxFM: the throws left out) */
-    }
-}
 
 /* a step's (or a kit hit's) condition c: does it play on this pass? */
 static int cond_plays(seq_t *s, int t, int c)
@@ -1143,8 +904,6 @@ static void scene_read(seq_t *s, int k, uint8_t *next)
         s->kmute[t] = sc->kmute[t];
     s->brain_key = (uint8_t)(sc->brain_key % 12);
     s->brain_scale = sc->brain_scale < NBS ? sc->brain_scale : BS_MAJOR;
-    s->brain_deg = sc->brain_deg;
-    brain_chord_from_deg(s);              /* a scene stores the degree, not the chord: the triad on it */
     s->scene = (uint8_t)k;
 }
 
@@ -1710,8 +1469,6 @@ static void fire_step(seq_t *s, int t, const seq_sink_t *o)
         happens = cond_plays(s, t, st->cond);
     plays = happens && !(s->mute >> t & 1u) &&
             !step_empty(st);
-    if (happens && !plays && !drum && t == brain_src(s))
-        brain_set_near_notes(s, st->note, SN);   /* (a FOLLOW track muted still sets the chords) */
     if (happens && !rep && tr->act[SC_JUMP])
         jump_set(s, t, tr->act[SC_JUMP] - 1, p);
     kind = tr->act[SC_PULSE] ? SC_PULSE : tr->act[SC_HOLD] ? SC_HOLD : 0;
@@ -1744,10 +1501,8 @@ static void fire_step(seq_t *s, int t, const seq_sink_t *o)
         if (tr->act[SC_BEND])
             bend_start(s, t, tr->act[SC_BEND] - 1, L);
         SQ_T(qc);
-        if (t < NTRK)
+        if (t < NTRK)                 /* (the aux tracks' steps: nothing, MiniTraxFM's conductor and throws left out) */
             fire_notes(s, t, st, p, L, 0, o);
-        else
-            fire_aux(s, t, st, p, L, o);
         SQ_ADD(5, qc);
     } else {
         tr->ramp_deg = 0;
@@ -1880,7 +1635,7 @@ static void rec_key_on(seq_t *s, int t, int note, int vel)
     ticks = ticks * (100 - q) / 100;
     ticks = ticks < -12 ? -12 : ticks > 12 ? 12 : ticks;
     st = &tp->st[p];
-    if (!(s->rec_written[t][p >> 5] >> (p & 31) & 1u) && (t == AUX_BRAIN || (s->rec_replace && t == s->rec_target))) {
+    if (!(s->rec_written[t][p >> 5] >> (p & 31) & 1u) && (s->rec_replace && t == s->rec_target)) {
         for (i = 0; i < SN; i++)      /* a new chord on the conductor (or replace): the step's old notes go */
             st->note[i] = 0;
     }
@@ -2067,17 +1822,12 @@ static void key_in(seq_t *s, int t, int note, int on, int vel, int raw, const se
         return;
     }
     phys_set(pl->phys, &pl->nphys, note, on);
-    shifted = raw ? note : clamp_note(brain_note(s, t, note));
+    shifted = note;
+    (void)raw;
     if (on)                           /* (MiniTraxFM: no players: the key plays its note) */
         player_note_on(s, t, shifted, vel, 0, TAG_KEY | (uint32_t)note, o);
     else
         player_note_off(s, t, shifted, TAG_KEY | (uint32_t)note, o);
-    if (on && t == brain_src(s)) {                    /* the FOLLOW track: its held keys are the chord */
-        uint8_t nt[SN];
-        int n = held_notes(pl->phys, nt);
-        if (n)
-            brain_set_near_notes(s, nt, n);
-    }
 }
 
 static void keys_all_off(seq_t *s, int t, const seq_sink_t *o)
@@ -2100,32 +1850,10 @@ static void keys_all_off(seq_t *s, int t, const seq_sink_t *o)
     pl->nphys = 0;
 }
 
-/* a key on the BRAIN track: the keys held are the chord (the lowest its root); the link track plays the key as
- * pressed */
-static void brain_key_in(seq_t *s, int note, int on, const seq_sink_t *o)
-{
-    if (note < 1 || note > 127)
-        return;
-    phys_set(s->brain_phys, 0, note, on);
-    if (s->rec && s->playing && !s->count_in && !s->rec_wait) {   /* live record: the chords go on its steps */
-        if (on)
-            rec_key_on(s, AUX_BRAIN, note, 100);
-        else
-            rec_key_off(s, AUX_BRAIN, note);
-    }
-    if (on) {
-        uint8_t nt[SN];
-        int n = held_notes(s->brain_phys, nt);
-        brain_set_root(s, n ? nt[0] : note);
-        brain_set_chord(s, nt, n);    /* (one key: its diatonic triad) */
-    }
-    if (s->brain_link >= 1 && s->brain_link <= NTRK)
-        key_in(s, s->brain_link - 1, note, on, 100, 1, o);
-}
 
 
 /* the main loop's keys, played here */
-enum { KQ_KEY, KQ_ALLOFF, KQ_BRAIN, KQ_MIDI, KQ_FLUSH };
+enum { KQ_KEY, KQ_ALLOFF, KQ_MIDI, KQ_FLUSH };
 static void key_queue(seq_t *s, int kind, int trk, int note, int on, int vel)
 {
     uint8_t w = s->kq_w, n = (uint8_t)((w + 1) & 31);
@@ -2152,7 +1880,6 @@ static void keys_play(seq_t *s, const seq_sink_t *o)
             s->quiet = 0;
             break;
         case KQ_ALLOFF: if (trk < NTRK) keys_all_off(s, trk, o); break;
-        case KQ_BRAIN: brain_key_in(s, note, on, o); break;
         case KQ_FLUSH: midi_flush(s, o); break;
         default: break;
         }
@@ -2547,11 +2274,10 @@ void seq_advance(seq_t *s, uint32_t k, const seq_sink_t *o)
             SQ_ADD(0, q0);
             fired = 1;
         }
-        for (i2 = 0; i2 < NSEQT; i2++) {       /* the aux tracks first, then the FOLLOW track: their steps set what
-                                                * the others hear */
+        for (i2 = 0; i2 < NSEQT; i2++) {       /* the aux tracks first (as LOOM-8 had them), then the instruments */
             seq_trk_t *tr;
-            int src = brain_src(s), k = i2 - (NSEQT - NTRK);
-            t = k < 0 ? NTRK + i2 : src < 0 ? k : k == 0 ? src : k <= src ? k - 1 : k;
+            int k = i2 - (NSEQT - NTRK);
+            t = k < 0 ? NTRK + i2 : k;
             tr = &s->t[t];
             for (m = tr->off_mask; m; ) {      /* note-offs before a new step at the same time (the pending ones,
                                                 * lowest first; the mask read again past each: as the scan was) */
@@ -2676,7 +2402,6 @@ void seq_key(seq_t *s, int trk, int note, int on, int vel) { key_queue(s, KQ_KEY
 void seq_key_midi(seq_t *s, int trk, int note, int on, int vel) { key_queue(s, KQ_MIDI, trk, note, on, vel); }
 void seq_key_all_off(seq_t *s, int trk) { key_queue(s, KQ_ALLOFF, trk, 0, 0, 0); }
 void seq_midi_notes_off(seq_t *s) { key_queue(s, KQ_FLUSH, 0, 0, 0, 0); }
-void seq_brain_key(seq_t *s, int note, int on) { key_queue(s, KQ_BRAIN, AUX_BRAIN, note, on, 0); }
 
 
 

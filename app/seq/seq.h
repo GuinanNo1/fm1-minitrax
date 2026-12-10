@@ -44,8 +44,6 @@ enum { BS_MAJOR, BS_MINOR, BS_DORIAN, BS_MIXO, BS_LYDIAN, BS_PHRYGIAN, BS_HARM_M
        BS_CHROMATIC, NBS };
 extern const char *const BS_NAME[NBS];
 extern const uint16_t BRAIN_SCALE[NBS];
-int brain_shift(int note, int key, int scale, int degree, int mode);   /* the note moved `degree` scale steps
-                                                                        * (mode: TP_BRAIN 1 diatonic, 2 transpose) */
 int scale_step(int note, int key, int scale, int steps);               /* a note `steps` degrees along the scale */
 int scale_snap(int note, int key, int scale);                          /* the nearest scale note (ties go down) */
 
@@ -170,14 +168,8 @@ typedef struct {
     volatile uint8_t groove_type;     /* the project's groove GR_* (the UI / engine writes); each pattern's
                                        * signed `groove` is its amount */
     float bpm, ext_bpm;
-    /* the brain */
-    volatile uint8_t brain_key, brain_scale, brain_deg;
-    volatile uint8_t brain_src;       /* 0 off, 1..8 = track t + 1 FOLLOW: its notes set the chords (it follows nothing) */
-    volatile uint8_t brain_link;      /* 0 off, 1..8 = instrument track t + 1 played from the brain's keys too */
-    volatile uint16_t brain_route;    /* bit t = track t follows */
-    uint32_t brain_phys[4];           /* the brain's keys down (bit note): the lowest is the chord's root */
-    volatile uint32_t brain_chord;    /* the active chord: up to SN (4) MIDI notes in its bytes, ascending, 0 = none.
-                                       * One aligned word, so the interrupt reads it whole (see pattern.h) */
+    /* the project's key and scale (the CONDUCTOR track's E2 / E3; MiniTraxFM's Scales) */
+    volatile uint8_t brain_key, brain_scale;
     /* runtime */
     seq_trk_t t[NSEQT];
     kit_rt_t krt[NTRK][NDRUM];        /* the kit tracks' sounds' tricks (seq.c kit_step) */
@@ -259,10 +251,6 @@ void seq_key_midi(seq_t *s, int trk, int note, int on, int vel);
 void seq_key_all_off(seq_t *s, int trk);
 /* ALL NOTES OFF's last word: an off for every MIDI note still on out there (after the tracks' seq_key_all_off) */
 void seq_midi_notes_off(seq_t *s);
-/* a key on the BRAIN track: the lowest key held is the chord's root, its pitch class against the key's tonic
- * (in the octave of middle C) sets the degree; the link track plays the key as pressed, in parallel */
-void seq_brain_key(seq_t *s, int note, int on);
-int seq_brain_root(const seq_t *s);   /* the note the degree stands for: the key that sets it */
 
 /* live / step recording (main loop) */
 /* on: 0 off; 1 the keys write steps (quantised) while playing (momentary: on while REC is held); 2 the same,
