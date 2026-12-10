@@ -56,7 +56,7 @@ COLD = {
                     "hz_text", "ms_text", "organ_bars", "synth_cut"],
     "seq/pattern.c": ["pattern_init", "patterns_init", "lane_alloc", "lane_clear", "lane_count", "lane_pool_set",
                       "lane_pool_free", "step_clear_locks", "pattern_clear_locks", "step_set_notes",
-                      "step_toggle_note", "kit_set", "kit_toggle", "kit_add", "pattern_woven", "weave_step",
+                      "step_toggle_note", "kit_set", "kit_toggle", "kit_add",
                       "step_hit"],   # (the UI's edits, a recording's lanes)
     "seq/seq.c": ["fire_notes", "key_in", "seq_init", "bar_end", "do_start", "emit_drum", "rec_key_off",
                   "rec_key_on", "restart", "track_reset", "seq_rec_pos", "deg_to_note", "seq_cue_pattern",
