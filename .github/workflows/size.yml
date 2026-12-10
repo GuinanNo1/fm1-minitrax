@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: MPL-2.0
+# A firmware build on every push to a branch other than main, for its size: the image against the app slot, the RAM
+# left (the build's "ok  image ..." line, also in build/size.txt). Nothing is published or installed.
+name: Size check
+
+on:
+  push:
+    branches-ignore: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: minitrax-size-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    uses: zvenson/fm1-build/.github/workflows/build.yml@v1
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    with:
+      sdk: true
+      tests-block: false
+      build: |
+        set -euo pipefail
+        git submodule update --init --recursive
+        sudo apt-get install -y -qq libfribidi0
+        mkdir -p build/size
+        ./build.sh 2>&1 | tee build/size/build.txt
+        grep " ok  *image" build/size/build.txt > build/size/size.txt || true
+        cat build/size/size.txt
+      packages: build/size/size.txt
