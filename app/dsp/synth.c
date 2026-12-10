@@ -109,8 +109,6 @@ static const char *const CTYPE_N[NCT] = {"off", "drive", "fold", "crush", "ring"
 static const char *const SMODE_N[NSM] = {"one-shot", "loop", "reverse", "ping-pong"};
 static const char *const SLICES_N[SL_NCOUNT] = {"4", "8", "16", "32"};
 static const char *const DFTYPE_N[NDF] = {"off", "lp", "hp", "bp"};
-static const char *const CANE_N[NCANE] = {"pluck", "bow", "reed", "flute", "bell", "drum"};   /* (dsp/braids.h) */
-static const char *const VOILE_N[NVOILE] = {"vosim", "vowel", "choir", "whisper"};
 /* ring: the modulator's ratios to the note, tone / 8 */
 static const float RING_R[16] = {0.25f, 0.5f, 0.75f, 1.0f, 1.25f, 1.414f, 1.5f, 1.75f, 2.0f, 2.5f, 2.76f, 3.0f, 3.5f,
                                  4.0f, 5.0f, 7.0f};
@@ -161,7 +159,6 @@ typedef struct {
                                        * bit 1: started since the last render, its first configuration due there */
     uint8_t vi;                       /* the voice's index (its sample cache, smp_vc) */
     float cost_m;                     /* its render's measured time, clock ticks a frame (a running mean; 0 none yet) */
-    uint8_t tws, tws_pend;            /* cane: the line slot it plays from, and its pending note's (CN_NONE) */
     float amp_cur, amp_step;          /* the amp level, ramped inside the sub-block */
     float steal_gain, sg_step;
     float glc, grc, gl_step, gr_step; /* the dry gains, ramped */
@@ -349,8 +346,6 @@ static inline float pf(const synth_t *s, int trk, int p, int dest, float off)
  * eng_run() writes m <= SUB raw samples to xl (and xr when c.stereo); the amplitude of a cycle is
  * about 1; eng_chunk() moves the engine's own slow parts every chunk */
 static void knit_init(voice_t *v);
-static void cn_init(voice_t *v);
-static void vo_init(voice_t *v);
 static void eng_init(voice_t *v)
 {
     int i;
@@ -360,19 +355,8 @@ static void eng_init(voice_t *v)
     for (i = 0; i < SMP_NXF; i++)                /* (a crossfade it held: free) */
         if (smp_xo[i] == v->vi)
             smp_xo[i] = NVOICE;
-    if (v->engine == EG_BELLOWS)
-        for (i = 0; i < 6; i++)
-            v->o[i * 2] = 1.0f;                  /* the rotating phasors start at 1 + 0i */
     if (v->engine == EG_KNIT)
         knit_init(v);
-    if (v->engine == EG_RAYON)
-        v->o[5] = v->o[7] = 1.0f;                /* rayon: its fall and its tine start full */
-    if (v->engine == EG_BELLOWS)
-        v->o[13] = 1.0f, v->o[14] = 0.0f;        /* the rotor's gain and its ramp */
-    if (v->engine == EG_CANE)
-        cn_init(v);
-    else if (v->engine == EG_VOILE)
-        vo_init(v);
 }
 
 /* a rising saw crossfading into a pulse that is low first and high after pw: the two in step, so the
@@ -451,206 +435,8 @@ float wt_value(int t, float scan, float ph)
     return (a + (b - a) * (pos - fr)) * (1.0f / 128.0f);
 }
 
-/* rayon (was orbit): two-operator FM, the DX's way, for e-pianos, bells, mallets and basses. bright = the index (velocity
- * sets how much of it a note gets: 0.4 .. 1 of it); ratio from a detuned 1:1 (0..50: slow beating) to the modulator's
- * ratios (51..100: RAYON_RATIO, the bells' inharmonic ones among them); edge = the modulator's feedback (sine toward
- * saw); tine = a 14:1 partial struck with the note and dying in ~0.25 s, by velocity (the e-piano's bark, tines'
- * bell). Its second page (TP_X1..X3, RAYON_X_P): fall, the index falling from the note's start (0 = held; else a time
- * constant 20 ms .. 4 s); floor, what of it remains (0..100 %); keyscale, the index lower for higher notes (0 .. -6 dB
- * an octave above C3). o[0..2] the carrier, the modulator, the feedback; o[5] the fall (1 at the note's start); o[6]
- * the tine's phase, o[7] its envelope. ex[0] / ex[1] the increments, ex[2] the index now (rayon_chunk: the fall),
- * ex[3] the feedback, ex[4] the tine's level at the start, ex[5] its increment, ex[8..10] the second page's
- * (voice_chunk), ex[11] the index before the fall */
-static const float RAYON_RATIO[16] = {0.5f, 0.6666667f, 0.75f, 1.25f, 1.3333334f, 1.4142135f, 1.5f, 1.75f, 2.0f, 2.5f,
-                                      3.0f, 3.5f, 4.0f, 5.0f, 7.0f, 8.0f};
-static void rayon_prep(voice_t *v)
-{
-    cfg_t *c = &v->c;
-    float r = c->e[1] * 100.0f, ratio, vs = 0.4f + 0.6f * v->vel;
-    if (r <= 50.0f)
-        ratio = fm_exp2f(r * 0.6f * (1.0f / 1200.0f));          /* 0 .. 30 cents */
-    else {
-        int k = (int)((r - 51.0f) * (15.99f / 49.0f));
-        ratio = RAYON_RATIO[k < 0 ? 0 : k > 15 ? 15 : k];
-    }
-    c->ex[0] = fm_minf(c->freq * INV_SR, 0.45f);
-    c->ex[1] = fm_minf(c->freq * ratio * INV_SR, 0.45f);
-    c->ex[2] = c->e[0] * c->e[0] * 5.0f * vs;                   /* index, turns */
-    if (c->ex[10] > 0.0f && c->freq > 130.81f)                  /* keyscale: the index an octave above C3 x 2^-k */
-        c->ex[2] *= fm_exp2f(-c->ex[10] * fm_log2f(c->freq * (1.0f / 130.81f)));
-    c->ex[11] = c->ex[2];                                        /* (the index before the fall: rayon_chunk) */
-    c->ex[3] = c->e[2] * 1.3f;                                  /* feedback */
-    c->ex[5] = c->freq * 14.0f * INV_SR;                         /* the tine: 14:1, only while under 0.45 */
-    c->ex[4] = c->ex[5] < 0.45f ? c->e[3] * 0.5f * vs : 0.0f;
-    c->stereo = 0;
-}
-/* rayon's sine, sin(2 pi ph) for any phase: folded to a quarter turn, then a degree-7 polynomial in turns (max error
- * 7.4e-7, -123 dB; fitted on [-1/4, 1/4]). About half the multiplies of fastmath's fm_sin_turns (2 pi, then degree 13),
- * which rayon calls two or three times a sample */
-static inline float sin_q7(float ph)
-{
-    float x = ph - fm_floorf(ph + 0.5f), x2;
-    if (x > 0.25f)
-        x = 0.5f - x;
-    else if (x < -0.25f)
-        x = -0.5f - x;
-    x2 = x * x;
-    return x * (((-7.099341583e+01f * x2 + 8.134076691e+01f) * x2 - 4.133714294e+01f) * x2 + 6.283164024e+00f);
-}
-static void rayon_run(voice_t *v, float *xl, float *xr, int m)
-{
-    const cfg_t *c = &v->c;
-    float cp = v->o[0], mp = v->o[1], fbv = v->o[2];
-    float dc = c->ex[0], dm = c->ex[1], idx = c->ex[2] * 0.25f, fb = c->ex[3] * 0.25f, tl = c->ex[4] * v->o[7];
-    int i;
-    (void)xr;
-    for (i = 0; i < m; i++) {
-        float mo;
-        mp = step1(mp, dm);
-        cp = step1(cp, dc);
-        mo = sin_q7(mp + fbv * fb);
-        fbv = mo;
-        xl[i] = sin_q7(cp + mo * idx);
-    }
-    if (tl > 1e-4f) {                            /* the tine, added */
-        float tp = v->o[6], dt = c->ex[5];
-        for (i = 0; i < m; i++) {
-            tp = step1(tp, dt);
-            xl[i] += sin_q7(tp) * tl;
-        }
-        v->o[6] = tp;
-    }
-    v->o[0] = cp;
-    v->o[1] = mp;
-    v->o[2] = fbv;
-}
-static void rayon_chunk(voice_t *v)              /* the fall, the tine's decay */
-{
-    cfg_t *c = &v->c;
-    if (c->ex[8] > 0.0f) {                       /* the fall: o[5] 1 at the note's start, toward 0 */
-        c->ex[2] = c->ex[11] * (c->ex[9] + (1.0f - c->ex[9]) * v->o[5]);
-        v->o[5] *= c->ex[8];
-    }
-    v->o[7] *= 0.994f;                           /* the tine: ~0.25 s (tines') */
-}
-
-/* organ: six drawbars (16' 8' 4' 2 2/3' 2' 1 1/3') as rotating phasors (a complex multiply a sine:
- * no polynomial). stops picks one of eight registrations, transistor to church; pedal 1..8 is the 16'
- * bar; the rotor's amount and rate are 1..8 (1 = none / slowest) */
-static const float ORGAN_SET[8][5] = {{1.0f, 0.15f, 0.0f, 0.6f, 0.0f},    /* 1 transistor: reedy, hollow */
-                                      {1.0f, 0.6f, 0.0f, 0.4f, 0.2f},     /* 2 combo: bright, thin */
-                                      {1.0f, 0.7f, 0.5f, 0.1f, 0.0f},     /* 3 jazz */
-                                      {1.0f, 0.9f, 0.7f, 0.7f, 0.5f},     /* 4 gospel: all bars out */
-                                      {1.0f, 0.8f, 0.6f, 0.3f, 0.3f},     /* 5 rock */
-                                      {1.0f, 0.5f, 0.35f, 0.5f, 0.6f},    /* 6 theatre */
-                                      {1.0f, 0.4f, 0.1f, 0.2f, 0.05f},    /* 7 pipe: flutes */
-                                      {1.0f, 0.8f, 0.9f, 0.9f, 0.9f}};    /* 8 church: the full chorus */
-static const float ORGAN_RATIO[6] = {0.5f, 1.0f, 2.0f, 3.0f, 4.0f, 6.0f};
-static inline int knob8(float raw) { int k = (int)(raw + 0.5f); return k < 1 ? 1 : k > 8 ? 8 : k; }
-/* the drawbars the stops and the pedal ask for (bars[0..5]) and the rotor's depth (*amt): organ_chunk glides the
- * voice's toward them (a stop changed while a note sounds: no click); a new note starts at them (organ_prep) */
-static void organ_want(const cfg_t *c, float *bars, float *amt)
-{
-    int k = knob8(c->ek[0]) - 1, j;
-    float bass = (float)(knob8(c->ek[1]) - 1) * (1.0f / 7.0f), sum = bass;
-    *amt = (float)(knob8(c->ek[2]) - 1) * (1.0f / 7.0f);
-    bars[0] = bass * 0.8f;
-    for (j = 1; j < 6; j++) {
-        bars[j] = ORGAN_SET[k][j - 1];
-        sum += bars[j];
-    }
-    sum = 1.4f / (sum + 0.5f);                  /* the bars share a level near the other engines' */
-    for (j = 0; j < 6; j++)
-        bars[j] *= sum;
-}
-static void organ_prep(voice_t *v)
-{
-    cfg_t *c = &v->c;
-    int j;
-    float tr = 0.5f * fm_exp2f((float)(knob8(c->ek[3]) - 1) * (4.0f / 7.0f)) * INV_SR, base, amt;   /* 0.5 .. 8 Hz */
-    if (v->fresh) {                             /* (sounding: organ_chunk glides them) */
-        float bars[6];
-        organ_want(c, bars, &amt);
-        for (j = 0; j < 6; j++)
-            c->ex[j] = bars[j];
-        c->ex[19] = amt;
-    }
-    amt = c->ex[19];
-    c->ex[18] = tr;
-    base = c->freq * INV_SR * (1.0f + amt * 0.004f * fm_sin_turns(v->o[12]));   /* the tremolo's pitch wobble */
-    for (j = 0; j < 6; j++) {
-        float a = fm_minf(base * ORGAN_RATIO[j], 0.45f) * FM_TWO_PI, re = v->o[j * 2], im = v->o[j * 2 + 1], r2;
-        c->ex[6 + j] = fm_cosf(a);
-        c->ex[12 + j] = fm_sinf(a);
-        r2 = re * re + im * im;                  /* renormalise the phasor once a chunk */
-        if (r2 > 0.5f) {
-            float g = fm_rsqrtf(r2);
-            v->o[j * 2] = re * g;
-            v->o[j * 2 + 1] = im * g;
-        } else {
-            v->o[j * 2] = 1.0f;
-            v->o[j * 2 + 1] = 0.0f;
-        }
-    }
-    c->stereo = 0;
-}
-void organ_bars(const uint8_t *par, float bars[6])
-{
-    int k = knob8((float)par[TP_E1]) - 1, j;
-    float mx = 0.0f;
-    bars[0] = (float)(knob8((float)par[TP_E2]) - 1) * (1.0f / 7.0f) * 0.8f;
-    for (j = 1; j < 6; j++)
-        bars[j] = ORGAN_SET[k][j - 1];
-    for (j = 0; j < 6; j++)
-        mx = fm_maxf(mx, bars[j]);
-    for (j = 0; j < 6; j++)
-        bars[j] /= mx;
-}
-static void organ_run(voice_t *v, float *xl, float *xr, int m)
-{
-    const cfg_t *c = &v->c;
-    float re[6], im[6];
-    const float *cr = c->ex + 6, *ci = c->ex + 12;
-    int i, j;
-    (void)xr;
-    for (j = 0; j < 6; j++) {
-        re[j] = v->o[j * 2];
-        im[j] = v->o[j * 2 + 1];
-    }
-    {   /* the tremolo: its gain ramps across the chunk (organ_chunk aims it) */
-        float g0 = v->o[13], dg = v->o[14];
-        for (i = 0; i < m; i++) {
-            float s = 0.0f;
-            for (j = 0; j < 6; j++) {
-                float nr = re[j] * cr[j] - im[j] * ci[j];
-                im[j] = re[j] * ci[j] + im[j] * cr[j];
-                re[j] = nr;
-                s += im[j] * c->ex[j];
-            }
-            g0 += dg;
-            xl[i] = s * g0;
-        }
-        v->o[13] = g0;
-    }
-    for (j = 0; j < 6; j++) {
-        v->o[j * 2] = re[j];
-        v->o[j * 2 + 1] = im[j];
-    }
-}
-static void organ_chunk(voice_t *v)              /* the drawbars' glide, the tremolo's phase and the chunk's gain ramp */
-{
-    cfg_t *c = &v->c;
-    float g1, bars[6], amt;
-    int j;
-    organ_want(c, bars, &amt);
-    for (j = 0; j < 6; j++)
-        c->ex[j] = glide_to(c->ex[j], bars[j]);
-    c->ex[19] = glide_to(c->ex[19], amt);
-    v->o[12] = wrap1(v->o[12] + c->ex[18] * (float)SY_CHUNK);
-    g1 = 1.0f - c->ex[19] * 0.5f * (0.5f - 0.5f * fm_sin_turns(v->o[12]));
-    v->o[14] = (g1 - v->o[13]) * (1.0f / (float)SY_CHUNK);
-}
-
+/* (MiniTraxFM: LOOM-8's rayon and bellows engines left out, and cane and voile below; jacquard kept, for the
+ * Circuit's wavetables later) */
 /* knit's unison: the voices' detune offsets by pairs (n / 2), the JP-8000's table at six or seven (after NuSaw,
  * the NuSaw plugin, MIT, and its FM-1 port fm1-nusaw: brocade's, the supersaw this replaces); NuSaw's detune curve
  * (fine at first, wide at the end); and its keytracked high-pass (12 dB at a third of the note, the JP-8000's), which
@@ -882,9 +668,6 @@ static void knit_init(voice_t *v)                  /* the voices from random pha
     v->kp_n = -1;                                /* (knit_prep's cache: another engine wrote over ex[]) */
 }
 
-/* cane, voile and gingham: Braids' models (dsp/braids.h, MIT) */
-#define CN_NONE 0xFFu
-#include "braids.h"
 
 /* sample: a sample of the bank (dsp/sample.h) at the note's pitch; its root note plays it at its own rate
  * (sm->rate: the factory's 22.05 kHz, half a sample a frame), linearly interpolated. start: where in it
@@ -1248,11 +1031,7 @@ static void slc_retrigger(voice_t *v)            /* a mono retrigger: the playin
 static void eng_chunk(voice_t *v)                /* every chunk: the engines' own slow movements */
 {
     switch (v->engine) {
-    case EG_RAYON: rayon_chunk(v); break;
-    case EG_BELLOWS: organ_chunk(v); break;
-    case EG_CANE: cn_chunk(v); break;
     case EG_KNIT: knit_chunk(v); break;
-    case EG_VOILE: vo_chunk(v); break;
     default: break;
     }
 }
@@ -1260,12 +1039,8 @@ static void eng_prep(voice_t *v, float bpm)
 {
     switch (v->engine) {
     case EG_JACQUARD: wt_prep(v); break;
-    case EG_RAYON: rayon_prep(v); break;
-    case EG_BELLOWS: organ_prep(v); break;
     case EG_SAMPLE: smp_prep(v); break;
     case EG_SLICE: slc_prep(v, bpm); break;
-    case EG_CANE: cn_prep(v); break;
-    case EG_VOILE: vo_prep(v); break;
     default: knit_prep(v); break;
     }
 }
@@ -1273,12 +1048,8 @@ static void eng_run(voice_t *v, float *xl, float *xr, int m)
 {
     switch (v->engine) {
     case EG_JACQUARD: wt_run(v, xl, xr, m); break;
-    case EG_RAYON: rayon_run(v, xl, xr, m); break;
-    case EG_BELLOWS: organ_run(v, xl, xr, m); break;
     case EG_SAMPLE: smp_run(v, xl, xr, m); break;
     case EG_SLICE: slc_run(v, xl, xr, m); break;
-    case EG_CANE: cn_run(v, xl, xr, m); break;
-    case EG_VOILE: vo_run(v, xl, xr, m); break;
     default: knit_run(v, xl, xr, m); break;
     }
 }
@@ -1295,7 +1066,6 @@ static void voice_start(synth_t *s, voice_t *v, int note, int vel, int glide_ms,
     int eng = P(s, v->trk, TP_ENGINE);
     if (!eg_synth(eng))
         eng = EG_KNIT;
-    v->tws = v->tws_pend;                        /* cane: the slot voice_take kept for this note */
     v->cost_m = t->cost_m;                       /* (the split's guess: what the track's voices take) */
     if (eng != v->engine || !v_sounding(v)) {
         v->engine = (uint8_t)eng;
@@ -1313,18 +1083,12 @@ static void voice_start(synth_t *s, voice_t *v, int note, int vel, int glide_ms,
     v->amp.stage = ENV_ATTACK;
     v->flt.stage = ENV_ATTACK;
     v->tsec = 0.0f;
-    if (v->engine == EG_RAYON)                   /* its fall and its tine from the top, every note */
-        v->o[5] = v->o[7] = 1.0f;
     if (v->engine == EG_SAMPLE || v->engine == EG_SLICE) {   /* from the region's (the slice's) start again */
         if (v->engine == EG_SAMPLE)
             smp_xf_free(v);                      /* (a crossing it was in: its cache free) */
         v->o[3] = v->o[4] = 0.0f;
         v->o[6] = v->o[7] = 0.0f;
     }
-    if (v->engine == EG_CANE)                    /* the Braids engines: a strike (Braids' trigger) */
-        cn_strike(v, 1);
-    else if (v->engine == EG_VOILE)
-        vo_strike(v);
     if (!in_render)
         t->last_pitch = v->pitch;
     v->fresh = 1;
@@ -1402,76 +1166,6 @@ static int knit_find(const synth_t *s, int trk) /* the knit voice to take when t
     return best;
 }
 
-/* cane's cap: its waveguides play from CN_SLOTS line slots (dsp/braids.h cn_mem), so at most CN_SLOTS of its
- * voices: one that plays cane (sounding) or will (a steal's pending note that voice_take kept a slot for) */
-static int cn_voice(const voice_t *v)
-{
-    return (v->engine == EG_CANE && v_sounding(v)) || (v->steal_phase == 1 && v->tws_pend != CN_NONE);
-}
-static int cn_holds(const voice_t *v, int j)     /* the voice plays from slot j, or will */
-{
-    return (v->engine == EG_CANE && v_sounding(v) && v->tws == j) || (v->steal_phase == 1 && v->tws_pend == j);
-}
-static int cn_find(const synth_t *s, int trk)    /* the cane voice to take when the cap is reached; -1 */
-{
-    int i, n = 0, best = -1, own = 0;
-    float quiet = 1e9f;
-    uint32_t oldest = 0xFFFFFFFFu;
-    for (i = 0; i < NVOICE; i++)
-        n += cn_voice(&s->v[i]);
-    if (n < CN_SLOTS)
-        return -1;
-    for (i = 0; i < NVOICE; i++) {               /* releasing first (the quietest), then the track's own oldest */
-        const voice_t *v = &s->v[i];
-        if (!cn_voice(v) || v->steal_phase == 1)
-            continue;
-        if (v->amp.stage == ENV_RELEASE && v->amp.level < quiet) {
-            quiet = v->amp.level;
-            best = i;
-        }
-    }
-    if (best >= 0)
-        return best;
-    for (i = 0; i < NVOICE; i++) {
-        const voice_t *v = &s->v[i];
-        int mine = v->trk == trk;
-        if (!cn_voice(v) || v->steal_phase == 1 || (own && !mine))
-            continue;
-        if ((mine && !own) || v->age < oldest) {
-            oldest = v->age;
-            best = i;
-            own = mine;
-        }
-    }
-    if (best < 0)                                /* all of them fading for a note already: the newest waits */
-        for (i = 0; i < NVOICE; i++)
-            if (cn_voice(&s->v[i]) && (best < 0 || s->v[i].age > s->v[best].age))
-                best = i;
-    return best;
-}
-/* the slot for a cane note on voice vi: its own when it plays cane now (the note follows on its lines), else
- * one no other voice holds (cn_find made sure there is one); CN_NONE when the track is not cane */
-static void cn_reserve(synth_t *s, int vi, int trk)
-{
-    voice_t *v = &s->v[vi];
-    int j, i;
-    v->tws_pend = CN_NONE;
-    if (P(s, trk, TP_ENGINE) != EG_CANE)
-        return;
-    if (v->engine == EG_CANE && v_sounding(v) && v->tws < CN_SLOTS) {
-        v->tws_pend = v->tws;
-        return;
-    }
-    for (j = 0; j < CN_SLOTS; j++) {
-        int used = 0;
-        for (i = 0; i < NVOICE && !used; i++)
-            used = i != vi && cn_holds(&s->v[i], j);
-        if (!used) {
-            v->tws_pend = (uint8_t)j;
-            return;
-        }
-    }
-}
 
 
 /* the load check at a note's start (the FM-1's: there each track knows its voices' measured time): a free voice
@@ -1497,8 +1191,6 @@ static int find_voice(synth_t *s, int trk)
     float quiet = 1e9f, add;
     uint32_t oldest = 0xFFFFFFFFu;
     if (P(s, trk, TP_ENGINE) == EG_KNIT && (best = knit_find(s, trk)) >= 0)
-        return best;
-    if (P(s, trk, TP_ENGINE) == EG_CANE && (best = cn_find(s, trk)) >= 0)
         return best;
     if (track_voices(s, trk) >= NVOICE_TRK) {
         for (i = 0; i < s->max_voices; i++)
@@ -1555,7 +1247,6 @@ static void voice_config_now(synth_t *s, voice_t *v)   /* a voice started mid-ch
 static void voice_take(synth_t *s, int vi, int trk, int note, int vel, int glide_ms, uint32_t tag)
 {
     voice_t *v = &s->v[vi];
-    cn_reserve(s, vi, trk);
     if (!v_sounding(v)) {
         int i;
         v->trk = (uint8_t)trk;
@@ -1644,16 +1335,10 @@ void synth_note_on(synth_t *s, int trk, int note, int vel, int glide_ms, uint32_
                 v->amp.stage = ENV_ATTACK;       /* retrigger from the level now */
                 v->flt.stage = ENV_ATTACK;
                 v->tsec = 0.0f;
-                if (v->engine == EG_RAYON)
-                    v->o[5] = v->o[7] = 1.0f;
                 if (v->engine == EG_SAMPLE)
                     smp_retrigger(v);
                 if (v->engine == EG_SLICE)
                     slc_retrigger(v);
-                if (v->engine == EG_CANE)        /* the lines as they are, the exciter again */
-                    cn_strike(v, 0);
-                else if (v->engine == EG_VOILE)
-                    vo_strike(v);
             }
             return;
         }
@@ -1802,19 +1487,11 @@ int synth_voice_cost(const synth_t *s, int vi)
         return u < 1 ? 1 : u > 40 ? 40 : u;
     }
 #endif
-    if (v->engine == EG_CANE || v->engine == EG_VOILE) {   /* by the model (braids.h) */
-        int md = v->c.ex[19] > 0.0f ? (int)v->c.ex[19] : 0;
-        return v->engine == EG_CANE ? CN_COST[md < NCANE ? md : 0] : VO_COST[md < NVOILE ? md : 0];
-    }
-    if (v->engine == EG_BELLOWS)
-        return 5;                                /* (the FM-1, tools/measure_load.sh 2026-10-18: a quarter above the rest) */
     if (v->engine == EG_KNIT)                    /* (the FM-1, tools/preset_prof.py 2026-10-19: 3 and a unit and
                                                   * a half a unison voice, a unit an extra; clamped: a voice started
                                                   * this block holds its last engine's values until its first chunk) */
         return 3 + (int)(1.5f * fm_clampf(v->c.ex[2], 1.0f, (float)KNIT_MAX)) + (v->c.ex[14] > 0.0f) +
                (v->c.ex[16] > 0.0f || v->c.ex[17] > 0.0f);
-    if (v->engine == EG_RAYON)
-        return 5;                                /* (the FM-1, 2026-10-19: a quarter above an ordinary voice) */
     return 4;
 }
 void synth_duck_trigger(synth_t *s, int src)
@@ -1852,7 +1529,6 @@ void synth_init(synth_t *s, uint8_t (*par)[NTP])
         v->rng = 0x2545F491u * (uint32_t)(i + 1) + 1u;
         v->steal_gain = 1.0f;
         v->engine = EG_KNIT;
-        v->tws = v->tws_pend = CN_NONE;
         for (j = 0; j < 8; j++)
             v->env_in[j] = -1.0f;                /* the caches: nothing made yet */
         v->pan_in = v->pitch_in = -1.0f;
@@ -2466,15 +2142,6 @@ static void voice_chunk(synth_t *s, voice_t *v)
          * chunk: the organ's pitch wobble and phasor trim); knit's and rayon's second pages: when they moved */
         float pin = v->pitch_cur + c->pitch_off * 0.01f;
         int moved = pin != v->pitch_in || v->fresh || (v->nchunk & 3) == 0;
-        if (v->engine == EG_RAYON) {             /* its second page (rayon_prep, rayon_chunk) */
-            int fl = P(s, trk, TP_X1), fo = P(s, trk, TP_X2), ks = P(s, trk, TP_X3);
-            float fall = fl ? fm_expf(-(float)SY_CHUNK / (0.02f * fm_exp2f((float)fl * (7.64f / 127.0f)) * SY_SR)) : 0.0f;
-            float fv = (float)fo * (1.0f / 127.0f), kv = (float)ks * (1.0f / 127.0f);
-            moved |= fall != c->ex[8] || kv != c->ex[10];
-            c->ex[8] = fall;
-            c->ex[9] = fv;
-            c->ex[10] = kv;
-        }
         if (v->engine == EG_SAMPLE) {          /* its loop page (smp_prep) */
             float a = (float)P(s, trk, TP_X1), b = (float)P(s, trk, TP_X2);
             moved |= a != c->ex[8] || b != c->ex[9];
@@ -3122,9 +2789,6 @@ static const tp_info_t RUP_P = {"oct up", 0, 3, 0, PK_NUM, 0};   /* (TP_RUP: the
  * of the rest it loops (0 auto: the sample's own loop, else to the region's end) (smp_prep) */
 static const tp_info_t SAMPLE_X_P[4] = {{"loop start", 0, 127, 0, PK_PCT, 0}, {"loop len", 0, 127, 0, PK_PCT, 0},
                                         {"-", 0, 0, 0, PK_NUM, 0}, {"-", 0, 0, 0, PK_NUM, 0}};
-/* orbit's second page: the index's fall (0 held; 20 ms .. 4 s), its floor, keyscale (rayon_prep) */
-static const tp_info_t RAYON_X_P[4] = {{"fall", 0, 127, 0, PK_NUM, 0}, {"floor", 0, 127, 0, PK_PCT, 0},
-                                       {"keyscale", 0, 127, 0, PK_PCT, 0}, {"-", 0, 0, 0, PK_NUM, 0}};
 /* the MIDI engine (EG_MIDI): its second page's knobs (each named by its CC: tp_info_par), and the eight knobs' CC
  * numbers (TP_A..TP_R, TP_FA..TP_FR; set on the SEL list): cutoff, resonance, attack, release; mod wheel, decay,
  * reverb, chorus */
@@ -3189,20 +2853,10 @@ static void eknob_init(void)
                 i->kind = PK_NAMES;
                 i->names = WTNAME_N;
             }
-            if (e == EG_BELLOWS) {             /* the discrete 1..8 knobs */
-                i->lo = 1;
-                i->hi = 8;
-                i->kind = PK_NUM;
-            }
             if (e == EG_KNIT && k == 2) {      /* the voices, 1..7 */
                 i->lo = 1;
                 i->hi = KNIT_MAX;
                 i->kind = PK_NUM;
-            }
-            if ((e == EG_CANE || e == EG_VOILE) && k == 0) {   /* the Braids models */
-                i->hi = (uint8_t)(e == EG_CANE ? NCANE - 1 : NVOILE - 1);
-                i->kind = PK_NAMES;
-                i->names = e == EG_CANE ? CANE_N : VOILE_N;
             }
             if (e == EG_SAMPLE) {              /* sample, start, length, mode */
                 i->kind = k == 0 ? PK_SAMPLE : k == 3 ? PK_NAMES : PK_PCT;
@@ -3272,7 +2926,7 @@ const tp_info_t *tp_info(int p, int engine)
     if (engine == EG_MIDI && midi_cc_of(p) >= 0)
         return &MIDI_CC_P[midi_cc_of(p)];
     if (p >= TP_X1 && p <= TP_X4)                /* the engine's second page: knit's, rayon's, else none */
-        return engine == EG_MIDI ? &MIDI_X_P[p - TP_X1] : engine == EG_RAYON ? &RAYON_X_P[p - TP_X1]
+        return engine == EG_MIDI ? &MIDI_X_P[p - TP_X1]
              : engine == EG_KNIT ? &KNIT_X_P[p - TP_X1] : engine == EG_SAMPLE ? &SAMPLE_X_P[p - TP_X1]
              : &NONE_P;
     if (engine == EG_DRUMLINE) {
@@ -3414,19 +3068,6 @@ static void tp_text_i(const tp_info_t *i, int p, int v, int engine, char *num, c
     }
     if (p == TP_PORTA && v == 0) {
         put_s(num, "off");
-        return;
-    }
-    if (p == TP_E2 && engine == EG_RAYON) {       /* the ratio: "1:1 +12c" in the detuned stretch, else "3.5:1" */
-        float r = (float)(v > 127 ? 127 : v) * (100.0f / 127.0f);
-        if (r <= 50.0f) {
-            char *e = put_s(num, "1:1");
-            if (r * 0.6f >= 0.5f)
-                put_s(put_i(put_s(e, "+"), (int)(r * 0.6f + 0.5f)), "c");
-        } else {
-            int k = (int)((r - 51.0f) * (15.99f / 49.0f));
-            float q = RAYON_RATIO[k < 0 ? 0 : k > 15 ? 15 : k];
-            put_s((float)(int)q == q ? put_i(num, (int)q) : put_f1(num, q), ":1");
-        }
         return;
     }
     switch (i->kind) {
