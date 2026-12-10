@@ -45,7 +45,6 @@ static void s_drum(void *x, int trk, int sound, int vel, int pitch, int sh, int 
 }
 static void s_lock(void *x, int trk, int param, int val) { (void)x; log_ev(E_LOCK, trk, param, val, 0, 0); }
 static void s_bend(void *x, int trk, int cents) { (void)x; log_ev(E_BEND, trk, cents, 0, 0, 0); }
-static void s_punch(void *x, uint32_t d, uint32_t m) { (void)x; log_ev(E_PUNCH, -1, (int)d, (int)m, 0, 0); }
 static void s_midi(void *x, uint8_t st, uint8_t d1, uint8_t d2) { (void)x; log_ev(E_MIDI, -1, st, d1, d2, 0); }
 static void s_step(void *x, int trk, int step) { (void)x; log_ev(E_STEP, trk, step, 0, 0, 0); }
 static void s_scene(void *x, int sc) { (void)x; log_ev(E_SCENE, -1, sc, 0, 0, 0); }
@@ -53,7 +52,7 @@ static void s_metro(void *x, int acc) { (void)x; log_ev(E_METRO, -1, acc, 0, 0, 
 static void s_pan(void *x, int trk, int pan) { (void)x; log_ev(E_PAN, trk, pan, 0, 0, 0); }
 static void s_drum_off(void *x, int trk, int sound) { (void)x; log_ev(E_DOFF, trk, sound, 0, 0, 0); }
 static void s_ghost(void *x, int trk, int sound, int vel) { (void)x; log_ev(E_GHOST, trk, sound, vel, 0, 0); }
-static const seq_sink_t sink = {s_on, s_off, s_drum, s_lock, s_bend, s_punch, s_midi, s_step,
+static const seq_sink_t sink = {s_on, s_off, s_drum, s_lock, s_bend, s_midi, s_step,
                                 s_scene, s_metro, s_pan, s_drum_off, s_ghost, 0};
 
 static void fail(const char *what)
@@ -1874,354 +1873,12 @@ static void t_hold_player(void)
     printf("ok %s\n", cur);
 }
 
-/* ------------------------------------------------------------ punch-in --- */
-static void t_punch_keys(void)
-{
-    int k;
-    cur = "punch-keys";
-    CHECK(punch_of_key(0) == PX_MUTE && punch_of_key(1) == PX_WARBLE && punch_of_key(2) == PX_STUTTER &&
-          punch_of_key(4) == PX_REPEAT && punch_of_key(6) == PX_ECHO && punch_of_key(7) == PX_BUILD &&
-          punch_of_key(9) == PX_FLOOR && punch_of_key(11) == PX_JUMBLE);
-    CHECK(punch_of_key(3) == PX_PAN && punch_of_key(5) == PX_OCTAVE && punch_of_key(8) == PX_CHOP &&
-          punch_of_key(10) == PX_RING);
-    CHECK(punch_of_key(12) == PX_MEL + PX_MUTE && punch_of_key(23) == PX_MEL + PX_JUMBLE);
-    CHECK(punch_of_key(24) == -1 && punch_of_key(26) == -1 && punch_of_key(-1) == -1);
-    for (k = 0; k < 24; k++)
-        CHECK(punch_key_of(punch_of_key(k)) == k);
-    CHECK(punch_key_of(12) == -1 && punch_key_of(15) == -1 && PX_VALID(27) && !PX_VALID(28) && !PX_VALID(12));
-    CHECK(strcmp(PUNCH_NAME[PX_MUTE], "mute") == 0 && strcmp(PUNCH_NAME[PX_RING], "ring") == 0);
-    reset();
-    par[1][TP_ENGINE] = EG_DRUMLINE;
-    CHECK(punch_group_of(&S, 0) == 1 && punch_group_of(&S, 1) == 0);
-    printf("ok %s\n", cur);
-}
 
-static void t_duck(void)
-{
-    int i;
-    cur = "duck";
-    reset();
-    par[1][TP_ENGINE] = EG_DRUMLINE;
-    for (i = 0; i < 16; i++) {
-        note(0, i, 60, 100);
-        note(1, i, 1, 100);
-        note(2, i, 60, 100);
-    }
-    start();
-    run(10);
-    seq_punch_key(&S, PX_MEL + PX_MUTE, 1, -1);     /* the melodic group: the drums go on */
-    run(2 * L16);
-    CHECK(count(E_ON, 0) == 1 && count(E_DRUM, 1) == 3);
-    CHECK(count(E_PUNCH, -1) == 1 && nth(E_PUNCH, -1, 0)->a == 0 && nth(E_PUNCH, -1, 0)->b == (1 << PX_MUTE));
-    CHECK(seq_punch_mask(&S, 0) == (1u << PX_MUTE) && seq_punch_mask(&S, 1) == 0);
-    seq_punch_key(&S, PX_MEL + PX_MUTE, 0, -1);
-    seq_punch_key(&S, PX_MUTE, 1, -1);              /* the percussive group */
-    nev = 0;
-    run(2 * L16);
-    CHECK(count(E_ON, 0) == 2 && count(E_DRUM, 1) == 0 && nth(E_PUNCH, -1, 0)->a == 1 && nth(E_PUNCH, -1, 0)->b == 0);
-    seq_punch_key(&S, PX_MUTE, 0, -1);
-    /* aimed at one track: the lower octave's bit on a synth track reaches that track only */
-    seq_punch_key(&S, PX_MUTE, 1, 0);
-    nev = 0;
-    run(2 * L16);
-    CHECK(count(E_ON, 0) == 0 && count(E_ON, 2) == 2 && count(E_DRUM, 1) == 2);
-    CHECK(seq_punch_mask(&S, 0) == (1u << PX_MUTE) && seq_punch_mask(&S, 2) == 0);
-    seq_punch_key(&S, PX_MUTE, 0, 0);
-    nev = 0;
-    run(2 * L16);
-    CHECK(count(E_ON, 0) == 2);
-    /* the keys play through it: a held key on a ducked track is silent, the hold player too */
-    seq_punch_key(&S, PX_MEL + PX_MUTE, 1, -1);
-    run(10);
-    stop();
-    printf("ok %s\n", cur);
-}
 
-static void t_loops(void)
-{
-    int i;
-    cur = "loops";
-    reset();
-    for (i = 0; i < 16; i++)
-        note(0, i, 60 + i, 100);
-    start();
-    run(5 * L16 + 10);                /* on step 6 (index 5): loop 1 repeats steps 6 and 7 */
-    seq_punch_key(&S, PX_MEL + PX_STUTTER, 1, -1);
-    run(6 * L16);
-    CHECK(on_n(6)->a == 66 && on_n(7)->a == 65 && on_n(8)->a == 66 && on_n(9)->a == 65 && on_n(10)->a == 66);
-    CHECK(near(on_n(7)->t, 7 * L16 + 3, 2));
-    seq_punch_key(&S, PX_MEL + PX_STUTTER, 0, -1);
-    run(2 * L16);
-    CHECK(on_n(12)->a == 72 && on_n(13)->a == 73);   /* released after the loop's step at 12: on at the grid's steps 13, 14 */
-    /* loop 2: a beat */
-    reset();
-    for (i = 0; i < 16; i++)
-        note(0, i, 60 + i, 100);
-    start();
-    run(5 * L16 + 10);
-    seq_punch_key(&S, PX_MEL + PX_REPEAT, 1, -1);
-    run(8 * L16);
-    CHECK(on_n(6)->a == 66 && on_n(7)->a == 67 && on_n(8)->a == 68 && on_n(9)->a == 65 && on_n(10)->a == 66 &&
-          on_n(13)->a == 65);
-    seq_punch_key(&S, PX_MEL + PX_REPEAT, 0, -1);
-    /* a drum track loops the same way, with the span in its own steps (scale 1/2: four steps) */
-    reset();
-    par[0][TP_ENGINE] = EG_DRUMLINE;
-    P.pat[0][0].scale = TS_HALF;
-    for (i = 0; i < 16; i++)
-        note(0, i, 1 + i % 11, 100);
-    start();
-    run(4 * L16 + 10);                /* step 9 (index 8) */
-    seq_punch_key(&S, PX_STUTTER, 1, -1);
-    run(4 * L16);
-    CHECK(nth(E_DRUM, 0, 9)->a == 9 && nth(E_DRUM, 0, 12)->a == 8 && nth(E_DRUM, 0, 16)->a == 8);
-    printf("ok %s\n", cur);
-}
-
-static int last_step(int trk)
-{
-    int i;
-    for (i = nev - 1; i >= 0; i--)
-        if (ev[i].kind == E_STEP && ev[i].trk == trk)
-            return ev[i].a;
-    return -1;
-}
-/* a loop throw let go: the track goes on at the step it would be at had it never looped (a track beside it, with the
- * same pattern, shows where), and its passes count on from there (conditions, weaves) */
-static void t_loop_release(void)
-{
-    static const int fxs[3] = {PX_STUTTER, PX_REPEAT, PX_ECHO};
-    static const struct { int len, scale; } cfg[4] = {{16, TS_1}, {12, TS_1}, {16, TS_2}, {20, TS_HALF}};
-    int c, f, h, r, i;
-    cur = "loop release";
-    for (c = 0; c < 4; c++)
-        for (f = 0; f < 3; f++)
-            for (h = 0; h < 5; h++) {
-                uint32_t punch_at = (uint32_t)(3 * c + 5) * L16 + 10u, hold = (uint32_t)(5 + 2 * h) * L16 / 2u + 40u * (uint32_t)h;
-                reset();
-                for (i = 0; i < 2; i++) {
-                    P.pat[i][0].len = (uint8_t)cfg[c].len;
-                    P.pat[i][0].scale = (uint8_t)cfg[c].scale;
-                }
-                start();
-                run_to(punch_at);
-                seq_punch_key(&S, PX_MEL + fxs[f], 1, 0);
-                run(hold);
-                seq_punch_key(&S, PX_MEL + fxs[f], 0, 0);
-                run(2u * L16 + 100u);          /* (it steps on its own grid from the next step: from there it agrees) */
-                for (r = 0; r < 12; r++) {
-                    run(L16 / 3u + 7u);
-                    if (last_step(0) != last_step(1) || S.t[0].pass != S.t[1].pass) {
-                        printf("cfg %d fx %d hold %d at %d: steps %d / %d, pass %d / %d\n", c, f, h, r, last_step(0),
-                               last_step(1), S.t[0].pass, S.t[1].pass);
-                        fail("a released loop is out of step");
-                    }
-                }
-            }
-    {                                             /* LOOP THROWS "drift": it goes on from where the loop left it */
-        int apart = 0;
-        reset();
-        S.loop_free = 1;
-        for (i = 0; i < 2; i++)
-            P.pat[i][0].len = 16;
-        start();
-        run_to(5u * L16 + 10u);
-        seq_punch_key(&S, PX_MEL + PX_STUTTER, 1, 0);
-        run(5u * L16 + L16 / 2u);
-        seq_punch_key(&S, PX_MEL + PX_STUTTER, 0, 0);
-        run(2u * L16 + 100u);
-        for (r = 0; r < 12; r++) {
-            run(L16 / 3u + 7u);
-            apart |= last_step(0) != last_step(1);
-        }
-        CHECK(apart);
-    }
-    printf("ok %s\n", cur);
-}
-
-static void t_echo(void)
-{
-    cur = "echo";
-    reset();
-    note(0, 0, 60, 100);
-    note(0, 1, 62, 100);
-    start();
-    run(10);
-    seq_punch_key(&S, PX_MEL + PX_ECHO, 1, -1);     /* steps 1 and 2 repeat, each pass 70 % as loud */
-    run(6 * L16);
-    CHECK(count(E_ON, 0) >= 6 && on_n(0)->b == 100 && on_n(1)->b == 100 && on_n(2)->b == 69 && on_n(3)->b == 69);
-    CHECK(on_n(4)->b == 48 && on_n(5)->b == 48 && on_n(6)->b == 33);
-    seq_punch_key(&S, PX_MEL + PX_ECHO, 0, -1);
-    nev = 0;
-    run(17 * L16);
-    CHECK(count(E_ON, 0) >= 2 && on_n(0)->b == 100 && on_n(0)->a == 60 && on_n(1)->a == 62);   /* the grid's step 1 again, at full velocity */
-    /* drums too */
-    reset();
-    par[0][TP_ENGINE] = EG_DRUMLINE;
-    note(0, 0, 1, 100);
-    seq_punch_key(&S, PX_ECHO, 1, -1);
-    start();
-    run(4 * L16 + 10);
-    CHECK(count(E_DRUM, 0) == 3 && nth(E_DRUM, 0, 0)->b == 100 && nth(E_DRUM, 0, 1)->b == 69 &&
-          nth(E_DRUM, 0, 2)->b == 48);
-    printf("ok %s\n", cur);
-}
-
-static void t_fills(void)
-{
-    int i, kicks = 0, snares = 0, hats = 0;
-    cur = "fills";
-    reset();
-    par[0][TP_ENGINE] = EG_DRUMLINE;
-    note(0, 0, 5, 100);               /* the pattern's own hits are replaced while the fill runs */
-    seq_punch_key(&S, PX_BUILD, 1, -1);
-    start();
-    run(16 * L16);
-    for (i = 0; i < nev; i++)
-        if (ev[i].kind == E_DRUM) {
-            kicks += ev[i].a == 0;
-            snares += ev[i].a == 1;
-            hats += ev[i].a == 2;
-        }
-    CHECK(count(E_DRUM, 0) == 12 && snares == 12 && kicks == 0);
-    CHECK(near(nth(E_DRUM, 0, 1)->t, 2 * L16 + 1, 2) && near(nth(E_DRUM, 0, 4)->t, 8 * L16 + 4, 2) &&
-          near(nth(E_DRUM, 0, 5)->t, 9 * L16 + 4, 2) && nth(E_DRUM, 0, 5)->b == 110);
-    seq_punch_key(&S, PX_BUILD, 0, -1);
-    nev = 0;
-    run(16 * L16);
-    CHECK(count(E_DRUM, 0) == 1 && nth(E_DRUM, 0, 0)->a == 4);
-    /* fill 2: a kick on the beats, hats in sixteenths */
-    seq_punch_key(&S, PX_FLOOR, 1, -1);
-    nev = 0;
-    run(16 * L16);
-    kicks = snares = hats = 0;
-    for (i = 0; i < nev; i++)
-        if (ev[i].kind == E_DRUM) {
-            kicks += ev[i].a == 0;
-            snares += ev[i].a == 1;
-            hats += ev[i].a == 2;
-        }
-    CHECK(kicks == 4 && hats == 16 && snares == 0);
-    seq_punch_key(&S, PX_FLOOR, 0, -1);
-    /* the random fill: sounds 1..3 on most sixteenths */
-    seq_punch_key(&S, PX_JUMBLE, 1, -1);
-    nev = 0;
-    run(32 * L16);
-    CHECK(count(E_DRUM, 0) > 12 && count(E_DRUM, 0) < 32);
-    for (i = 0; i < nev; i++)
-        if (ev[i].kind == E_DRUM)
-            CHECK(ev[i].a <= 2 && ev[i].b >= 70 && ev[i].b <= 110);
-    seq_punch_key(&S, PX_JUMBLE, 0, -1);
-    /* a synth track: its pattern's notes (60 67 64, distinct and sorted: 60 64 67) in a new rhythm */
-    reset();
-    note(0, 0, 60, 100);
-    note(0, 2, 67, 100);
-    note(0, 4, 64, 100);
-    note(0, 6, 60, 100);
-    seq_punch_key(&S, PX_MEL + PX_BUILD, 1, -1);
-    start();
-    run(8 * L16 - L16 / 2);
-    CHECK(count(E_ON, 0) == 8 && on_n(0)->a == 60 && on_n(1)->a == 64 && on_n(2)->a == 67 && on_n(3)->a == 60 &&
-          near(on_n(1)->t, L16, 1) && near(nth(E_OFF, 0, 0)->t, L16 / 2, 1));
-    seq_punch_key(&S, PX_MEL + PX_BUILD, 0, -1);
-    seq_punch_key(&S, PX_MEL + PX_FLOOR, 1, -1);
-    nev = 0;
-    run(8 * L16);
-    CHECK(on_n(0)->a == 60 && on_n(1)->a == 67 && on_n(2)->a == 64 && on_n(3)->a == 60 && on_n(4)->a == 67);
-    seq_punch_key(&S, PX_MEL + PX_FLOOR, 0, -1);
-    seq_punch_key(&S, PX_MEL + PX_JUMBLE, 1, -1);
-    nev = 0;
-    run(32 * L16);
-    CHECK(count(E_ON, 0) > 12 && count(E_ON, 0) < 32);
-    for (i = 0; i < count(E_ON, 0); i++)
-        CHECK(on_n(i)->a == 60 || on_n(i)->a == 64 || on_n(i)->a == 67);
-    seq_punch_key(&S, PX_MEL + PX_JUMBLE, 0, -1);
-    /* the fill's notes go through the brain of a routed track, and pitch takes them down an octave */
-    par[0][TP_BRAIN] = 1;
-    seq_brain_key(&S, 62, 1);         /* +1 degree */
-    seq_punch_key(&S, PX_MEL + PX_BUILD, 1, -1);
-    seq_punch_key(&S, PX_MEL + PX_OCTAVE, 1, -1);
-    nev = 0;
-    run(3 * L16);
-    CHECK(on_n(0)->a == 62 - 12 && on_n(1)->a == 65 - 12 && on_n(2)->a == 69 - 12);
-    printf("ok %s\n", cur);
-}
 
 /* a slice track is percussive for the throws: the drums' octave of keys, the drum fills on its own slices (the
  * downbeat's for the kick, the backbeat's for the snare, an off-beat's for the hat), its notes kept under the
  * octave throw (the engine raises its pitch); a sample track stays melodic */
-static void t_slice_throws(void)
-{
-    int i, k = 0, sn = 0, h = 0;
-    cur = "slice-throws";
-    reset();
-    par[0][TP_ENGINE] = EG_SLICE;
-    par[1][TP_ENGINE] = EG_SAMPLE;
-    for (i = 0; i < 8; i++)
-        note(0, 2 * i, 60 + i, 100);  /* a break's eight slices in eighths */
-    note(1, 0, 60, 100);
-    CHECK(punch_group_of(&S, 0) == 0 && punch_group_of(&S, 1) == 1);
-    seq_punch_key(&S, PX_OCTAVE, 1, -1);
-    seq_punch_key(&S, PX_MEL + PX_OCTAVE, 1, -1);
-    start();
-    run(10);
-    CHECK(on_n(0)->a == 60 && nth(E_ON, 1, 0)->a == 48);   /* the slice's note stays, the sample's goes down */
-    CHECK(seq_punch_mask(&S, 0) == (1u << PX_OCTAVE) && seq_punch_mask(&S, 1) == (1u << PX_OCTAVE));
-    seq_punch_key(&S, PX_OCTAVE, 0, -1);
-    run(10);
-    CHECK(seq_punch_mask(&S, 0) == 0);
-    seq_punch_key(&S, PX_MEL + PX_OCTAVE, 0, -1);
-    stop();
-    /* build: the snare's slice (the backbeat's, 62) in eighths, then sixteenths */
-    seq_punch_key(&S, PX_BUILD, 1, -1);
-    nev = 0;
-    start();
-    run(16 * L16);
-    CHECK(count(E_ON, 0) == 12 && count(E_ON, 1) == 1);
-    for (i = 0; i < 12; i++)
-        CHECK(on_n(i)->a == 62);
-    CHECK(near(off_of(on_n(0))->t - on_n(0)->t, L16 / 2, 1));
-    seq_punch_key(&S, PX_BUILD, 0, -1);
-    /* floor: the kick's slice (60) on the beats, the hat's (61) on the other sixteenths */
-    seq_punch_key(&S, PX_FLOOR, 1, -1);
-    nev = 0;
-    run(16 * L16);
-    for (i = 0; i < count(E_ON, 0); i++) {
-        k += on_n(i)->a == 60;
-        h += on_n(i)->a == 61;
-        sn += on_n(i)->a == 62;
-    }
-    CHECK(k == 4 && h == 12 && sn == 0 && count(E_ON, 0) == 16);
-    seq_punch_key(&S, PX_FLOOR, 0, -1);
-    /* jumble: the three slices */
-    seq_punch_key(&S, PX_JUMBLE, 1, -1);
-    nev = 0;
-    run(32 * L16);
-    CHECK(count(E_ON, 0) > 12 && count(E_ON, 0) < 32);
-    for (i = 0; i < count(E_ON, 0); i++)
-        CHECK(on_n(i)->a >= 60 && on_n(i)->a <= 62);
-    seq_punch_key(&S, PX_JUMBLE, 0, -1);
-    /* the melodic group's build leaves it alone; a live throw aimed at it (an upper key from its page) is its own */
-    seq_punch_key(&S, PX_MEL + PX_BUILD, 1, -1);
-    nev = 0;
-    run(16 * L16);
-    CHECK(count(E_ON, 0) == 8 && on_n(1)->a == 61);
-    seq_punch_key(&S, PX_MEL + PX_BUILD, 0, -1);
-    seq_punch_key(&S, PX_MEL + PX_BUILD, 1, 0);
-    nev = 0;
-    run(16 * L16);
-    CHECK(count(E_ON, 0) == 12 && on_n(0)->a == 62);
-    seq_punch_key(&S, PX_MEL + PX_BUILD, 0, 0);
-    /* an empty slice pattern's fills are silent */
-    stop();
-    reset();
-    par[0][TP_ENGINE] = EG_SLICE;
-    seq_punch_key(&S, PX_FLOOR, 1, -1);
-    start();
-    run(16 * L16);
-    CHECK(count(E_ON, 0) == 0);
-    printf("ok %s\n", cur);
-}
 
 /* drum offs: the gated and loop play modes end with the step's length, the key's release, or stop */
 static void t_drum_off(void)
@@ -2256,53 +1913,9 @@ static void t_drum_off(void)
     nev = 0;
     stop();
     CHECK(count(E_DOFF, 0) == 2 && nth(E_DOFF, 0, 0)->a == 6 && nth(E_DOFF, 0, 1)->a == 7);
-    /* fills get offs too: a hat every sixteenth, off half a sixteenth later */
-    nev = 0;
-    seq_punch_key(&S, PX_FLOOR, 1, -1);
-    start();
-    run(2 * L16);
-    CHECK(count(E_DOFF, 0) >= 3 && nth(E_DOFF, 0, 0)->a == 0 && near(nth(E_DOFF, 0, 1)->t, L16 / 2, 1));
     printf("ok %s\n", cur);
 }
 
-static void t_pitch_short_long(void)
-{
-    cur = "pitch-short-long";
-    reset();
-    par[1][TP_ENGINE] = EG_DRUMLINE;
-    note(0, 0, 60, 100);
-    note(1, 0, 3, 100);
-    seq_punch_key(&S, PX_OCTAVE, 1, -1);
-    seq_punch_key(&S, PX_MEL + PX_OCTAVE, 1, -1);
-    start();
-    run(10);
-    CHECK(on_n(0)->a == 48 && nth(E_DRUM, 1, 0)->c == 12);   /* synths down, drums up */
-    seq_punch_key(&S, PX_OCTAVE, 0, -1);
-    seq_punch_key(&S, PX_MEL + PX_OCTAVE, 0, -1);
-    seq_punch_key(&S, PX_CHOP, 1, -1);
-    seq_punch_key(&S, PX_MEL + PX_CHOP, 1, -1);
-    nev = 0;
-    run_to(16 * L16 + 20);
-    run(L16);
-    CHECK(on_n(0)->a == 60 && near(off_of(on_n(0))->t - on_n(0)->t, L16 / 4, 2));   /* a quarter step */
-    CHECK((nth(E_DRUM, 1, 0)->tag & 1u) == 1u && nth(E_DRUM, 1, 0)->c == 0);
-    seq_punch_key(&S, PX_CHOP, 0, -1);
-    seq_punch_key(&S, PX_MEL + PX_CHOP, 0, -1);
-    seq_punch_key(&S, PX_RING, 1, -1);
-    seq_punch_key(&S, PX_MEL + PX_RING, 1, -1);
-    nev = 0;
-    run_to(32 * L16 + 20);
-    run(3 * L16);
-    CHECK(near(off_of(on_n(0))->t - on_n(0)->t, 2 * L16, 2));                        /* two steps */
-    CHECK((nth(E_DRUM, 1, 0)->tag & 2u) == 2u);
-    /* filter / vibrato and stereo only reach the engine's masks */
-    seq_punch_key(&S, PX_WARBLE, 1, -1);
-    seq_punch_key(&S, PX_MEL + PX_PAN, 1, -1);
-    run(10);
-    CHECK(nth(E_PUNCH, -1, count(E_PUNCH, -1) - 1)->a == ((1 << PX_RING) | (1 << PX_WARBLE)) &&
-          nth(E_PUNCH, -1, count(E_PUNCH, -1) - 1)->b == ((1 << PX_RING) | (1 << PX_PAN)));
-    printf("ok %s\n", cur);
-}
 
 /* sequenced punch-ins, and recording held punch keys into the PUNCH track */
 /* a muted track's steps: nothing plays, each would-be hit goes to the sink's ghost (the master's pump) at the
@@ -2362,60 +1975,9 @@ static void t_ghost(void)
     start();
     run(6 * L16);
     CHECK(count(E_GHOST, -1) == 0 && count(E_DRUM, 0) == 3 && count(E_ON, 1) == 2);
-    /* a mute throw (the punch track's) ghosts too */
-    reset();
-    note(0, 0, 60, 100);
-    note(0, 1, 60, 100);
-    P.pat[AUX_PUNCH][0].st[1].note[0] = 1 + PX_MEL + PX_MUTE;
-    P.pat[AUX_PUNCH][0].st[1].vel = 100;
-    P.pat[AUX_PUNCH][0].st[1].len = 4;
-    start();
-    run(2 * L16 + 100);
-    CHECK(count(E_ON, 0) == 1 && count(E_GHOST, 0) == 1);
     printf("ok %s\n", cur);
 }
 
-static void t_punch_seq(void)
-{
-    cur = "punch-seq";
-    reset();
-    note(0, 0, 60, 100);
-    note(0, 1, 60, 100);
-    note(0, 2, 60, 100);
-    P.pat[AUX_PUNCH][0].st[1].note[0] = 1 + PX_MEL + PX_MUTE;   /* the melodic duck on step 2, a step long */
-    P.pat[AUX_PUNCH][0].st[1].vel = 100;
-    P.pat[AUX_PUNCH][0].st[1].len = 4;
-    start();
-    run(3 * L16);
-    CHECK(count(E_ON, 0) == 2 && near(on_n(1)->t, 2 * L16 + 1, 2));
-    CHECK(nth(E_PUNCH, -1, 0) && nth(E_PUNCH, -1, 0)->b == (1 << PX_MUTE) && nth(E_PUNCH, -1, 1)->b == 0);
-    /* an invalid value (an idle bit) does nothing */
-    P.pat[AUX_PUNCH][0].st[1].note[0] = 1 + 13;
-    stop();
-    nev = 0;
-    start();
-    run(3 * L16);
-    CHECK(count(E_ON, 0) == 3 && count(E_PUNCH, -1) == 0);
-    /* recording: a punch key held two steps lands on the step it started with that length */
-    reset();
-    S.rec = 1;
-    start();
-    run(4 * L16 + 10);
-    seq_punch_key(&S, PX_MEL + PX_STUTTER, 1, -1);
-    run(2 * L16);
-    seq_punch_key(&S, PX_MEL + PX_STUTTER, 0, -1);
-    run(10);
-    CHECK(P.pat[AUX_PUNCH][0].st[4].note[0] == 1 + PX_MEL + PX_STUTTER && P.pat[AUX_PUNCH][0].st[4].len == 8);
-    /* a per-track one records the same way, in the track's octave */
-    par[1][TP_ENGINE] = EG_DRUMLINE;
-    run_to(8 * L16 + 10);
-    seq_punch_key(&S, PX_MEL + PX_BUILD, 1, 1);     /* aimed at the drum track: the percussive bit */
-    run(L16);
-    seq_punch_key(&S, PX_MEL + PX_BUILD, 0, 1);
-    run(10);
-    CHECK(P.pat[AUX_PUNCH][0].st[8].note[0] == 1 + PX_BUILD && P.pat[AUX_PUNCH][0].st[8].len == 4);
-    printf("ok %s\n", cur);
-}
 
 static void t_record(void)
 {
@@ -2958,13 +2520,12 @@ static void t_aux_tracks(void)
     reset();
     note(0, 0, 60, 100);
     note(0, 1, 60, 100);
-    P.pat[AUX_PUNCH][0].st[1].note[0] = 1 + PX_MEL + PX_MUTE;   /* the melodic duck on step 2, a step long */
+    P.pat[AUX_PUNCH][0].st[1].note[0] = 13;      /* a step on the THROW track (the throws left out): nothing happens */
     P.pat[AUX_PUNCH][0].st[1].vel = 100;
     P.pat[AUX_PUNCH][0].st[1].len = 4;
     start();
     run(3 * L16);
-    CHECK(count(E_ON, 0) == 1);       /* step 2 muted by the sequenced FX */
-    CHECK(nth(E_PUNCH, -1, 0) && nth(E_PUNCH, -1, 0)->b == 1);
+    CHECK(count(E_ON, 0) == 2);
     /* ten sequenced tracks (1-8, the conductor, the throws), then the two FX tracks: no tape */
     CHECK(NSEQT == 10 && AUX_PUNCH == NSEQT - 1 && AUX_FX1 == NSEQT && AUX_FX2 == NSEQT + 1 && AUX_WEAVE == NSEQT + 2 && NALLTRK == 13);
     printf("ok %s\n", cur);
@@ -3381,16 +2942,7 @@ int main(void)
     t_step_players();
     t_hold_player();
     t_random_player();
-    t_punch_keys();
-    t_duck();
-    t_loops();
-    t_echo();
-    t_loop_release();
-    t_fills();
-    t_slice_throws();
-    t_pitch_short_long();
     t_drum_off();
-    t_punch_seq();
     t_record();
     t_rec_wait();
     t_rec_early();

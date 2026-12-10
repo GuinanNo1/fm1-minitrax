@@ -50,7 +50,6 @@ void engine_set(int trk, int param, int val);            /* a knob: the engine's
 void engine_set_all(int trk);                            /* every parameter of a track (load, preset) */
 void engine_key(int trk, int note, int on, int vel);     /* a key through the sequencer's player and brain */
 void engine_keys_off(int trk);
-void engine_punch(int fx, int on, int target_trk);
 void engine_brain_key(int note, int on);
 void engine_master(int p, int val);
 void engine_fx(int slot, int pick, const uint8_t knob[4], int hp, int lp, int width);   /* pick: fx.h (effect, reverb
@@ -68,10 +67,7 @@ void engine_scene(int scene, int when);                  /* a scene: now (seq_se
 
 /* drum tracks (engine drumline): the Filter page's five values reach drumline_filter(). With TP_FTYPE
  * FT_DYNAMIC the knobs mean low cut = TP_CUT, compression = TP_RES, drive = TP_FENV, hi cut = TP_KTRK; any
- * other type turns the dynamic filter off. The warble throw (PX_WARBLE) on a drum track forces the dynamic
- * filter on with its low cut raised (PUNCH_HP), the other three as the knobs (or neutral when the track's
- * type is not dynamic), and sets perf_t.hp for the synth's sake. */
-#define PUNCH_HP 90
+ * other type turns the dynamic filter off. */
 
 /* MIDI's fixed channels (from 0): tracks 1-8 on 0-7, FX I and FX II on 8 and 9, the master and the scenes on 10;
  * 11-15 the track playing (eng_midi_trk, the main loop's inst_trk()) */
@@ -95,7 +91,6 @@ extern volatile uint16_t eng_quiet;                      /* blocks in a row the 
 extern volatile uint32_t eng_guard_count;
 extern volatile uint8_t eng_usb_stereo;            /* Setup's USB AUDIO stereo: tracks 1..8 not sent (no taps) */
 extern volatile uint16_t eng_heals;                      /* NaNs caught in the mix: the states cleared */
-extern volatile uint32_t eng_punch_drum, eng_punch_mel;  /* the FX in effect */
 extern volatile float eng_pump_db;                       /* the master's pump: its duck now, dB (the Master out page) */
 extern volatile uint8_t eng_scene_now, eng_scene_cue;
 #define SCOPE_N 256u

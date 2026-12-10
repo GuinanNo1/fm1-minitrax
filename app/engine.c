@@ -40,7 +40,6 @@ volatile uint8_t eng_midi_hit[NTRK];
 volatile uint8_t eng_voices, eng_voices_max = NVOICE;
 volatile uint32_t eng_guard_count;
 volatile uint8_t eng_usb_stereo;
-volatile uint32_t eng_punch_drum, eng_punch_mel;
 volatile float eng_pump_db;
 volatile uint8_t eng_scene_now, eng_scene_cue = 0xFF;
 int16_t eng_scope[SCOPE_N];
@@ -125,12 +124,7 @@ int engine_cc_take(uint32_t *pkt)
     ccq_r = (uint8_t)(r + 1u);
     return 1;
 }
-static uint8_t perf_tail[NTRK], perf_mute[NTRK];  /* the drum tracks' punch state (the synth's perf_t is the synth's) */
-static int8_t perf_pan[NTRK];
-static int8_t perf_pan_base[NTRK];                /* the sequencer's pan offset (the arp's stereo), under the LFO */
-static uint8_t dl_punch_hp[NTRK];                 /* a drum track under the punch filter (its dynamic filter raised) */
-static float pan_lfo_ph;                          /* the punch pan LFO, ~2 Hz */
-static float vib_ph;                              /* the punch vibrato, 6 Hz */
+static int8_t perf_pan_base[NTRK];                /* the sequencer's pan offset (the arp's stereo) */
 
 /* the second core */
 static int (*c2_run)(void (*)(uint32_t), uint32_t);
@@ -214,7 +208,7 @@ static void guard_apply(void)
 /* ------------------------------------------------------- command queue --- */
 /* uint32 commands, single producer (main loop) / single consumer (audio ISR): type:4 | a:8 | b:8 | c:12 (C_PARAM: b
  * the parameter's low eight bits, c its value and, at bit 8, its ninth: synth.h NTP) */
-enum { C_PARAM, C_ALL, C_KEY, C_KEYS_OFF, C_PUNCH, C_BRAIN_KEY, C_MASTER, C_FX, C_PANIC,
+enum { C_PARAM, C_ALL, C_KEY, C_KEYS_OFF, C_BRAIN_KEY, C_MASTER, C_FX, C_PANIC,
        C_METRO, C_TEMPO, C_GROOVE, C_SCENE, C_NOP };     /* at most sixteen: the type is four bits */
 #define CQ 512u
 static uint32_t cq[CQ];
@@ -262,10 +256,6 @@ void engine_key(int trk, int note, int on, int vel)
     cq_put(C_KEY, (uint32_t)trk, (uint32_t)note, (uint32_t)((on ? 0x80u : 0u) | ((uint32_t)vel & 0x7Fu)));
 }
 void engine_keys_off(int trk) { cq_put(C_KEYS_OFF, (uint32_t)trk, 0, 0); }
-void engine_punch(int fx, int on, int target_trk)
-{
-    cq_put(C_PUNCH, (uint32_t)fx, (uint32_t)(on != 0), (uint32_t)(target_trk < 0 ? 0xFF : target_trk));
-}
 void engine_brain_key(int note, int on) { cq_put(C_BRAIN_KEY, (uint32_t)note, (uint32_t)(on != 0), 0); }
 void engine_master(int p, int val)
 {
@@ -381,25 +371,13 @@ __attribute__((noinline)) static void meter(int p, const float *l, const float *
 }
 
 /* ------------------------------------------------------------- params --- */
-/* a drum track's Filter page into its drumline (engine.h: the dynamic filter's four values, forced on
- * with a raised low cut while the punch filter is on it) */
+/* a drum track's Filter page into its drumline (engine.h: the dynamic filter's four values) */
 static void dl_filter_update(int t)
 {
     const uint8_t *p = epar[t];
     int type = p[TP_FTYPE], locut = p[TP_CUT], comp = p[TP_RES], drive = p[TP_FENV], hicut = p[TP_KTRK];
     if (!eng_drum[t])
         return;
-    if (dl_punch_hp[t]) {
-        if (type != FT_DYNAMIC) {                           /* neutral: only the low cut acts */
-            comp = 0;
-            drive = 0;
-            hicut = 127;
-            locut = 0;
-        }
-        type = FT_DYNAMIC;
-        if (locut < PUNCH_HP)
-            locut = PUNCH_HP;
-    }
     drumline_filter(DL(t), type, locut, comp, drive, hicut);
 }
 static int is_filter_param(int param)
@@ -553,7 +531,7 @@ static void s_drum(void *x, int trk, int sound, int vel, int pitch_semi, int sho
     PROF_T(pn);
     if (trk < 0 || trk >= NTRK || !eng_drum[trk] || sound < 0 || sound >= NDRUM)
         return;
-    drumline_hit(DL(trk), sound, vel, pitch_semi + glfo_kit_semis(trk, sound), short_gate, long_tail || perf_tail[trk]);
+    drumline_hit(DL(trk), sound, vel, pitch_semi + glfo_kit_semis(trk, sound), short_gate, long_tail);
 #ifdef PLAT_HOST
     host_drum_hits++;                                  /* (the host's load model: a hit's own cost) */
 #endif
@@ -618,20 +596,6 @@ static void s_bend(void *x, int trk, int cents)
     if (trk >= 0 && trk < NTRK)
         bend_c[trk] = (int16_t)cents;
 }
-/* the live FX state: per track, its group's mask (drum tracks the drum FX, the rest the melodic) into
- * the track's performance state (a slice track takes the drums': seq.c is_perc). Both masks arrive as bits PX_*
- * (the sequencer shifts the melodic octave down; eng_punch_mel is the same). Here: mute, wobble (drums: the high-pass and a wobble on what is long;
- * melodic: a short vibrato), pan (the pan LFO), ring (the drums' tails). Stutter, repeat, echo, the fills,
- * octave and the note lengths are the sequencer's own (but a slice track's octave up, here: its pitch). */
-static uint32_t punch_d, punch_m;
-static void s_punch(void *x, uint32_t drum_mask, uint32_t mel_mask)
-{
-    (void)x;
-    punch_d = drum_mask;
-    punch_m = mel_mask;
-    eng_punch_drum = drum_mask;
-    eng_punch_mel = mel_mask;
-}
 #if defined(PLAT_HOST) && !defined(PLAT_WEB)
 static void host_midi_out(uint32_t pkt);                  /* (host.c: the simulator's log of it not counted as work) */
 #define ENG_MIDI_OUT host_midi_out
@@ -693,7 +657,7 @@ static void s_metro(void *x, int accent)
  * stopped and on an external clock (its ticks fire the steps: nothing to see ahead), and on the block that starts
  * the transport (then ahead from the next). The keys stay live: seq_keys_live at the block's start. What the
  * sequencer reads from the main loop (a knob it uses, a stop, a scene now) reaches the sound a block later. */
-enum { LA_NOTE_ON, LA_NOTE_OFF, LA_DRUM, LA_LOCK, LA_BEND, LA_PUNCH, LA_MIDI, LA_STEP, LA_SCENE, LA_METRO, LA_PAN,
+enum { LA_NOTE_ON, LA_NOTE_OFF, LA_DRUM, LA_LOCK, LA_BEND, LA_MIDI, LA_STEP, LA_SCENE, LA_METRO, LA_PAN,
        LA_DRUM_OFF, LA_GHOST, LA_CUT };
 typedef struct { uint16_t at; uint8_t kind, trk; int16_t a, b; uint32_t c; } la_ev_t;
 #define LA_N 192                                          /* (the demos: 37..51 a block; stress, every voice busy: 171) */
@@ -759,14 +723,6 @@ static void r_bend(void *x, int trk, int cents)
     if (!e) { SINK.bend(x, trk, cents); return; }
     e->b = (int16_t)cents;
 }
-static void r_punch(void *x, uint32_t drum_mask, uint32_t mel_mask)
-{
-    la_ev_t *e = la_put(LA_PUNCH, 0);
-    if (!e) { SINK.punch(x, drum_mask, mel_mask); return; }
-    e->a = (int16_t)(mel_mask & 0xFFFFu);
-    e->b = (int16_t)(mel_mask >> 16);
-    e->c = drum_mask;
-}
 static void r_midi(void *x, uint8_t st, uint8_t d1, uint8_t d2)
 {
     la_ev_t *e = la_put(LA_MIDI, 0);
@@ -811,7 +767,7 @@ static void r_ghost(void *x, int trk, int sound, int vel)
     e->a = (int16_t)(sound | vel << 8);
 }
 static const seq_sink_t REC = {
-    .note_on = r_note_on, .note_off = r_note_off, .drum = r_drum, .lock = r_lock, .bend = r_bend, .punch = r_punch,
+    .note_on = r_note_on, .note_off = r_note_off, .drum = r_drum, .lock = r_lock, .bend = r_bend,
     .midi = r_midi, .step = r_step, .scene = r_scene, .metro = r_metro, .pan = r_pan, .drum_off = r_drum_off,
     .ghost = r_ghost, .ctx = 0};
 /* the queued calls at frame at, from *i on, through the sink */
@@ -826,7 +782,6 @@ static void la_play(uint32_t at, uint32_t *i)
         case LA_DRUM: SINK.drum(0, t, e->a & 0xFF, (e->a >> 8) & 0xFF, e->b, (int16_t)(e->c & 0xFFFFu), (int)(e->c >> 16)); break;
         case LA_LOCK: SINK.lock(0, t, e->a, e->b); break;
         case LA_BEND: SINK.bend(0, t, e->b); break;
-        case LA_PUNCH: SINK.punch(0, e->c, (uint32_t)(uint16_t)e->a | (uint32_t)(uint16_t)e->b << 16); break;
         case LA_MIDI: SINK.midi(0, (uint8_t)(e->a & 0xFF), (uint8_t)((e->a >> 8) & 0xFF), (uint8_t)e->b); break;
         case LA_STEP: SINK.step(0, t, e->a); break;
         case LA_SCENE: SINK.scene(0, e->a); break;
@@ -841,50 +796,25 @@ static void la_play(uint32_t at, uint32_t *i)
 
 /* named members: the sequencer may grow its sink at the end without this changing */
 static const seq_sink_t SINK = {
-    .note_on = s_note_on, .note_off = s_note_off, .drum = s_drum, .lock = s_lock, .bend = s_bend, .punch = s_punch,
+    .note_on = s_note_on, .note_off = s_note_off, .drum = s_drum, .lock = s_lock, .bend = s_bend,
     .midi = s_midi, .step = s_step, .scene = s_scene, .metro = s_metro, .pan = s_pan, .drum_off = s_drum_off,
     .ghost = s_ghost, .ctx = 0};
 
-/* the performance state of every instrument track from the punch masks and the bends: once a stretch */
-#define PUNCH_VIB_DRUM 30.0f                               /* cents, the wobble under the drums' filter */
-#define PUNCH_VIB_MEL 20.0f                                /* the melodic tracks' short vibrato */
+
+/* the performance state of every instrument track from the bends and the arp's stereo: once a stretch */
 static void perf_tick(uint32_t n)
 {
-    int t;
-    float lfo, vib;
-    pan_lfo_ph += (float)n * (2.0f / 44100.0f);
-    if (pan_lfo_ph >= 1.0f)
-        pan_lfo_ph -= 1.0f;
-    vib_ph += (float)n * (6.0f / 44100.0f);
-    if (vib_ph >= 1.0f)
-        vib_ph -= 1.0f;
-    lfo = fm_sin_turns(pan_lfo_ph);
-    vib = fm_sin_turns(vib_ph);
-    for (t = 0; t < NTRK; t++) {
+    (void)n;
+    for (int t = 0; t < NTRK; t++) {
         perf_t *p = synth_perf(SY, t);
-        int drum = eng_drum[t], slice = epar[t][TP_ENGINE] == EG_SLICE, perc = drum || slice;
-        uint32_t m = perc ? punch_d : punch_m;
-        int mute = (int)((m >> PX_MUTE) & 1u), pan_on = (int)((m >> PX_PAN) & 1u);
-        int filt = (int)((m >> PX_WARBLE) & 1u), tail = (int)((m >> PX_RING) & 1u), pan;
-        int up = slice && (seq_punch_mask(&seq, t) >> PX_OCTAVE & 1u);   /* a slice track's octave: up, as the
-                                                                         * drums (its note picks the slice) */
-        p->pitch_c = (int16_t)(bend_c[t] + (up ? 1200 : 0) +
-                               (filt ? (int)(vib * (perc ? PUNCH_VIB_DRUM : PUNCH_VIB_MEL)) : 0));
+        p->pitch_c = bend_c[t];
         p->cut = 0;
-        p->hp = (uint8_t)(drum && filt ? PUNCH_HP : 0);
-        pan = perf_pan_base[t] + (pan_on ? (int)(lfo * 60.0f) : 0);
-        p->pan = (int8_t)(pan < -127 ? -127 : pan > 127 ? 127 : pan);
-        p->mute = (uint8_t)mute;
+        p->hp = 0;
+        p->pan = perf_pan_base[t];
+        p->mute = 0;
         p->send1 = 0;
         p->send2 = 0;
-        p->long_tail = (uint8_t)tail;
-        perf_tail[t] = (uint8_t)tail;
-        perf_mute[t] = (uint8_t)mute;
-        perf_pan[t] = p->pan;
-        if (drum && dl_punch_hp[t] != (uint8_t)filt) {    /* the drumline's filter follows the punch state */
-            dl_punch_hp[t] = (uint8_t)filt;
-            dl_filter_update(t);
-        }
+        p->long_tail = 0;
     }
 }
 
@@ -948,7 +878,6 @@ static void drain(void)
         case C_ALL: apply_all((int)a); break;
         case C_KEY: seq_key(&seq, (int)a, (int)b, (int)((v >> 7) & 1u), (int)(v & 0x7Fu)); break;
         case C_KEYS_OFF: seq_key_all_off(&seq, (int)a); break;
-        case C_PUNCH: seq_punch_key(&seq, (int)a, (int)b, v == 0xFFu ? -1 : (int)v); break;
         case C_BRAIN_KEY: seq_brain_key(&seq, (int)a, (int)b); break;
         case C_MASTER: master_set(MST, (int)a, (int)v); break;
         case C_FX:
@@ -1303,8 +1232,8 @@ static void render_drums(uint32_t n)                    /* the drum tracks (the 
         zerof(ts2, n);
         drumline_render(DL(t), tl, tr, ts1, ts2, n);
         char_bus(&dl_ch[dl_slot[t]], epar[t], tl, tr, (int)n);   /* the kit's character, after its bus filter */
-        g = perf_mute[t] || !HOST_ON(t) ? 0.0f : tp_level_gain(epar[t][TP_LEVEL]);
-        pan_gains(epar[t][TP_PAN] + perf_pan[t], &gl, &gr);
+        g = !HOST_ON(t) ? 0.0f : tp_level_gain(epar[t][TP_LEVEL]);
+        pan_gains(epar[t][TP_PAN] + perf_pan_base[t], &gl, &gr);
         glide_set(&trk_glide[t][GL_L], g * gl);
         glide_set(&trk_glide[t][GL_R], g * gr);
 #if TRK_TAP
@@ -1775,7 +1704,6 @@ void engine_init(patterns_t *P, uint8_t (*par)[NTP])
         dl_owner[k] = 0xFF;
     for (t = 0; t < NTRK; t++) {
         dl_slot[t] = 0xFF;
-        dl_punch_hp[t] = 0;
         perf_pan_base[t] = 0;
         eng_drum[t] = (uint8_t)(par[t][TP_ENGINE] == EG_DRUMLINE && dl_take(t));
         if (eng_drum[t]) {

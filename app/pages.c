@@ -62,7 +62,6 @@ static void large_type_set(int on)
 static const theme_t *theme = &THEMES[THEME_BW];
 #define THEME_OF_PROJ() (&THEMES[theme_ix()])
 #define AUTOSAVE_OFF 4u                              /* proj.rsv[2]: LOOM-8 saves only when SAVE is pressed */
-#define LOOP_FREE 8u                                  /* proj.rsv[2]: a loop throw let go drifts (seq.loop_free) */
 #define SCENES_AT_END 2u                              /* proj.rsv[2]: a scene's key waits for T1's pattern's end (bit 0: REC's mode) */
 #define CC_OUT_OFF 16u                                /* proj.rsv[2]: no MIDI CCs out (midicc.c; on by default) */
 #define SCENES_OUT 32u                                 /* proj.rsv[2]: a scene change's Program Change out (midicc.c;
@@ -108,11 +107,11 @@ static uint16_t col_mix(uint16_t a, uint16_t b, uint32_t s)   /* a moved s/16 of
  * track: Engine, Play, Play 2 (the octave), then Sub where the engine has a second page of knobs (TP_X1..X4: knit's
  * oscillator 2, level, sub, noise; rayon's fall); a kit or an FX track Engine and Play; the conductor Engine, Play (routing), Sub (Follow) */
 enum { P_ARRANGE, P_SONG, P_STEPS, P_BAR, P_ENGINE, P_PLAY, P_PLAY2, P_SUB, P_ENV, P_FILTER, P_ENV2, P_KITF, P_CHARACTER, P_SENDS,
-       P_FX1, P_FX2, P_THROWS, P_LFO, P_LFO2, P_PLAYERS, P_PLAYERS2, P_PLAYERS3, P_MIX, P_MASTER, P_MASTER2, P_MASTER3, P_GLFO, P_SETUP,
+       P_FX1, P_FX2, P_LFO, P_LFO2, P_PLAYERS, P_PLAYERS2, P_PLAYERS3, P_MIX, P_MASTER, P_MASTER2, P_MASTER3, P_GLFO, P_SETUP,
        P_STATUS, NPAGES };
 static const char *const PAGE_NAME[NPAGES] = {"Arrange", "Song", "Steps", "Bar", "Engine", "Play", "Play 2", "Sub", "Envelope",
                                               "Filter", "Filter env", "Kit filter", "Character", "Sends", "FX I",
-                                              "FX II", "Throws", "LFO", "LFO 2", "Players", "Players 2", "Hold", "Mix",
+                                              "FX II", "LFO", "LFO 2", "Players", "Players 2", "Hold", "Mix",
                                               "Master EQ", "Master color", "Master out", "LFO", "Setup", "Debug"};
 static char *s_cat(char *b, const char *s);
 static char *num_s(uint32_t v, char *b);
@@ -142,7 +141,7 @@ static uint32_t glfo_route(void)                 /* the tracks it moves: bit t *
 }
 static int mst_base(int p) { return p == P_MASTER ? MS_EQ_LO : p == P_MASTER2 ? MS_CTYPE : MS_PERC; }   /* its first knob */
 static const struct { uint8_t btn, first, n; } PAGE_BTN[] = {
-    {B_HOME, P_ARRANGE, 2}, {B_SEQ, P_STEPS, 2}, {B_EDIT, P_ENGINE, 4}, {B_ENV, P_ENV, 4}, {B_FX, P_CHARACTER, 5},
+    {B_HOME, P_ARRANGE, 2}, {B_SEQ, P_STEPS, 2}, {B_EDIT, P_ENGINE, 4}, {B_ENV, P_ENV, 4}, {B_FX, P_CHARACTER, 4},
     {B_LFO, P_LFO, 2}, {B_ARP, P_PLAYERS, 3}, {B_GLO, P_MIX, 7}};
 #define NPAGE_BTN (sizeof PAGE_BTN / sizeof PAGE_BTN[0])
 static int page_group(int p)
@@ -196,7 +195,7 @@ static const char *const BRAIN_KNOB[3] = {"key", "scale", "link"};
 static const uint8_t WHITE_K[16] = {0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26};
 static const uint8_t BLACK_K[11] = {1, 3, 5, 8, 10, 13, 15, 17, 20, 22, 25};
 #define KEY_BASE 53                                  /* F3 at octave 0 */
-enum { KM_NONE, KM_PLAY, KM_STEP, KM_SCENE, KM_MUTE, KM_PUNCH, KM_BRAIN, KM_SOUND,
+enum { KM_NONE, KM_PLAY, KM_STEP, KM_SCENE, KM_MUTE, KM_BRAIN, KM_SOUND,
        KM_TRACK, KM_SAVE, KM_SOLO, KM_SCALE, KM_ROUTE, KM_STEPSOUND, KM_IDLE, KM_BARK,
        KM_STEPCHORD };   /* KM_IDLE: does nothing */   /* what a held key does */
 
@@ -225,7 +224,6 @@ static struct {
     int8_t roll_ofs;                                 /* SEQ's piano roll: moved up (+) or down by PRESETS, semitones */
     int8_t oct;                                      /* the keys' octave -4..4 */
     uint8_t rem[SN], nrem;                           /* the remembered notes (the last keys held together) */
-    uint8_t rem_fx;                                  /* PUNCH: the remembered effect + 1 */
     uint8_t chord[8], nchord;                        /* the keys held together now (notes) */
     uint16_t held;                                   /* Steps: the white keys down as steps (bit = cell) */
     uint8_t held_first;                              /* the first held step (the one edited) */
@@ -254,7 +252,6 @@ static struct {
     uint8_t kmode[NKEYS], knote[NKEYS];              /* each held key: KM_*, its note / scene / fx */
     uint32_t key_t[NKEYS];
     uint32_t play_t;
-    uint32_t punch_latched;
     uint8_t last_inst;                               /* the instrument track selected last (the FX pages audition it) */
     uint16_t solo;                                   /* the black keys held on Mix: the tracks soloed (bit t) */
     uint16_t solo_mute;                              /* the mutes before the solo */
@@ -286,7 +283,7 @@ enum { A_CLEAR_NOTES, A_CLEAR_LOCKS, A_CLEAR_BOTH, A_COPY_PAT, A_PASTE_PAT, A_RO
        A_ENGINE, A_PRESET, A_SCRAMBLE, A_SAVE_PRESET, A_INIT, A_FOLLOW, A_INSERT_SLOT, A_DELETE_SLOT, A_CLEAR_SONG,
        A_PLAY_SONG, A_LOAD_PROJ, A_NEW_PROJ, A_USB_AUDIO, A_CLEAR_SCENE, A_PANIC, A_EFFECT, A_REMOVE_NOTE,
        A_COUNT_IN, A_PLAYMODE, A_FTYPE, A_FX_HP, A_FX_LP, A_FX_SEND, A_THEME, A_PUMP_BY, A_PUMP_REL,
-       A_PUMP_ACC, A_LEVEL, A_SCENE_AT, A_SAVE_TO, A_AUTOSAVE, A_RANDOM_SOUNDS, A_MIDI_OUT, A_LOOP_FREE, A_COPY_BAR,
+       A_PUMP_ACC, A_LEVEL, A_SCENE_AT, A_SAVE_TO, A_AUTOSAVE, A_RANDOM_SOUNDS, A_MIDI_OUT, A_COPY_BAR,
        A_COPY_STEP, A_PASTE_BAR, A_PASTE_STEP, A_PASTE_LOCKS, A_DOUBLE, A_CLEAR_STEP_LOCKS, A_CC_OUT, A_SCENES_OUT,
        A_KIT, A_SAVE_KIT, A_MIDI_CC, A_USB_HOST, A_BT_MIDI, A_BT_AUDIO, A_BT_ADEV, A_BT_DEVICE, A_BT_DEV, A_BT_LOOK,
        A_BT_FORGET, A_BT_DISCONNECT, A_CLEAR, A_ROTATE, A_PASTE, A_COPY_EMPTY, A_CLEAR_BAR,
@@ -298,7 +295,7 @@ static const char *const ACTION_NAME[NACTIONS] = {
     "INSERT SLOT", "DELETE SLOT", "CLEAR SONG", "PLAY SONG", "LOAD PROJECT", "NEW PROJECT", "USB AUDIO", "CLEAR SCENE",
     "ALL NOTES OFF", "EFFECT", "REMOVE", "COUNT-IN", "PLAY MODE", "FILTER TYPE", "HIGH-PASS", "LOW-PASS",
     "TO FX II", "THEME", "PUMP BY", "RELEASE", "ACCENT", "MASTER LEVEL", "SCENES SWITCH", "SAVE TO", "AUTOSAVE",
-    "RANDOMIZE PRESETS", "MIDI OUT", "LOOP THROWS", "COPY BAR", "COPY STEP", "PASTE BAR", "PASTE STEP",
+    "RANDOMIZE PRESETS", "MIDI OUT", "COPY BAR", "COPY STEP", "PASTE BAR", "PASTE STEP",
     "PASTE LOCKS ONLY", "DOUBLE PATTERN", "CLEAR LOCKS", "CC OUT", "SCENES OUT", "KIT", "SAVE KIT", "KNOB CC",
     "USB PORT", "BT MIDI", "BT AUDIO", "AUDIO DEVICE", "MIDI DEVICE", "DEVICE", "LOOK AGAIN", "FORGET", "DISCONNECT",
     "CLEAR", "ROTATE", "PASTE", "COPY TO EMPTY", "CLEAR BAR", "COPY SOUND", "PASTE SOUND", "COPY DRUM", "PASTE DRUM",
@@ -310,7 +307,7 @@ static int pick_sets(int a)
     switch (a) {
     case A_FOLLOW: case A_USB_AUDIO: case A_COUNT_IN: case A_THEME: case A_LARGE_TYPE: case A_PLAYMODE: case A_FTYPE:
     case A_FX_HP: case A_FX_LP: case A_FX_SEND: case A_PUMP_BY: case A_PUMP_REL: case A_PUMP_ACC: case A_LEVEL:
-    case A_SCENE_AT: case A_AUTOSAVE: case A_MIDI_OUT: case A_LOOP_FREE: case A_CC_OUT: case A_SCENES_OUT: case A_MIDI_CC:
+    case A_SCENE_AT: case A_AUTOSAVE: case A_MIDI_OUT: case A_CC_OUT: case A_SCENES_OUT: case A_MIDI_CC:
     case A_USB_HOST: case A_KIT_FILTER: case A_CC_IN: case A_FX_WIDTH:
         return 1;
     default:
@@ -712,7 +709,7 @@ static int group_n(int g)
     if (b == B_LFO && is_midi(trk))
         return 1;
     if (b == B_FX && is_midi(trk))
-        return 3;                                    /* (grp_page: FX I, FX II, Throws: no Character, no Sends) */
+        return 2;                                    /* (grp_page: FX I, FX II: no Character, no Sends) */
     if (b == B_GLO)
         return DEBUG_BUILD ? 7 : 6;                  /* Debug last, in a debug build only */
     return PAGE_BTN[g].n;
@@ -732,7 +729,7 @@ static int grp_page(int g, int i)
         return SMPP[i & 3];
     }
     if (PAGE_BTN[g].btn == B_FX && is_midi(sel_trk()))
-        return P_FX1 + i % 3;                        /* (a MIDI track: no sound for Character or Sends) */
+        return P_FX1 + (i & 1);                      /* (a MIDI track: no sound for Character or Sends) */
     if (PAGE_BTN[g].btn == B_ARP) {
         static const uint8_t ARPP[3] = {P_PLAYERS, P_PLAYERS2, P_PLAYERS3};
         int trk = sel_trk();
@@ -765,7 +762,7 @@ static int tp_page_param(int p, int k, int trk)
         {TP_LTYPE, TP_LSPEED, TP_LAMT, TP_LDEST},
         {TP_LX, TP_LX2, -1, -1}, {TP_PLAYER, TP_P1, TP_P2, TP_P3}, {TP_AP1, TP_AP2, TP_AP3, TP_AP4},
         {TP_P4, -1, -1, -1}, {-1, -1, -1, -1}, {TP_SEND1, TP_SEND2, TP_PAN, TP_LEVEL}};
-    if (p < P_ENGINE || p > P_MIX || p == P_THROWS || k < 0 || k > 3)
+    if (p < P_ENGINE || p > P_MIX || k < 0 || k > 3)
         return -1;
     if (fx_page(p))                                  /* (the effect tracks' own knobs, whatever trk is) */
         return M[p - P_ENGINE][k];
@@ -991,7 +988,7 @@ static void draw_header(void)
     if (ask)
         h = hash_s(h, ui.ask_q);
     meters_take();
-    if (ui.page >= P_STEPS && ui.page <= P_PLAYERS3 && ui.page != P_THROWS)
+    if (ui.page >= P_STEPS && ui.page <= P_PLAYERS3)
         mh = hdr_meter(page_trk(ui.page));
     h = hash_u(h, (uint32_t)mh);
     if (h == ui.sig[0])
@@ -1070,7 +1067,7 @@ static void draw_header(void)
         const char *bn = BTN_LABEL[PAGE_BTN[page_group(ui.page)].btn];
         const char *pn = lst.open && lst.bt ? (lst.bt == 1 ? "Audio devices" : "MIDI devices") : page_name_of(ui.page, sel_trk());
         int32_t w = text_w(&FONT_XS, bn) + 6;
-        if (ui.page >= P_STEPS && ui.page <= P_PLAYERS3 && ui.page != P_THROWS) {   /* a track's page */
+        if (ui.page >= P_STEPS && ui.page <= P_PLAYERS3) {   /* a track's page */
             int pt = page_trk(ui.page);
             const char *tn = TRACK_NAME[pt];
             int32_t tw = text_w(&FONT_XS, tn) + 10;
@@ -1575,8 +1572,6 @@ static void aux_engine_knobs(knob_t *k, int trk)
         kname(&k[0], BRAIN_KNOB[0], NOTE_NAME, par[TP_E2], 12);
         kname(&k[1], BRAIN_KNOB[1], BS_NAME, par[TP_E3], NBS);
         kname(&k[2], BRAIN_KNOB[2], LINK_NAME, par[TP_E4], 9);
-    } else if (trk == AUX_PUNCH) {
-        kname(&k[0], "latch", ONOFF, par[TP_E1], 2);
     } else {
         fx_knobs(k, trk);
     }
@@ -1720,11 +1715,6 @@ static void page_knobs(knob_t *k)
             for (int i = 0; i < 4; i++)
                 ktp(&k[i], trk, tp_page_param(p, i, trk));
         break;
-    case P_THROWS: {
-        static const char *const LATCH[2] = {"off", "on"};
-        kname(&k[0], "LATCH", LATCH, proj.trk[AUX_PUNCH].par[TP_E1] & 1u, 2);
-        break;
-    }
     case P_MIX:
         if (is_fx(trk))
             ktp(&k[3], trk, TP_LEVEL);
@@ -2191,9 +2181,6 @@ static void page_footer(char *t)
     case P_MIX:
         s_cat(t, "BLACK mute|hold: solo|WHITE play");
         break;
-    case P_THROWS:
-        s_cat(t, "KEYS throw: low drums, high melodic|REC held: record");
-        break;
     case P_MASTER3:
         s_cat(t, "SEL pump by, level|KEYS play");
         break;
@@ -2220,8 +2207,6 @@ static void page_footer(char *t)
             s_cat(t, "KEYS write|OCT skip, back|REC+OCT clear|REC done");
         else if (trk == AUX_BRAIN)
             s_cat(t, ui.page == P_PLAY ? "BLACK route track" : ui.page == P_SUB ? "BLACK the track" : "KEYS chord");
-        else if (trk == AUX_PUNCH)
-            s_cat(t, "KEYS fx|REC record");
         else if (is_aux(trk))
             s_cat(s_cat(t, "KEYS play "), TRACK_NAME[ui.last_inst % NTRK]);
         else if (ui.page >= P_PLAYERS && ui.page <= P_PLAYERS3 && pl_type(trk) == PL_STRUM)
@@ -2264,7 +2249,7 @@ static void enc_line(char *t)
     if (n > 1)                        /* SELECT names what it turns to where that is the point of the page */
         e = s_cat(t, p == P_CHARACTER ? "SELECT sends" : p == P_SENDS ? "SELECT effects" : p == P_ENV ? "SELECT filter"
                      : p == P_LFO ? "SELECT more" : "SELECT page");
-    if (p != P_ARRANGE && p != P_SONG && p != P_THROWS && p < P_MASTER)
+    if (p != P_ARRANGE && p != P_SONG && p < P_MASTER)
         e = s_cat(e, *t ? "|ALGO track" : "ALGO track");
     {
         const char *a = p == P_ARRANGE ? "scene" : p == P_SONG ? "slot"
@@ -2792,7 +2777,7 @@ static void list_steps(int trk)
         num_s((uint32_t)(r < 0 ? -r : r), s_cat(rot_t, r < 0 ? "L" : "R"));
         list_add(ACTION_NAME[A_ROTATE], rot_t, LK_PICK, A_ROTATE);
     }
-    if (!is_drum(trk) && trk != AUX_PUNCH) {         /* (a kit's notes are its sounds, THROW's its effects) */
+    if (!is_drum(trk)) {                             /* (a kit's notes are its sounds) */
         int v = pick_amount(ui.pick_shift);
         num_s((uint32_t)(v < 0 ? -v : v), s_cat(sh_t, v < 0 ? "-" : "+"));
         list_add(ACTION_NAME[A_SHIFT], sh_t, LK_PICK, A_SHIFT);
@@ -2949,7 +2934,6 @@ static void list_setup(int g)
     list_page_knobs(P_SETUP, 9u);                    /* LIGHTS, THEME */
     list_add(ACTION_NAME[A_LARGE_TYPE], !large_type() ? "off" : lt_ok ? "on" : "on: reinstall", LK_PICK, A_LARGE_TYPE);
     list_add(ACTION_NAME[A_AUTOSAVE], proj.rsv[2] & AUTOSAVE_OFF ? "off" : "on", LK_PICK, A_AUTOSAVE);
-    list_add(ACTION_NAME[A_LOOP_FREE], proj.rsv[2] & LOOP_FREE ? "drift" : "in time", LK_PICK, A_LOOP_FREE);
     if (group_n(g) > 6)
         list_page_knobs(P_STATUS, 15u);
     list_add(ACTION_NAME[A_PANIC], 0, LK_ACTION, A_PANIC);
@@ -2986,8 +2970,6 @@ static void list_build(void)
             char *e = s_cat(rm[i], "REMOVE ");
             if (is_drum(trk))
                 s_cat(e, DL_SOUND_NAME[(st->note[i] - 1) % DL_NSOUND]);
-            else if (trk == AUX_PUNCH)
-                s_cat(e, PX_VALID(st->note[i] - 1) ? PUNCH_NAME[(st->note[i] - 1) & 15] : "fx");
             else if (pl_type(trk) == PL_RAND)
                 s_cat(e, "slot");
             else
@@ -3489,13 +3471,6 @@ static void steps_head(int trk, char *nm, char *t)
             s_cat(t, DL_SOUND_NAME[ui.dsound % DL_NSOUND]);
             return;
         }
-    } else if (trk == AUX_PUNCH) {
-        e = s_cat(t, "fx: ");
-        if (ui.rem_fx && PX_VALID(ui.rem_fx - 1))
-            s_cat(s_cat(e, PUNCH_NAME[(ui.rem_fx - 1) & 15]), ui.rem_fx - 1 >= PX_MEL ? " (melodic)" : " (drums)");
-        else
-            s_cat(e, "play a key on EDIT first");
-        return;
     } else
         e = s_cat(t, "chord: ");
     for (int i = 0; i < ui.nrem && i < SN && (is_aux(trk) || pl_type(trk) != PL_RAND); i++) {   /* (the random
@@ -3775,7 +3750,7 @@ static void draw_steps_as(void)
     char t[40];
     h = hash_u(h, (uint32_t)ph | (uint32_t)playing() << 8 | (uint32_t)ui.rec_armed << 9 | (uint32_t)ui.cursor << 16 |
                       (uint32_t)ui.lockpg << 24 | (uint32_t)(seq.rec_wait != 0) << 30);
-    h = hash_u(h, ui.trickpg | (uint32_t)ui.rem_fx << 16 | (uint32_t)(ui.frame / 8 & 1u) << 31);
+    h = hash_u(h, ui.trickpg | (uint32_t)(ui.frame / 8 & 1u) << 31);
     h = hash_pat(h, tp);
     h = hash_s(hash_u(h, proj.trk[trk].par[TP_ENGINE]), proj.trk[trk].name);   /* the sound's name, shown */
     for (int i = 0; i < 4; i++)
@@ -3869,14 +3844,6 @@ static void draw_steps_as(void)
                     num_i((st->note[0] ? st->note[0] : 60) / 12 - 1, o);
                     text_c(x + ST_MID, y + ST_L2, st_font(o), o, dim);
                 }
-            } else if (trk == AUX_PUNCH) {
-                int fx = st->note[0] - 1;
-                /* the effect in capitals (no descender to meet the line under it), three letters, over its group */
-                static const char *const PX_CELL[NPUNCH] = {"MUT", "STU", "REP", "ECH", "BLD", "FLR", "JMB", "WBL",
-                                                            "PAN", "OCT", "CHP", "RNG"};
-                const char *a = PX_VALID(fx) ? PX_CELL[(fx & 15) % NPUNCH] : "?", *b = PX_VALID(fx) && fx >= PX_MEL ? "mel" : "drm";
-                text_c(x + ST_MID, y + ST_L1, st_font(a), a, fg);
-                text_c(x + ST_MID, y + ST_L2, st_font(b), b, dim);
             } else {                                 /* notes: two lines, each one name (they never fit two a line) */
                 char l1[12], l2[12];
                 int nn = 0, lo = 0, root = 0, sh;
@@ -4779,55 +4746,6 @@ static void draw_brain(void)
             cv_rect(x + 6, 104, 10, 2, m == BM_HARMONY ? K_BG : K_TEXT);
         text_c(x + 11, 90, &FONT_B, t, m == BM_DIATONIC || m == BM_HARMONY ? K_BG : m ? K_TEXT : K_FAINT);
     }
-    cv_blit(0, MAIN_Y);
-}
-static void draw_punch(void)
-{
-    uint32_t dm = eng_punch_drum, mm = eng_punch_mel;
-    uint32_t h = hash_u(hash_u(2166136261u, 0xD0u), dm ^ (mm << 12) ^ (ui.keys << 3) ^ (ui.punch_latched << 7));
-    char t[64], *e;
-    int n = 0;
-    if (!begin_main(h))
-        return;
-    e = t;
-    *t = 0;
-    for (int fx = 0; fx < NPUNCH_FX; fx++) {
-        int on = fx < PX_MEL ? (dm >> fx & 1u) : (mm >> (fx - PX_MEL) & 1u);
-        if (!on || !PX_VALID(fx))
-            continue;
-        if (n++)
-            e = s_cat(e, ", ");
-        if (s_len(t) < 40)
-            e = s_cat(e, PUNCH_NAME[fx & 15]);
-    }
-    if (!n)
-        s_cat(t, "hold a key for an effect");
-    {   /* (the effects held: smaller as more are held, cut only past the smallest) */
-        const felucca_font_t *f = !n ? &FONT_S : text_w(&FONT_B, t) <= 220 ? &FONT_B : text_w(&FONT_S, t) <= 220 ? &FONT_S : &FONT_XS;
-        text_fit(10, f == &FONT_XS ? 6 : 4, f, t, 220, n ? K_NOW : K_DIM);
-    }
-    cv_text(10, 24, &FONT_XS, "drums", K_DIM);
-    text_r(230, 24, &FONT_XS, "melodic", K_DIM);
-    for (int k = 0; k < 16; k++) {                   /* the keys: two octaves, the ones in effect lit */
-        int32_t x = 8 + k * 14;
-        int fx = punch_of_key(WHITE_K[k]);
-        int on = fx >= 0 && (fx < PX_MEL ? (dm >> fx & 1u) : (mm >> (fx - PX_MEL) & 1u));
-        cv_round(x, 40, 13, 60, 2, on ? K_NOW : fx < 0 ? K_PANEL : K_PANEL2);
-        if (fx >= 0 && k < 7) {                      /* the drum octave's initials: m s r e b f j */
-            char ini[2] = {PUNCH_NAME[fx & 15][0], 0};
-            text_c(x + 6, 102, &FONT_XS, ini, K_DIM);
-        }
-    }
-    for (int k = 0; k < 11; k++) {
-        int key = BLACK_K[k], fx = punch_of_key(key);
-        int on = fx >= 0 && (fx < PX_MEL ? (dm >> fx & 1u) : (mm >> (fx - PX_MEL) & 1u));
-        int32_t wi = 0;
-        while (WHITE_K[wi] < key)
-            wi++;
-        cv_frame(8 + wi * 14 - 5, 40, 10, 34, 2, fx < 0 ? K_LINE : K_DIM, on ? K_NOW : K_BG);
-    }
-    cv_rect(8 + 7 * 14 - 1, 36, 2, 70, K_DIM);
-    cv_text(120, 104, &FONT_XS, proj.trk[AUX_PUNCH].par[TP_E1] ? "latch on" : "while held", K_DIM);
     cv_blit(0, MAIN_Y);
 }
 static void draw_fxtrack(int trk)                    /* AUX_FX1 / AUX_FX2: the effect and a picture of it */
@@ -6000,8 +5918,6 @@ static void draw_page(void)
     case P_LFO2: case P_PLAYERS: case P_PLAYERS2: case P_PLAYERS3:
         if (trk == AUX_BRAIN)
             draw_brain();
-        else if (trk == AUX_PUNCH)
-            draw_punch();
         else if (is_aux(trk))
             draw_fxtrack(trk);
         else if (ui.page == P_ENGINE || (is_drum(trk) && (ui.page == P_PLAY || ui.page == P_SUB)))
@@ -6026,7 +5942,6 @@ static void draw_page(void)
             draw_players();
         break;
     case P_MIX: draw_mix(); break;
-    case P_THROWS: draw_punch(); break;
     case P_MASTER: case P_MASTER3: draw_master(); break;
     case P_MASTER2: draw_master_color(); break;
     case P_GLFO: draw_glfo(); break;

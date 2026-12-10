@@ -3,7 +3,7 @@
  * Part of the unity build, after pages.c; the host simulator includes it too. The gestures are the OP-XY
  * notebook's, with HOME as shift and a held step as "what is on it":
  *
- *   HOME   Arrange (again: Song); held: HOME + key = punch-in fx, + step + white key = a component (black
+ *   HOME   Arrange (again: Song); held: HOME + step + white key = a component (black
  *          key = its value), + REC undo, + PLAY redo, + SELECT tempo, + K1 fine tempo, + PRESETS scene,
  *          + white key on Arrange = the scene at the end of track 1's pattern, + black key on Mix = mute
  *   SEQ    Steps (page 2 Bar)      EDIT Engine (Play; a drum key's pages)   ENV Envelope (filter envelope)
@@ -575,7 +575,7 @@ static void do_undo(int redo)
 #define PLAY_TWICE_MS 400u
 /* the count-in: REC's knobs; 0, 1 or 2 bars, or CIN_NOTE: the transport waits for the first note, which lands on step 1 */
 static int count_in(void) { return proj.rsv[0] < NCIN ? proj.rsv[0] : 0; }
-static void rec_begin(void)                      /* a take: one undo for it (and the punches close after it) */
+static void rec_begin(void)                      /* a take: one undo for it */
 {
     undo_pat(sel_trk(), cur_pat(sel_trk()), UNDO_REC_MS);
     seq_rec(&seq, !playing() && count_in() == CIN_NOTE ? 2 : 1);
@@ -749,13 +749,7 @@ static void step_toggle(int i)
         step_say(s, kit_has(st, ui.dsound + 1));
     } else if (step_empty(st)) {
         uint8_t one = 0;
-        if (trk == AUX_PUNCH) {
-            if (!ui.rem_fx) {
-                say_no("NO EFFECT YET", "play a key on EDIT");
-                return;
-            }
-            one = ui.rem_fx;
-        } else if (pl_type(trk) == PL_RAND)
+        if (pl_type(trk) == PL_RAND)
             one = ui.nrem ? ui.rem[0] : 60;      /* (a random slot's note only sets its register: the pitch is drawn) */
         if (one)
             step_set_notes(st, &one, 1, 100);
@@ -1181,36 +1175,6 @@ static void chord_del(int note)
             return;
         }
 }
-/* a punch-in key: on the PUNCH track's page the octave's group; from an instrument track (HOME + key) the lower
- * octave aims at the selected track, the upper at its group */
-static void punch_key(int k, int on)
-{
-    int fx = punch_of_key(k), trk = sel_trk(), target = -1, glob = trk == AUX_PUNCH || ui.page == P_THROWS;
-    int latch = proj.trk[AUX_PUNCH].par[TP_E1] && glob;
-    if (fx < 0)
-        return;
-    if (!glob) {
-        if (k < 12)
-            target = trk;
-        else
-            fx = (fx & 15) + (punch_group_of(&seq, trk) ? PX_MEL : 0);
-    }
-    if (on && glob)
-        ui.rem_fx = (uint8_t)(fx + 1);
-    if (latch) {
-        if (!on)
-            return;
-        if (ui.punch_latched >> fx & 1u) {
-            ui.punch_latched &= ~(1u << fx);
-            engine_punch(fx, 0, -1);
-        } else {
-            ui.punch_latched |= 1u << fx;
-            engine_punch(fx, 1, -1);
-        }
-        return;
-    }
-    engine_punch(fx, on, target);
-}
 /* a song slot inserted at (added) or deleted from AT while the song plays: the slot playing keeps playing (a deleted
  * one: the slot now in its place comes at the bar line, for all its bars; bar_end stays put while song_rep > 1) */
 static void song_edited(int at, int added)
@@ -1363,13 +1327,6 @@ static void keyboard_down(int k)
         chord_remember(key_note(k));
         if (srec)
             step_rec_key(key_note(k));
-        return;
-    }
-    if (trk == AUX_PUNCH) {
-        ui.kmode[k] = KM_PUNCH;
-        punch_key(k, 1);
-        if (srec && punch_of_key(k) >= 0)
-            step_rec_key(punch_of_key(k) + 1);
         return;
     }
     if (is_aux(trk))
@@ -1631,11 +1588,6 @@ static void key_down(int k)
                                                   * job of their own) */
         return;
     }
-    if (p == P_THROWS) {                         /* the throws' page: the keys fire them (punch_key) */
-        ui.kmode[k] = KM_PUNCH;
-        punch_key(k, 1);
-        return;
-    }
     if (p >= P_MASTER) {                         /* (the master pages, Setup: the keys play) */
         keyboard_down(k);
         return;
@@ -1733,11 +1685,6 @@ static void key_up(int k)
         ui.touched = -1;
         break;
     }
-    case KM_PUNCH:
-        punch_key(k, 0);
-        if (ui.rec_armed && !playing() && trk == AUX_PUNCH && !home_held())
-            step_rec_key_up();
-        break;
     case KM_BRAIN:
         engine_brain_key(ui.knote[k], 0);
         chord_del(ui.knote[k]);
@@ -2033,13 +1980,13 @@ static void pattern_pick(int trk, int p)
     ui.bar = 0;
     mark_dirty();
 }
-/* the pattern's notes N semitones up or down: a kit's (its sounds) and THROW's (effects) not, and nothing when a note
+/* the pattern's notes N semitones up or down: a kit's (its sounds) not, and nothing when a note
  * would leave MIDI's range. 1: moved. ms: the undo's run (0: a stage of its own) */
 static int pattern_shift(int t, int n, uint32_t ms)
 {
     int pt = cur_pat(t);
     tpat_t *tp;
-    if (!is_seqt(t) || is_drum(t) || t == AUX_PUNCH) {
+    if (!is_seqt(t) || is_drum(t)) {
         say_no(n % 12 ? "NO TRANSPOSE" : "NO OCTAVES", is_drum(t) ? "on a kit" : "on this track");
         return 0;
     }
@@ -2185,8 +2132,6 @@ static void aux_knob(int trk, int k, int32_t e)
         return;
     if (trk == AUX_BRAIN)
         hi = p == TP_E2 ? 11 : p == TP_E3 ? NBS - 1 : 8;   /* key, scale; link and FOLLOW: off, T1-T8 */
-    else if (trk == AUX_PUNCH)
-        hi = 1;
     set_tp(trk, p, clampi(is_fx(trk) ? fx_turned(trk, p, e) : par[p] + e, 0, hi));
 }
 /* SEL held, a knob turned: that knob's automation (its motion and locks) cleared, from the pattern, or from the steps
@@ -2248,10 +2193,6 @@ static void knob_do(int k, int32_t e)
         return;
     }
     switch (ui.page) {
-    case P_THROWS:
-        if (k == 0)
-            set_tp(AUX_PUNCH, TP_E1, clampi(proj.trk[AUX_PUNCH].par[TP_E1] + (e > 0 ? 1 : -1), 0, 1));
-        return;
     case P_ARRANGE: arrange_knob(k, e); return;
     case P_SONG: song_knob(k, e); return;
     case P_STEPS: steps_knob(k, e); return;
@@ -2367,8 +2308,6 @@ static void presets(int32_t e)
             set_tp(trk, q, (par[q] + d + n) % n);
             say("FILTER", tp_info_par(q, par)->names[par[q] % n]);
         }
-        break;
-    case P_THROWS:
         break;
     default:
         if (is_fx(trk))
@@ -2569,11 +2508,6 @@ static void list_change_do(int32_t e)
             break;
         case A_SCENE_AT:
             proj.rsv[2] = (uint8_t)(d > 0 ? proj.rsv[2] | SCENES_AT_END : proj.rsv[2] & ~SCENES_AT_END);
-            mark_dirty();
-            break;
-        case A_LOOP_FREE:
-            proj.rsv[2] = (uint8_t)(d > 0 ? proj.rsv[2] | LOOP_FREE : proj.rsv[2] & ~LOOP_FREE);
-            seq.loop_free = (uint8_t)((proj.rsv[2] & LOOP_FREE) != 0);
             mark_dirty();
             break;
         case A_COUNT_IN:
@@ -3590,7 +3524,7 @@ static void action_run(int a)
         break;
     case A_FOLLOW: case A_USB_AUDIO: case A_COUNT_IN: case A_THEME: case A_LARGE_TYPE: case A_PLAYMODE: case A_FTYPE: case A_FX_HP: case A_FX_LP:
     case A_FX_SEND: case A_PUMP_BY: case A_PUMP_REL: case A_PUMP_ACC: case A_LEVEL: case A_SCENE_AT: case A_AUTOSAVE:
-    case A_MIDI_OUT: case A_LOOP_FREE: case A_CC_OUT: case A_SCENES_OUT: case A_MIDI_CC: case A_USB_HOST: case A_KIT_FILTER:
+    case A_MIDI_OUT: case A_CC_OUT: case A_SCENES_OUT: case A_MIDI_CC: case A_USB_HOST: case A_KIT_FILTER:
     case A_CC_IN: case A_FX_WIDTH:
         return;   /* (ALGORITHM sets them; SEL
                                                                                     * leaves the list) */
@@ -3706,7 +3640,7 @@ static void save_key(int k)
     int w = ui.knote[k];
     if (w > 15)
         return;
-    if (ui.page >= P_ENGINE && ui.page <= P_PLAYERS3 && ui.page != P_THROWS && !is_aux(sel_trk())) {
+    if (ui.page >= P_ENGINE && ui.page <= P_PLAYERS3 && !is_aux(sel_trk())) {
         act_save_preset(w);
         return;
     }
@@ -3964,13 +3898,6 @@ static void leds(void)
                     else if (d % 12 == 0)
                         mid |= 1u << i;
                 }
-            }
-        }
-        if (ui.page == P_THROWS || sel_trk() == AUX_PUNCH) {   /* the throws in effect */
-            for (i = 0; i < 24; i++) {
-                int fx = punch_of_key((int)i);
-                if (fx >= 0 && (fx < PX_MEL ? (eng_punch_drum >> fx & 1u) : (eng_punch_mel >> (fx - PX_MEL) & 1u)))
-                    k |= 1u << i;
             }
         }
     }
@@ -4584,11 +4511,6 @@ static void speak_dump(void)
             sp_text(comp_val_text(c, (int)SK_VAL(3u, (uint32_t)m), vt));
             sp_print("MSG", sp_buf);
         }
-    for (int i = 0; i < NPUNCH; i++) {
-        sp_n = 0;
-        sp_text(PUNCH_NAME[i]);
-        sp_print("MSG", sp_buf);
-    }
     sp_front(1);
     sp_print("WHERE", sp_buf);
     lst.open = keep_lst;

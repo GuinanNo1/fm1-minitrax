@@ -1116,7 +1116,6 @@ void project_apply(void)
     engine_groove(proj.groove);
     seq.clock = proj.clock < SEQ_NCLK ? proj.clock : SEQ_CLK_RECEIVE;
     seq.send_notes = proj.send_notes;
-    seq.loop_free = (uint8_t)((proj.rsv[2] & 8u) != 0);   /* (pages.c LOOP_FREE: a loop throw let go drifts) */
     seq.metronome = proj.metronome;
     engine_scene(proj.scene < NSCENE ? proj.scene : 0, 0);
     engine_metronome(proj.metronome);
