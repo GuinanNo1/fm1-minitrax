@@ -35,14 +35,10 @@ enum { EG_KNIT, EG_RAYON, EG_JACQUARD, EG_BELLOWS, EG_CANE, EG_VOILE, EG_SAMPLE,
                                                       * goes last. MiniTraxFM: EG_ACID's number kept, its engine
                                                       * (LOOM-8's TB-303) left out: eg_synth() refuses it) */
 /* the Braids engines (dsp/braids.h, after Mutable Instruments Braids, MIT): E1 the model, E2 Braids' timbre, E3 its
- * color, E4 cane's damp, voile's breath. cane: pluck, bow, reed, flute, bell, drum, at most CN_SLOTS of its voices
- * (each a slot of CN_LEN int16 for its lines); voile: vosim, vowel, choir, whisper */
-#define NCANE 6
-#define NVOILE 4
-#define CN_SLOTS 4
-#define CN_LEN 1536
-static inline int eg_synth(int e) { return e >= 0 && e < NENGINE && e != EG_DRUMLINE && e != EG_MIDI && e != EG_ACID; }   /* a voice
-                                                                                                         * engine */
+ * color, E4 cane's damp, voile's breath. (MiniTraxFM: left out, with jacquard, rayon and bellows; their engine
+ * numbers kept, eg_synth() refuses them: a track set to one plays knit) */
+static inline int eg_synth(int e) { return e == EG_KNIT || e == EG_SAMPLE || e == EG_SLICE; }   /* a voice engine
+                                                                                                    * (MiniTraxFM's) */
 enum { SM_ONESHOT, SM_LOOP, SM_REVERSE, SM_PINGPONG, NSM };   /* the sample engine's modes (TP_E4) */
 #define SL_NCOUNT 4                                  /* the slice engine's counts: 4 << TP_E2 */
 static inline int sl_count(int v) { return 4 << (v < 0 ? 0 : v >= SL_NCOUNT ? SL_NCOUNT - 1 : v); }
@@ -230,12 +226,6 @@ typedef struct {
     uint8_t type, cin_type;
 } chbus_t;
 void char_bus(chbus_t *c, const uint8_t *par, float *l, float *r, int n);
-/* the Engine page's picture of the organ: the six drawbars' levels (16' 8' 4' 2 2/3' 2' 1 1/3', 0..1, the loudest 1) that
- * stops and pedal set (organ_prep's registration) */
-void organ_bars(const uint8_t *par, float bars[6]);
-/* jacquard's table t (0..8) at scan 0..1 and phase 0..1, -1..1, as a voice reads it (the engine's picture) */
-float wt_value(int t, float scan, float ph);
-#define WT_FRAMES 16                               /* (wavetables.h's WT_NFRAME) */
 /* a track's level (TP_LEVEL) as a gain: a fader's law, cubic (60 dB over 0..100: half way -18 dB), 100 = 0 dB,
  * 127 = +6.2 dB, 0 = off. The drums and the FX returns take it as is; the synth's voices with 100/127 under it
  * (their headroom: synth.c) */

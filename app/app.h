@@ -148,7 +148,7 @@ static inline int mt_engine_ok(int t, int e)
         return 1;                                /* (the aux tracks: their own rules) */
     if (mt_is_drum_trk(t))
         return e == EG_DRUMLINE;
-    return e == EG_KNIT || e == EG_RAYON || e == EG_JACQUARD || e == EG_BELLOWS || e == EG_CANE || e == EG_VOILE;
+    return e == EG_KNIT;                         /* (the sample and slice engines stay in the firmware for later) */
 }
 #define PROJ_MAGIC 0x3158544Du          /* "MTX1" (LOOM-8 was "LOM8") (was "XXY1": XY-1's projects start fresh) */
 #define PROJ_FORMAT 21u                 /* (10, 0.5-beta's, to 12 load too: project.c migrate_old; older ones do not)
