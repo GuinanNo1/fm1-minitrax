@@ -34,7 +34,7 @@ Two more rules from the user:
 
 ## The strip (10 Dec 2026): done on branch `strip`, not yet merged
 
-The fallback is the tag `pre-strip` (`5c6ba29`). Everything below is on branch `strip` (and `strip-engines`), pushed; **merging into main is the user's call.**
+The fallback is the tag `pre-strip` (`5c6ba29`). Everything below is on branch `strip` (strip-engines2 merged in, 11 Dec), pushed; **merging into main is the user's call.**
 The project format and enums are unchanged (TP_BRAIN, the brain/weave/punch patterns, EG_*/DM_* numbers stay, unused), so the converter needs no change. verify.py matches every note on I Feel Love, Blue Monday, PRODIGY Final and Out Of Space (whole songs); all host unit tests pass.
 
 Device image sizes from CI (`.github/workflows/size.yml` builds every non-main branch push), app slot 581,564 B:
@@ -50,7 +50,7 @@ Device image sizes from CI (`.github/workflows/size.yml` builds every non-main b
 | `strip-engines` (off Strip 2) | jacquard + wavetables, rayon, bellows, cane, voile: synth tracks knit only | 428,716 vs 499,988 | 71,272 |
 | `strip-engines2` (off Strip 5) | rayon, bellows, cane, voile; **jacquard kept** (wavetables, for the Circuit's 16 wavetables later) | 441,280 | 31,856 |
 
-Strip 5 leaves about **108 KB free** (RAM free 14,128 B). `strip-engines2` leaves about **137 KB free** (RAM free 28,880 B). The user chose to keep jacquard (11 Dec): it is the one removable engine useful for Circuit Tracks emulation (the converter now turns Circuit wavetable patches into a saw; jacquard's scan works like the Circuit's Index, its tables would be regenerated to sound like the Circuit's). None of the others helps Tracks or Ableton Move's Drift (Drift would be new code on knit: osc 1 shapes, a looping envelope). `strip-engines` (all five out) is superseded. Next: merge `strip-engines2` into `strip`, then `strip` into main when the user says.
+Strip 5 leaves about **108 KB free** (RAM free 14,128 B). `strip-engines2` leaves about **137 KB free** (RAM free 28,880 B). The user chose to keep jacquard (11 Dec): it is the one removable engine useful for Circuit Tracks emulation (the converter now turns Circuit wavetable patches into a saw; jacquard's scan works like the Circuit's Index, its tables would be regenerated to sound like the Circuit's). None of the others helps Tracks or Ableton Move's Drift (Drift would be new code on knit: osc 1 shapes, a looping envelope). `strip-engines` (all five out) is superseded. Merged into `strip`; `strip` into main when the user says.
 
 Important: code space and song space are separate flash areas. Freed code room is for the new UI; more songs need a flash-map change (raise NPROJ in app.h, and/or give the resource region's ~72 KB now unused, since only the 16 KB large fonts remain at APP_RES_BASE 0xAB000, to the projects pool).
 
