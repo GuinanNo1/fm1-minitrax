@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // A Circuit Tracks synth patch (340 bytes) as MiniTraxFM's knit voice: tools/ct2mtx/knitmap.py in JavaScript, line for
 // line (test/parity.mjs compares the two). The nearest knit sound, not the same one: what has no place is in notes.
-import { TP, FT, VM, LT, LD, CT, pyRound } from './consts.js';
+import { TP, FT, VM, LT, LD, CT, EF, pyRound } from './consts.js';
 
 const OSC1 = 36, OSC2 = 45, MODM = 124;
 const SAWS = new Set([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 16, 17, 20]), SQUARES = new Set([12, 13, 15]), SINES = new Set([0, 1, 14]);
@@ -14,7 +14,32 @@ export function patchName(p) {
   return [...p.subarray(0, 16)].map((c) => (c < 128 ? String.fromCharCode(c) : '\ufffd')).join('').replace(/^[\s\0]+|[\s]+$/g, '') || 'patch';
 }
 
-export function toKnit(p) {
+const logKnob = (x, lo, octaves) => clamp(Math.log2(Math.max(x, lo) / lo) / octaves * 127, 0, 127);
+// the Circuit's synced rates (0..35) in beats a cycle
+const SYNC_BEATS = [0, 1 / 8, 1 / 6, 3 / 16, 1 / 4, 1 / 3, 3 / 8, 1 / 2, 2 / 3, 3 / 4, 1, 4 / 3, 1.5, 2, 8 / 3, 3, 4, 16 / 3, 6, 8,
+  32 / 3, 12, 16, 64 / 3, 24, 32, 128 / 3, 48, 64, 256 / 3, 96, 128, 512 / 3, 192, 256, 320];
+
+/** the patch's chorus or phaser as the track's second effect slot, from RosettaGM's measurements of a Circuit */
+function chorus(p, bpm) {
+  const level = p[102], [kind, rate, sync, feedback, depth, delay] = p.subarray(118, 124);
+  if (!level) return [];
+  const synced = sync > 0 && sync < SYNC_BEATS.length ? bpm / 60 / SYNC_BEATS[sync] : 0, fb = Math.min(Math.abs(feedback - 64) / 64, 1);
+  const mix = (wet) => clamp(127 * wet / (1 + wet), 0, 127);
+  if (kind === 1) {
+    const swing = depth ? (0.1365 * depth + 1.2) / 2 : 0.3;          // (ms each way)
+    return [[TP.S2TYPE, EF.CHORUS], [TP.S2K1, logKnob(synced || 0.000317 * rate * rate, 0.05, 6.9)],
+      [TP.S2K2, clamp((swing - 0.3) / 7.7 * 127, 0, 127)], [TP.S2K3, clamp(fb * 0.85 / 0.7 * 127, 0, 127)],
+      [TP.S2MIX, mix(chorusWet(p))], [TP.S2X1, 127]];
+  }
+  return [[TP.S2TYPE, EF.PHASER], [TP.S2K1, logKnob((300 + (0.003 + delay / 127 * 0.027) * 30000) * 1.5, 100, 5.64)],
+    [TP.S2K2, clamp((100 + depth / 127 * 500) / 1200 / 3 * 127, 0, 127)], [TP.S2K3, logKnob(synced || 0.0013 * rate * rate, 0.03, 8.06)],
+    [TP.S2MIX, mix(chorusWet(p))], [TP.S2X1, clamp(fb * 127, 0, 127)]];
+}
+const chorusWet = (p) => (p[118] === 1 ? (p[102] / 127) ** 0.82 : 0.9 * p[102] / 127);
+/** what the track's level takes for it: the Circuit adds the wet to the dry, a slot crossfades them */
+export const chorusGain = (p) => Math.sqrt(1 + chorusWet(p) ** 2);
+
+export function toKnit(p, bpm = 120) {
   const notes = [], v = new Map(), set = (k, x) => v.set(k, x);
   const o1 = p.subarray(OSC1, OSC1 + 9), o2 = p.subarray(OSC2, OSC2 + 9), lv1 = p[54], lv2 = p[55];
   set(TP.ENGINE, 0);
@@ -55,7 +80,7 @@ export function toKnit(p) {
   [TP.FA, TP.FD, TP.FS, TP.FR].forEach((k, i) => set(k, clamp(p[75 + i], 0, 127)));
   const drive = Math.max(p[61], p[100]);
   if (drive > 4) { set(TP.CTYPE, CT.DRIVE); set(TP.CAMT, clamp(drive, 0, 127)); set(TP.CTONE, 64); set(TP.CMIX, 127); } else set(TP.CTYPE, CT.OFF);
-  if (p[102] > 8) notes.push('chorus left out (a little of the delay send instead)');
+  for (const [k, x] of chorus(p, bpm)) set(k, x);
   let best = null;
   for (let k = 0; k < 20; k++) {
     const [s1, , depth, dst] = p.subarray(MODM + 4 * k, MODM + 4 * k + 4);

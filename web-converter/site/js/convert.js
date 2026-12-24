@@ -3,7 +3,7 @@
 // the firmware itself then runs and saves (firmware.js). The rules are tools/ct2mtx/ct2mtx.py's; test/parity.mjs
 // compares the commands.
 import { TP, DP, tpDrum, VM, DM_SAMPLE, PM_CHOKE1, SC_MULTIPLY, TS, LIMIT, pyRound } from './consts.js';
-import { toKnit, patchName } from './knit.js';
+import { toKnit, patchName, chorusGain } from './knit.js';
 
 export const TRACKS = ['Synth 1', 'Synth 2', 'MIDI 1', 'MIDI 2', 'Drum 1', 'Drum 2', 'Drum 3', 'Drum 4'];
 const SIXTEENTHS = [1 / 3, 0.5, 2 / 3, 1, 4 / 3, 2, 8 / 3, 4];
@@ -240,7 +240,7 @@ export function projectScript(project, { sampleAt, sampleBase, peak = () => 1, s
   const sounds = [];
   out.push('mtclear', `bpm ${tempoOf(ncs)}`, 'mtgroove 0');
   for (let s = 0; s < 2; s++) {
-    const { params, notes } = toKnit(project.patches[s]), name = patchName(project.patches[s]);
+    const { params, notes } = toKnit(project.patches[s], tempoOf(ncs)), name = patchName(project.patches[s]);
     for (const [p, v] of params) out.push(`param ${s + 1} ${p} ${v}`);
     out.push(`mtname ${s + 1} ${name.toLowerCase().replaceAll(' ', '_').slice(0, 11)}`);
     sounds.push({ track: s, name, notes });
@@ -256,7 +256,7 @@ export function projectScript(project, { sampleAt, sampleBase, peak = () => 1, s
   const send = (list, i) => (fx.fxBypass ? 0 : list[i]);
   for (let t = 0; t < 4; t++) {
     const i = [0, 1, 6, 7][t];           // (the Circuit's send order: S1 S2 D1 D2 D3 D4 M1 M2)
-    out.push(`param ${t + 1} ${TP.LEVEL} ${fader(ncs.mixerLevels[t])}`, `param ${t + 1} ${TP.PAN} ${clamp(ncs.mixerPans[t], 0, 127)}`,
+    out.push(`param ${t + 1} ${TP.LEVEL} ${fader(ncs.mixerLevels[t] * (t < 2 ? chorusGain(project.patches[t]) : 1))}`, `param ${t + 1} ${TP.PAN} ${clamp(ncs.mixerPans[t], 0, 127)}`,
       `param ${t + 1} ${TP.SEND1} ${send(fx.delaySends, i)}`, `param ${t + 1} ${TP.SEND2} ${send(fx.reverbSends, i)}`);
   }
   const keyMaps = [];

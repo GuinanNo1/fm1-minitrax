@@ -96,7 +96,7 @@ function showSizes(r) {
   const bank = on.reduce((n, s) => n + (long.includes(s) ? 0 : s.bank), 0);
   $('meters').replaceChildren(
     meter('Song', kb(r.projectBytes), `${r.share}% of the most one song can take. ${count(r.bars, 'bar')} at ${r.tempo} BPM. The card holds ${SLOTS} songs.`, r.share / 100),
-    meter('Samples on the card', kb(r.sampleBytes), `${count(r.samples, 'sample')} of 32, ${$('trim').checked ? 'cut to what the song plays' : 'at full length and quality'}.`, r.samples / 32),
+    meter('Samples on the card', kb(r.sampleBytes), `${count(r.samples, 'sample')} of 32, ${$('trim').checked ? 'cut to what the song plays' : 'at full length'}, packed to 4 bits so the FM-1 can play them straight away.`, r.samples / 32),
     meter("The FM-1's own memory", `${r.startSectors * 4} of ${r.startRoom * 4} KB`, `It holds the start of every sample so hits are on time. ${r.streamed ? `${count(r.streamed, 'sample plays', 'samples play')} the rest from the card.` : 'All of these fit in it whole.'}`, r.startSectors / r.startRoom),
     meter('Without a card, for comparison', `${kb(bank)} of ${BANK / 1024} KB`, `Shared by every song on the FM-1, at 22 kHz and 4 bits. ${long.length ? `${count(long.length, 'sample')} over ${LONG} seconds would be left out.` : 'No sample is too long for it.'}`, bank / BANK));
 }
@@ -108,7 +108,7 @@ function showSamples() {
     const hear = el('button', { type: 'button', className: 'hear', disabled: !!s.missing, ariaLabel: `Play ${s.name}`, onclick: (e) => preview(s, e.currentTarget) });
     return el('li', { className: on ? '' : 'off' }, box, hear,
       el('div', {}, el('b', { textContent: s.name }), el('small', { textContent: s.missing ? 'This slot is empty in the pack.' : `${s.tracks.map((t) => TRACKS[4 + t]).join(', ')}, ${count(s.hits, 'hit')}${s.heard !== null && s.heard > 0 && s.heard < secs - 0.01 ? `, heard for up to ${s.heard.toFixed(2)} s` : ''}` })),
-      el('div', { className: 'size' }, s.missing ? '' : `${secs.toFixed(2)} s`, el('small', { textContent: s.missing ? '' : kb(44 + s.length * 2) })));
+      el('div', { className: 'size' }, s.missing ? '' : `${secs.toFixed(2)} s`, el('small', { textContent: s.missing ? '' : kb(s.size) })));
   }));
   $('samples').hidden = !rows.length;
 }

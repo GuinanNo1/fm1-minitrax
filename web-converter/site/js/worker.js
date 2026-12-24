@@ -2,7 +2,7 @@
 // The conversions, off the page's thread. In: { id, do: 'open' | 'list' | 'sample' | 'convert', ... }; out: { id, ok } or { id, error }.
 import { loadPack } from './pack.js';
 import { songParts } from './convert.js';
-import { songSamples, convertSong, bankBytes, whole } from './job.js';
+import { songSamples, convertSong, bankBytes, cardBytes, whole } from './job.js';
 
 let wasm, pack;
 const acts = {
@@ -14,7 +14,7 @@ const acts = {
   async list({ project, trim }) {
     const rows = await songSamples(pack, pack.projects[project], { trim });
     return rows.map(({ all, wav, ...r }) => ({ ...r, tracks: [...r.tracks].sort(), frames: all?.length ?? 0,
-      whole: all ? whole(r.length) : false, bank: all ? bankBytes(r.length, r.rate) : 0 }));
+      whole: all ? whole(r.length) : false, size: all ? cardBytes(r.length) : 0, bank: all ? bankBytes(r.length, r.rate) : 0 }));
   },
   async sample({ slot }) {
     const s = await pack.sample(slot);

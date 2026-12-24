@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
-// One song from a pack to the files a card needs: the samples it plays as WAVs, then the firmware itself (firmware.js)
+// One song from a pack to the files a card needs: the samples it plays, packed, then the firmware itself (firmware.js)
 // writes the project. Runs in a worker (worker.js), or in node for the tests.
 import { usedSamples, projectScript } from './convert.js';
 import { writeWav } from './pack.js';
+import { packCsp } from './vendor/csp.js';
 import { Firmware } from './firmware.js';
 import { LIMIT } from './consts.js';
 
@@ -17,8 +18,10 @@ export const marker = (slot) => ({ path: `${CARD_DIR}/PROJ/NEW${slot}`, data: ne
 export const isMarker = (f) => f.path.startsWith(`${CARD_DIR}/PROJ/NEW`);
 const SAMPLE_BASE = 17;                  // the firmware's number for a project's first sample (after its factory rows)
 
-export const whole = (frames) => frames * 2 <= WHOLE;
-const sectors = (frames) => Math.ceil((HEAD + 2 * frames) / SECTOR);
+const packed = (frames) => Math.ceil(frames / 896) * 512;         // (mono, 4 bits a sample: base/lib/cards CS_DD4)
+export const cardBytes = (frames) => packed(frames) + 512;         // (its file: a sector of header)
+export const whole = (frames) => packed(frames) <= WHOLE;
+const sectors = (frames) => Math.ceil((HEAD + packed(frames)) / SECTOR);
 
 /** the built-in-memory version's bytes for a sample: 22,050 Hz, 4 bits, in blocks of 128 */
 export function bankBytes(frames, rate) {
@@ -58,6 +61,14 @@ function cutTo(frames, n, rate) {
   return out;
 }
 
+/** a WAV as the FM-1's own packed file, so that a long one plays at the song's first opening (the FM-1 packs a WAV
+ *  itself, minutes for a song of long loops); null for one the packer can't read */
+const packs = new WeakMap();
+function pack4(wav) {
+  if (!packs.has(wav)) packs.set(wav, packCsp(wav));
+  return packs.get(wav);
+}
+
 /** converts a song. -> { files: [{ path, data }] for the card, report } */
 export async function convertSong(pack, project, wasm, { choice, trim, slot = 1 } = {}) {
   const rows = await songSamples(pack, project, { choice, trim });
@@ -65,8 +76,8 @@ export async function convertSong(pack, project, wasm, { choice, trim, slot = 1 
   const folder = safe(pack.name), at = new Map(list.map((s, i) => [s.slot, i]));
   const samples = list.map((s) => {
     const cut = s.length < s.all.length, mark = cut ? `_${Math.round(s.length / s.rate * 1000)}ms` : '';
-    return { path: `/samples/${folder}/${String(s.slot + 1).padStart(2, '0')}_${safe(s.name)}${mark}.wav`,
-      data: cut ? writeWav(cutTo(s.all, s.length, s.rate), s.rate) : s.wav };
+    const wav = cut ? writeWav(cutTo(s.all, s.length, s.rate), s.rate) : s.wav, small = pack4(wav);
+    return { path: `/samples/${folder}/${String(s.slot + 1).padStart(2, '0')}_${safe(s.name)}${mark}.${small ? 'csp' : 'wav'}`, data: small ?? wav };
   });
   const bytes = samples.reduce((n, f) => n + f.data.length, 0), memory = starts(list);
   const fw = await Firmware.start(wasm, { cardMB: Math.max(64, Math.ceil(bytes / 1048576) + 32), files: samples });

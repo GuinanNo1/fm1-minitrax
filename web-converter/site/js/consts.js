@@ -7,6 +7,7 @@ export const TP = {
   LTYPE: 24, LSPEED: 25, LAMT: 26, LDEST: 27, LX: 28, LX2: 29,
   CTYPE: 30, CAMT: 31, CTONE: 32, CMIX: 33, X1: 34, X2: 35, X3: 36, X4: 37, OCT: 38,
   LEVEL: 48, PAN: 49, DRUM0: 52, O2FINE: 316,
+  S2TYPE: 329, S2K1: 330, S2K2: 331, S2K3: 332, S2MIX: 339, S2X1: 340,   // (the second effect slot)
 };
 export const DP = { N: 20, MODEL: 0, K1: 1, K2: 2, PAN: 6, VOLUME: 7, MODE: 8, DECAY: 11, SEND1: 18, SEND2: 19 };
 export const tpDrum = (key, k) => TP.DRUM0 + key * DP.N + k;
@@ -15,6 +16,7 @@ export const VM = { POLY: 0, MONO: 1, LEGATO: 2 };
 export const LT = { OFF: 0, WAVE: 1, WOBBLE: 2 };
 export const LD = { SYNTH: 0, ENV: 1, FILTER: 2, AMP: 3 };
 export const CT = { OFF: 0, DRIVE: 1 };
+export const EF = { PHASER: 11, CHORUS: 13 };
 export const DM_SAMPLE = 10, PM_CHOKE1 = 3, SC_MULTIPLY = 3;
 export const TS = { HALF: 0, X1: 1, X2: 2, X3: 3, X4: 4 };
 export const LIMIT = { STEPS: 64, PATTERNS: 8, SCENES: 32, SONG: 64, KEYS: 11, NOTES: 4, SAMPLES: 32, SONGS: 16 };
