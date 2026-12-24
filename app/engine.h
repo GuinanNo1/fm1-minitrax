@@ -67,7 +67,6 @@ void engine_key(int trk, int note, int on, int vel);     /* a key through the se
 int engine_key_heard(int note);                          /* the note that key's last press played (through the conductor), -1
                                                           * not played yet: the main loop can be ahead of the render */
 void engine_keys_off(int trk);
-void engine_brain_key(int note, int on);
 void engine_master(int p, int val);
 int engine_fx_room(int slot);                            /* the send's memory holds its effect (fx.h fx_room) */
 int engine_master_room(void);                            /* the master's slot's memory holds its effect (fx.h) */

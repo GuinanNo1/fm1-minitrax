@@ -115,13 +115,13 @@ COLD = {
     "seq/seq.c": ["fire_notes", "key_in", "seq_init", "bar_end", "do_start", "emit_drum", "rec_key_off",
                   "rec_key_on", "restart", "track_reset", "seq_rec_pos", "deg_to_note", "seq_cue_pattern",
                   "keys_all_off", "seq_bar_go", "scene_read", "jump_set", "kit_group",
-                  "apply_locks", "kit_emit", "step_note", "brain_note", "next_pos",
+                  "apply_locks", "kit_emit", "step_note", "next_pos",
                   "kit_lanes", "groove_vel", "midi_on",
-                  "brain_chord_of_root", "fire_off", "add_off",
-                  "brain_set_near_notes", "lane_masks_make", "kit_rec_fresh", "tracks_go", "brain_shift",
+                  "fire_off", "add_off",
+                  "lane_masks_make", "kit_rec_fresh", "tracks_go",
                   "bar_len_update",
                   # (the LEDs', the pages', PLAY's, the recording's)
-                  "seq_brain_root", "seq_start_at", "seq_cue_left", "seq_rec",
+                  "seq_start_at", "seq_cue_left", "seq_rec",
                   # (2026-11-26: a step's, a sixteenth's, a ratchet's, a stop's, an external clock's tick: inlined into
                   # seq_advance they were its 13 KB)
                   "fire_step", "six_tick", "fire_sub", "stop_now", "ext_ticks",
@@ -133,13 +133,12 @@ COLD = {
                   "mod_tick", "mod_step", "mod_read", "mod_let_go", "mod_hands", "mod_now", "mod_under", "mod_active",
                   "seq_mod_hand",
                   # (2026-11-27, flash for the mod envelopes: a step's, a note's, a key's, a stop's, as the rest)
-                  "brain_key_in",
                   "rec_count_in", "do_stop", "ext_tempo", "mod_plan", "resolve_set", "tonal",
                   "kit_step", "step_off",
                   # (2026-12-13: a key's in a chord, a clock tick's; and for their room a take's first key's, a start's,
                   # an aux track's step's, a step recorded, a note snapped to the chord)
-                  "seq_ext_from", "rec_step1", "rec_go", "origins_zero", "kit_rt_clear", "fire_aux", "midi_flush",
-                  "chord_snap", "skip_add", "seq_step_add_notes", "seq_step_rec",
+                  "seq_ext_from", "rec_step1", "rec_go", "origins_zero", "kit_rt_clear", "midi_flush",
+                  "skip_add", "seq_step_add_notes", "seq_step_rec",
                   # (and what runs a few times a block, never a sample)
                   "seq_until_event", "seq_advance",
                   # (2026-12-13: a drum's own length: a step's)
@@ -263,7 +262,7 @@ def cold_helpers(funcs, glob, cold):
 SHARED_INLINES = {
     "fx_delay_div", "smp_pts", "step_len_q", "step_len_code", "kit_has", "pat_loop",
     "lane_is_note", "lane_on", "hit_plain", "lane_curve", "pat_st", "mod_val_at",
-    "step_slot_set", "cs_file_frame", "onepole_k",
+    "cs_file_frame", "onepole_k",
 }
 
 

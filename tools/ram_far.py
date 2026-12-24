@@ -36,7 +36,7 @@ RAM_FAR = {
         "synth_glfo_restart", "synth_idle", "synth_kit_scratch", "synth_kit_slots",
         "synth_load_hint", "synth_order", "synth_perf", "synth_prepare", "synth_slots_mark", "synth_split",
         "synth_tap_trk", "synth_voice_trk", "tp_auto_hi", "v_sounding", "voice_pitch"],
-    'seq/seq.c': ["bar_len_update", "bend_tick", "brain_follow_par", "brain_follows", "brain_src",
+    'seq/seq.c': ["bar_len_update", "bend_tick", "brain_follow_par",
         "is_slice", "locks_tick", "midi",
         "seq_advance", "seq_bar_six", "seq_song_six", "seq_step_q8", "ts_halves"],
 }

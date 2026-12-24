@@ -321,30 +321,6 @@ static void apply_preset(trk_t *t, int k)
     t->name[i] = 0;
 }
 
-static int preset_named(int engine, const char *word)   /* the engine's first preset whose name has the word */
-{
-    int k, first = preset_first(engine);
-    for (k = 0; k < NPRESETS; k++) {
-        const char *n = PRESETS[k].name, *w;
-        int j;
-        if (PRESETS[k].engine != engine)
-            continue;
-        for (j = 0; n[j]; j++) {
-            int m = 0;
-            for (w = word; w[m] && n[j + m]; m++) {
-                char a = n[j + m], b = w[m];
-                if (a >= 'A' && a <= 'Z')
-                    a = (char)(a + 32);
-                if (a != b)
-                    break;
-            }
-            if (!w[m])
-                return k;
-        }
-    }
-    return first;
-}
-
 static void set_name(trk_t *t, const char *s)
 {
     int i;

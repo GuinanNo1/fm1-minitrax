@@ -15,17 +15,13 @@
  * ticks (PPS a sixteenth) at the tempo, swung and grooved per track.
  *
  * Step components run here: pulse and hold stall the counter, multiply ratchets, velocity fixes,
- * ramps and random move the note along the brain's scale pass by pass, portamento glides, bend writes
+ * ramps and random move the note along the project's scale pass by pass, portamento glides, bend writes
  * the track's perf pitch over the step, jump moves the counter, skip (and the condition) decide
  * whether the step fires. Parameter locks: before a step fires, each lane of the pattern sets its
  * value (ramped toward the next lock when the pattern's shape says so) through the sink.
  *
- * Players: the keys reach the engine through seq_key(): arp (clocked here), maestro (the recorded
- * chord, transposed, rolled), hold; the brain shifts routed tracks' notes diatonically (its degree
- * from its keys or its steps; its link track plays its keys in parallel). Punch-in FX are a bit mask
- * per group, from held keys (seq_punch_key, group-wide or aimed at one track) or the punch track's
- * steps; the sequencer runs the ones that change the sequence (mute, stutter, repeat, echo, the fills,
- * octave, chop, ring) and hands the engine the masks for the rest (warble, pan).
+ * The keys reach the engine through seq_key(), each its note (MiniTraxFM: LOOM-8's players, the conductor's
+ * chords and the punch-in FX are left out).
  *
  * Clock: internal (BPM) or MIDI clock in (24 ppqn, seq_ext_clock); clock and transport out through
  * the sink. SEQ_CLK_* (the project's byte: 0 and 1 were off and on): internal neither follows nor sends, send sends
@@ -45,9 +41,6 @@ enum { BS_MAJOR, BS_MINOR, BS_DORIAN, BS_MIXO, BS_LYDIAN, BS_PHRYGIAN, BS_HARM_M
        BS_CHROMATIC, NBS };
 extern const char *const BS_NAME[NBS];
 extern const uint16_t BRAIN_SCALE[NBS];
-int brain_shift(int note, int key, int scale, int degree, int mode, int snap);   /* the note moved `degree` scale
-                                               * steps (mode: TP_BRAIN 1 diatonic, 2 transpose); snap: diatonic at
-                                               * degree 0 puts the note in the scale too (the conductor's SNAP) */
 int scale_step(int note, int key, int scale, int steps);               /* a note `steps` degrees along the scale */
 int scale_snap(int note, int key, int scale);                          /* the nearest scale note (ties go down) */
 
@@ -185,14 +178,8 @@ typedef struct {
     volatile uint8_t groove_type;     /* the project's groove GR_* (the UI / engine writes); each pattern's
                                        * signed `groove` is its amount */
     float bpm, ext_bpm;
-    /* the brain */
-    volatile uint8_t brain_key, brain_scale, brain_deg;
-    volatile uint8_t brain_src;       /* 0 off, 1..8 = track t + 1 FOLLOW: its notes set the chords (it follows nothing) */
-    volatile uint8_t brain_link;      /* 0 off, 1..8 = instrument track t + 1 played from the brain's keys too */
-    volatile uint16_t brain_route;    /* bit t = track t follows */
-    uint32_t brain_phys[4];           /* the brain's keys down (bit note): the lowest is the chord's root */
-    volatile uint32_t brain_chord;    /* the active chord: up to SN (4) MIDI notes in its bytes, ascending, 0 = none.
-                                       * One aligned word, so the interrupt reads it whole (see pattern.h) */
+    /* the project's key and scale (the CONDUCTOR track's E2 / E3; MiniTraxFM's Scales) */
+    volatile uint8_t brain_key, brain_scale;
     /* runtime */
     seq_trk_t t[NSEQT];
     kit_rt_t krt[NTRK][NDRUM];        /* the kit tracks' sounds' tricks (seq.c kit_step) */
@@ -339,11 +326,7 @@ void seq_pedal(seq_t *s, int trk, int on);
 void seq_keys_let_go(seq_t *s, int trk);
 /* ALL NOTES OFF's last word: an off for every MIDI note still on out there (after the tracks' seq_key_all_off) */
 void seq_midi_notes_off(seq_t *s);
-/* a key on the BRAIN track: the lowest key held is the chord's root, its pitch class against the key's tonic
- * (in the octave of middle C) sets the degree; the link track plays the key as pressed, in parallel */
-void seq_brain_key(seq_t *s, int note, int on);
 int seq_is_perc(const seq_t *s, int trk);   /* a kit, or a synth track in the drums group (seq_trk_t perc) */
-int seq_brain_root(const seq_t *s);   /* the note the degree stands for: the key that sets it */
 
 /* the MOD track. A lane plays from its first value: at a step with a value a step lane sets it, a glide lane sets it
  * and ramps to the lane's next value (in this pass) over the steps between; past the last value it holds; before the

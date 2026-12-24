@@ -248,7 +248,7 @@ static void guard_apply(void)
 /* ------------------------------------------------------- command queue --- */
 /* uint32 commands, single producer (main loop) / single consumer (audio ISR): type:4 | a:8 | b:8 | c:12 (C_PARAM: b
  * the parameter's low eight bits, c its value and, at bit 8, its ninth: synth.h NTP) */
-enum { C_PARAM, C_ALL, C_KEY, C_KEYS_OFF, C_BRAIN_KEY, C_MASTER, C_PANIC,
+enum { C_PARAM, C_ALL, C_KEY, C_KEYS_OFF, C_MASTER, C_PANIC,
        C_METRO, C_TEMPO, C_GROOVE, C_SCENE, C_POOL, C_NOP };     /* at most sixteen: the type is four bits */
 #define CQ 512u
 static uint32_t cq[CQ];
@@ -298,7 +298,6 @@ int engine_key_heard(int note)
     return cq_r == cq_w && seq.kq_r == seq.kq_w ? seq.heard[note & 31] : -1;
 }
 void engine_keys_off(int trk) { cq_put(C_KEYS_OFF, (uint32_t)trk, 0, 0); }
-void engine_brain_key(int note, int on) { cq_put(C_BRAIN_KEY, (uint32_t)note, (uint32_t)(on != 0), 0); }
 void engine_master(int p, int val)
 {
     if (p >= 0 && p < NMS)
@@ -508,8 +507,6 @@ static void apply_param(int trk, int param, int val)       /* ISR: C_PARAM */
         }
     } else if (trk < NTRK && eng_drum[trk] && is_filter_param(param) && !locked) {
         dl_filter_update(trk);
-    } else if (trk == AUX_BRAIN && param == TP_E4) {
-        seq.brain_link = (uint8_t)(val > NTRK ? NTRK : val);   /* the linked track 1..8, 0 none */
     } else if (trk >= NTRK && !locked) {
         aux_changed(trk, param);
     }
@@ -536,8 +533,6 @@ static void apply_all(int trk)                             /* ISR: C_ALL (a load
         }
         dl_rehome();
     } else {
-        if (trk == AUX_BRAIN)
-            seq.brain_link = (uint8_t)(epar[trk][TP_E4] > NTRK ? NTRK : epar[trk][TP_E4]);
         aux_changed(trk, TP_E1);
     }
 }
@@ -1185,7 +1180,6 @@ static __attribute__((noinline)) void drain_run(void)
         case C_ALL: apply_all((int)a); break;
         case C_KEY: seq_key(&seq, (int)a, (int)b, (int)((v >> 7) & 1u), (int)(v & 0x7Fu)); break;
         case C_KEYS_OFF: seq_keys_let_go(&seq, (int)a); break;   /* (the keys let go: a held arp plays on) */
-        case C_BRAIN_KEY: seq_brain_key(&seq, (int)a, (int)b); break;
         case C_MASTER:
             master_set(MST, (int)a, (int)v);
             seq_mod_hand(&seq, MODT_MST, (int)a);
@@ -2586,7 +2580,6 @@ void engine_init(patterns_t *P, uint8_t (*par)[NTP])
     seq_init(&seq, P, par);
     seq.mst = proj.master;
     seq.groove_type = (uint8_t)(proj.groove < NGROOVE ? proj.groove : GR_SWING);
-    seq.brain_link = (uint8_t)(par[AUX_BRAIN][TP_E4] > NTRK ? NTRK : par[AUX_BRAIN][TP_E4]);
     for (t = 0; t < NSEQT; t++)
         eng_step[t] = 0;
     eng_voices_max = NVOICE;
