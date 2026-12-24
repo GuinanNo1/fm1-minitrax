@@ -220,7 +220,8 @@ typedef struct {
     float lo[8], hi[8];               /* low cut L1 L2 R1 R2, then the sends' (S1 two, S2 two), hi cut the same */
 } dynf_t;
 
-#define NDSC 4                        /* sample caches: sample keys sounding at once (a fifth takes the oldest's) */
+#define NDSC 3                        /* sample caches: sample keys sounding at once (a fourth takes the oldest's; a
+                                       * Circuit drum track plays one). LOOM-8 has 4 in three kits: here 3 in four */
 struct drumline {
     const uint8_t *par;
     dvoice_t v[NDVOICE];

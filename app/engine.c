@@ -121,7 +121,8 @@ static void dl_init(int t)                                 /* track t's unit set
     drumline_cs(DL(t), dl_slot[t]);                        /* (its sample caches' card streams: the unit's own) */
 }
 #if FM1B_SD
-_Static_assert(NDL * 4 == CS_NKIT, "synth.h CS_NKIT: a card stream for each kit unit's 4 sample caches (drumline.c NDSC)");
+_Static_assert(NDL * 3 == CS_NKIT, "synth.h CS_NKIT: a card stream for each kit unit's 3 sample caches (drumline.c NDSC)");
+_Static_assert(NCS + 1 <= 32, "fm1-base cs_pump: 32 streams at most, AUDITION's among them");
 #endif
 static uint8_t (*ppar)[NTP];
 static uint8_t lock_on[NALLTRK][NTP / 8 + 1];     /* bit: the parameter is under a lock */
