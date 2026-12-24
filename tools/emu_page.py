@@ -11,7 +11,10 @@ after a line "<!-- emu-page: NAME -->":
   top          put in at the start of <main> (a header inside the main part, under a site's own header)
   bar          put in at the end of the bar under the panel (status, mute, reset)
   reader       put in after the Screen Reader box
+  pack         put in before the end part (a converted pack: how to load it)
   end          put in at the end of <main> (the help)
+
+A section named NAME-sd takes NAME's place in the card build's page.
 
 What happens on the page while it runs (its keys, its MIDI, ...) is app/web/emu/app.js and app_worklet.js, which
 fm1-base's build loads with the emulator's parts. Every place it puts something must be in the page exactly once, so
@@ -31,7 +34,7 @@ PARTS = ROOT / "app" / "web" / "emu" / "page.html"
 def sections(text):
     out, name = {}, None
     for line in text.splitlines(keepends=True):
-        m = re.fullmatch(r"\s*<!-- emu-page: ([a-z]+) -->\s*", line)
+        m = re.fullmatch(r"\s*<!-- emu-page: ([a-z-]+) -->\s*", line)
         if m:
             name = m[1]
             out[name] = ""
@@ -48,9 +51,13 @@ def once(page, old, new, what):
 
 
 def main():
-    m = re.search(r'^name\s*=\s*"([^"]*)"', (ROOT / "app" / "fm1.toml").read_text(), re.M)   # (as base/tools/build.py)
-    name = m[1] if m else ""
     page, parts = PAGE.read_text(), sections(PARTS.read_text())
+    m = re.search(r"<title>(.*?) in the browser</title>", page)   # (the build's name: the card build's ends in -sd)
+    name = m[1] if m else ""
+    card = {k[:-3]: v for k, v in parts.items() if k.endswith("-sd")}
+    parts = {k: v for k, v in parts.items() if not k.endswith("-sd")}
+    if name.endswith("-sd"):
+        parts.update(card)
     if "emu-page" in page:
         raise SystemExit(f"emu_page: {PAGE} already has the app's bits (build it again: ./build.sh --web)")
     if "name" in parts:
@@ -74,6 +81,8 @@ def main():
         page = once(page, '<span id="reset-why" class="sr">', parts["bar"] + '\n  <span id="reset-why" class="sr">', "the bar's end")
     if "reader" in parts:
         page = once(page, "</details>\n", "</details>\n" + parts["reader"] + "\n", "the Screen Reader box")
+    if "pack" in parts:
+        parts["end"] = parts.pop("pack") + "\n" + parts.get("end", "")
     if "end" in parts:
         page = once(page, "</main>", parts["end"] + "\n</main>", "</main>")
     PAGE.write_text(page)

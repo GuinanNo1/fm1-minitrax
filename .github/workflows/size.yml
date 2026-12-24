@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
-# A firmware build on every push to a branch other than main, for its size: the image against the app slot, the RAM
-# left (the build's "ok  image ..." line, also in build/size.txt). Nothing is published or installed.
+# Both firmware builds (standard, and --card: the SD card or USB drive one) as a release builds them, on every push to a
+# branch other than main, for their sizes: the image against the app slot, the RAM left (the build's "ok  image ..."
+# lines, also in build/size.txt). Nothing is published or installed.
 name: Size check
 
 on:
@@ -29,8 +30,20 @@ jobs:
         set -euo pipefail
         git submodule update --init --recursive
         sudo apt-get install -y -qq libfribidi0
+        # the open pi32v2 LLVM and UPKR, as in release.yml
+        TC_VER=23.1.8-4
+        TC_TAR=pi32v2-llvm-$TC_VER-linux-x64.tar.xz
+        curl -fsSL --retry 3 -o "$RUNNER_TEMP/$TC_TAR" \
+          "https://github.com/jvitkauskas/pi32v2-llvm/releases/download/pi32v2-$TC_VER/$TC_TAR"
+        echo "9139a1a850f2af8a25539ebe57a7aa9e8c43c4de681c036d83037bd9eac4d9f4  $RUNNER_TEMP/$TC_TAR" | sha256sum -c -
+        mkdir -p "$HOME/.pi32v2-llvm"
+        tar -xJf "$RUNNER_TEMP/$TC_TAR" -C "$HOME/.pi32v2-llvm"
+        ln -sfn "pi32v2-llvm-$TC_VER-linux-x64" "$HOME/.pi32v2-llvm/current"
+        cargo install --locked --git https://github.com/exoticorn/upkr --rev a9e56d9d50d1f64cab7590f2c584a12b173e7715 --root "$RUNNER_TEMP/upkr" upkr
+        export UPKR="$RUNNER_TEMP/upkr/bin/upkr"
         mkdir -p build/size
-        ./build.sh 2>&1 | tee build/size/build.txt
-        grep " ok  *image" build/size/build.txt > build/size/size.txt || true
+        ./build.sh --card --release 0.1 2>&1 | tee build/size/card.txt
+        ./build.sh --release 0.1 2>&1 | tee build/size/build.txt
+        { echo "SD:"; grep " ok  *image" build/size/card.txt; echo "standard:"; grep " ok  *image" build/size/build.txt; } > build/size/size.txt
         cat build/size/size.txt
       packages: build/size/size.txt

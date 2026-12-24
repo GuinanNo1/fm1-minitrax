@@ -356,11 +356,6 @@ def trim(frames, rate):
     return out
 
 
-def song_part_chains(pr):
-    """song_part_scenes, the chains alone"""
-    return [chains for chains, _ in song_part_scenes(pr)]
-
-
 def song_part_scenes(pr):
     """the Circuit's parts in playing order (each scene of the scene chain, or the pattern chains alone): 8 chains each,
     and the tracks muted in it (bits)"""
@@ -384,21 +379,21 @@ def audible_seconds(projects):
     for pr in projects:
         ncs = pr.ncs
         ms16 = 60000.0 / max(40, min(240, ncs.timing.tempo)) / 4.0
-        parts = song_part_chains(ncs)
+        parts = song_part_scenes(pr)
         for d in range(4):
             t = 4 + d
             default = pr.default_drums[d]
             hits = []                    # (ms, slot)
             at16 = 0.0
             for rnd in range(2):
-                for chains in parts:
+                for chains, mute in parts:
                     seqs = [chain_sequence(ncs, k, a, b, lambda x: None) for k, (a, b) in enumerate(chains)]
                     span = max(len(sq) * SYNC_16THS[r] for sq, r in seqs) or 16
                     part16 = math.ceil(span / 16.0) * 16 if len(parts) > 1 else span
                     seq, rate = seqs[t]
                     k16 = SYNC_16THS[rate]
                     m = 0
-                    while seq and m * k16 < part16:
+                    while seq and not mute >> t & 1 and m * k16 < part16:
                         st = seq[m % len(seq)]
                         if st.active:
                             mask = st.micro_hits & 0x3F or 1

@@ -125,8 +125,88 @@ function packButton(ctx) {
   bar.appendChild(pick);
 }
 
+// MiniTraxFM SD: Load card files: a .zip of a card's folders (samples/ and FM1/, tools/ct2mtx/ct2card.py) kept in this
+// browser and put on the emulator's card each time it is switched on (app_worklet.js). What the firmware writes to the
+// card is not kept.
+const SD = STORE_KEY.startsWith("minitrax-sd");
+const SD_ID = "minitrax-sd", CARD_ID = "minitrax-sd-card";
+
+async function unzip(buf) {
+  const b = new Uint8Array(buf), dv = new DataView(buf), out = [];
+  let e = b.length - 22;
+  while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw new Error("not a .zip file");
+  let p = dv.getUint32(e + 16, true);
+  for (let i = dv.getUint16(e + 10, true); i > 0; i--) {
+    if (dv.getUint32(p, true) !== 0x02014b50) throw new Error("the .zip file is damaged");
+    const method = dv.getUint16(p + 10, true), size = dv.getUint32(p + 20, true), nl = dv.getUint16(p + 28, true);
+    const at = dv.getUint32(p + 42, true), name = new TextDecoder().decode(b.subarray(p + 46, p + 46 + nl));
+    p += 46 + nl + dv.getUint16(p + 30, true) + dv.getUint16(p + 32, true);
+    const m = /(?:^|\/)((?:samples|FM1)\/[^\0]*[^/])$/.exec(name);   // (inside a folder of its own, too)
+    if (!m || /(^|\/)\./.test(name) || name.startsWith("__MACOSX")) continue;
+    const from = at + 30 + dv.getUint16(at + 26, true) + dv.getUint16(at + 28, true), raw = b.slice(from, from + size);
+    if (method !== 0 && method !== 8) throw new Error(`${name}: packed in a way this page can't read`);
+    const data = method ? new Uint8Array(await new Response(new Blob([raw]).stream()
+      .pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer()) : raw;
+    out.push({ path: "/" + m[1], data });
+  }
+  if (!out.some((f) => f.path.startsWith("/FM1/"))) throw new Error("no songs in it (a card's samples and FM1 folders)");
+  return out;
+}
+
+function cardLoad(ctx) {                 // the kept card's files into the load message
+  const port = ctx.node.port, post = port.postMessage.bind(port);
+  port.postMessage = (m, transfer) => {
+    if (!m || m.type !== "load") return post(m, transfer);
+    data.saved(CARD_ID).catch(() => null).then((card) => post(card ? { ...m, card } : m, transfer));
+  };
+}
+
+function cardButton(ctx) {
+  const bar = document.querySelector(".bar"), say = ctx.status || (() => {});
+  if (!bar || bar.querySelector("#mt-card")) return;
+  const b = document.createElement("button"), pick = document.createElement("input");
+  b.type = "button";
+  b.id = "mt-card";
+  b.textContent = "Load card files…";
+  b.title = "A .zip of a card's files from the converter: its songs and samples";
+  pick.type = "file";
+  pick.accept = ".zip";
+  pick.hidden = true;
+  b.addEventListener("click", () => pick.click());
+  pick.addEventListener("change", async () => {
+    const f = pick.files[0];
+    pick.value = "";
+    if (!f || !window.confirm(`Replace the emulator's card and its open project with ${f.name}?`)) return;
+    try {
+      const files = await unzip(await f.arrayBuffer());
+      data.stop();                       // (the running emulator's project is not kept: the card's opens)
+      await data.keep(CARD_ID, files);
+      await data.forget(SD_ID);
+      localStorage.removeItem(STORE_KEY);
+      location.reload();
+    } catch (e) {
+      say(`${f.name}: ${e.message || e}`);
+    }
+  });
+  bar.insertBefore(b, bar.firstChild && bar.firstChild.nextSibling);
+  bar.appendChild(pick);
+  const reset = document.getElementById("reset");   // (Factory reset, its second press: the card too)
+  if (reset) reset.addEventListener("click", () => { if (reset.dataset.armed) data.forget(CARD_ID); }, { capture: true });
+}
+
+let status = () => {};
+export function message(m) {
+  if (m.cardError) status(`The card: ${m.cardError}.`);
+}
+
 export function attach(ctx) {
   tips();
   keyboard();
-  packButton(ctx || {});
+  status = (ctx && ctx.status) || status;
+  if (SD) {
+    cardLoad(ctx);
+    cardButton(ctx);
+  } else
+    packButton(ctx || {});
 }

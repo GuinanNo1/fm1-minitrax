@@ -4,8 +4,8 @@
 
     ct2card.py PACK.circuittrackspack [-o DIR] [--projects 1,4,9] [--first-slot 1] [--wav]
 
-Out: DIR, the card's files, to copy onto an m-card or a USB drive as they are (DIR/samples and DIR/FM1); DIR.txt, the
-report; DIR.xy, the host script that made them. Up to 16 projects (the card build's slots). The conversion is ct2mtx's
+Out: DIR, the card's files, to copy onto an m-card or a USB drive as they are (DIR/samples and DIR/FM1); DIR.zip, the
+same for the browser emulator; DIR.txt, the report; DIR.xy, the host script that made them. Up to 16 projects (the card build's slots). The conversion is ct2mtx's
 (its notes, patterns, song and sounds); the samples are not: every one a project plays is copied whole, at its own rate
 and depth, whatever its length, and plays from the card. A project holds 32 of them.
 
@@ -139,6 +139,7 @@ def main(argv=None):
         for f in os.listdir(os.path.join(out, IDDIR, "TAB")):
             if f not in keep:
                 os.remove(os.path.join(out, IDDIR, "TAB", f))
+        shutil.make_archive(out, "zip", out)   # (the same files, for the browser emulator's Load card files)
         if a.wav:                        # (from the files as written, each opened as a player opens it)
             card_image(out, img)
             script = ["wait 2000", "master 4096"]

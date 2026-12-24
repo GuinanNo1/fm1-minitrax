@@ -43,6 +43,7 @@ case " $* " in                              # --card: the card build (tools/card
         cp firmware.json build-card-firmware.json.keep
         rc=0; "$PY" base/tools/build.py app "$@" || rc=$?
         mv build-card-firmware.json.keep firmware.json
+        case " $* " in *" --web "*) [ $rc = 0 ] && { "$PY" tools/emu_page.py || rc=$?; };; esac
         exit $rc;;
 esac
 case " $* " in

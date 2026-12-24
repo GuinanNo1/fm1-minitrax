@@ -36,6 +36,13 @@ def song_parts(pr):
     return [([(c.start, c.end) for c in ncs.pattern_chains], 0)]
 
 
+def first_bars(pr):
+    """how long the first part plays before the song goes on to the next"""
+    parts = song_parts(pr)
+    seqs = [C.chain_sequence(pr.ncs, t, a, b, lambda s: None) for t, (a, b) in enumerate(parts[0][0])]
+    return math.ceil((max(len(sq) * C.SYNC_16THS[r] for sq, r in seqs) or 16) / 16.0) if len(parts) > 1 else 1 << 30
+
+
 def expected(pr, bars, whole_song=False, silent=frozenset()):
     """[(track, ms, note or None)] the Circuit project plays in `bars` bars: its first part looping, or (whole_song)
     its parts in turn, each for its longest chain rounded up to whole bars (as ct2mtx lays the song out), the song
@@ -160,7 +167,8 @@ def verify_card(a, pack, projects, wd):
         img, od, xy = (os.path.join(wd, f"{n}{i}") for n in ("img", "o", "xy"))
         os.makedirs(od)
         K.card_image(card, img)
-        span = a.bars * 4 * 60000.0 / max(40, min(240, pr.ncs.timing.tempo))
+        bars = a.bars if a.song else min(a.bars, first_bars(pr))
+        span = bars * 4 * 60000.0 / max(40, min(240, pr.ncs.timing.tempo))
         with open(xy, "w") as f:
             f.write("\n".join(["wait 2000", f"projpick {i + 1}", "wait 1500000", f"expect projat {i + 1} 3", "expect cardmissing 0", "expect kitsilent 0",
                                "cardstat_reset", "master 4096",
@@ -177,7 +185,7 @@ def verify_card(a, pack, projects, wd):
                 bad += 1
         got_all = played(os.path.join(od, "midi_out.txt"), 0)
         t0 = min((ms for _, ms, _ in got_all), default=0)
-        exp, chance = expected(pr, a.bars, a.song, silent)
+        exp, chance = expected(pr, bars, a.song, silent)
         bad += show(pr, a, chance, compare(exp, [(t, ms - t0, n) for t, ms, n in got_all], a.tol, span))
     print("verify:", "every note matched" if not bad else f"{bad} differ")
     return 1 if bad else 0
@@ -222,7 +230,8 @@ def main(argv=None):
         bad = 0
         for i, (pr, part) in enumerate(zip(chosen, parts)):
             tempo = max(40, min(240, pr.ncs.timing.tempo))
-            span = a.bars * 4 * 60000.0 / tempo
+            bars = a.bars if a.song else min(a.bars, first_bars(pr))
+            span = bars * 4 * 60000.0 / tempo
             xy = os.path.join(wd, f"p{i}.xy")
             od = os.path.join(wd, f"o{i}")
             os.makedirs(od)
@@ -238,7 +247,7 @@ def main(argv=None):
             got_all = played(log, 0)
             t0 = min((ms for _, ms, _ in got_all), default=0)
             got = [(t, ms - t0, n) for t, ms, n in got_all]
-            exp, chance = expected(pr, a.bars, a.song, silent)
+            exp, chance = expected(pr, bars, a.song, silent)
             rows = compare(exp, got, a.tol, span)
             bad += show(pr, a, chance, rows)
         print("verify:", "every note matched" if not bad else f"{bad} notes differ")
