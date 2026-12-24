@@ -170,9 +170,9 @@ def verify_card(a, pack, projects, wd):
         bars = a.bars if a.song else min(a.bars, first_bars(pr))
         span = bars * 4 * 60000.0 / max(40, min(240, pr.ncs.timing.tempo))
         with open(xy, "w") as f:
-            f.write("\n".join(["wait 2000", f"projpick {i + 1}", "wait 1500000", f"expect projat {i + 1} 3", "expect cardmissing 0", "expect kitsilent 0",
+            f.write("\n".join(["wait 2000", f"projpick {i + 1}", "wait 15000", f"expect projat {i + 1} 3", "expect cardmissing 0", "expect kitsilent 0",
                                "cardstat_reset", "master 4096",
-                               "peakreset", "forget", "press PLAY", "wait 120", "release PLAY",
+                               "peakreset", "forget", "press PLAY", "wait 500", "release PLAY",
                                f"wait {int(span + 400)}", "press PLAY", "wait 120", "release PLAY",
                                "expect peak_db_min -30", "expect carddrysum 0"]) + "\n")
         env = dict(os.environ, FM1B_SD_IMAGE=img, FM1B_HOST_LOOP_MS="25", FM1B_HOST_SD_CMD_US="1000",

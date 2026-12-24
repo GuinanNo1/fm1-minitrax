@@ -46,9 +46,10 @@ hit (one hit a step: the early one plays up to 1/3 step early; the report counts
 ## Not converted (yet)
 
 - Synth patches are approximations. Knit has one oscillator wave (saw to pulse) in unison, a second oscillator, sub,
-  noise, one filter, two envelopes and one LFO. The Circuit's wavetables, sine and triangle, ring modulation, chorus,
+  noise, one filter, two envelopes and one LFO. The Circuit's wavetables, sine and triangle, ring modulation,
   EQ, the third envelope, the second LFO, most mod matrix routes and the macros are left out. The report lists them
-  for each patch.
+  for each patch. The chorus or phaser goes to the track's second effect slot, by RosettaGM's measurements of a
+  Circuit (level, rate, sweep); the chorus's delay time is the firmware's.
 - Automation (macro and mixer locks) and per-step sample-flip pitch.
 - Triplet rates play straight, and ping-pong and random pattern directions play forwards. Both are reported.
 - Drum pitch and decay are copied as values, not measured against the Circuit.
@@ -69,11 +70,12 @@ hit (one hit a step: the early one plays up to 1/3 step early; the report counts
 ## The card build: ct2card.py
 
 `ct2card.py PACK.circuittrackspack` makes the files for an m-card or a USB drive (MiniTraxFM SD): up to 16 projects, with
-every sample they play whole, at its own rate and length. The notes, patterns, song and sounds are ct2mtx's.
+every sample they play whole, at its own rate and length, already packed as the FM-1 packs a long sample itself (`.csp`,
+4 bits a sample), so a song plays within seconds of its first opening (`--wavs` leaves them as WAVs). The notes, patterns, song and sounds are ct2mtx's.
 
     ./build.sh --card --host
     python3 tools/ct2mtx/ct2card.py "My Pack.circuittrackspack" --wav
 
-It needs mtools. Copy the folders `samples` and `FM1` from the output to the card, or load the `.zip` beside it in the
+It needs mtools and node. Copy the folders `samples` and `FM1` from the output to the card, or load the `.zip` beside it in the
 browser emulator (`./build.sh --card --web`, Load card files). `verify.py PACK --card --song` plays the files from a
 pretend card and checks every note, that every sample loaded, that all four drum tracks have a kit, and that the card kept up.

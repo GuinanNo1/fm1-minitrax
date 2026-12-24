@@ -6,17 +6,19 @@
 
 Out: DIR, the card's files, to copy onto an m-card or a USB drive as they are (DIR/samples and DIR/FM1); DIR.zip, the
 same for the browser emulator; DIR.txt, the report; DIR.xy, the host script that made them. Up to 16 projects (the card build's slots). The conversion is ct2mtx's
-(its notes, patterns, song and sounds); the samples are not: every one a project plays is copied whole, at its own rate
-and depth, whatever its length, and plays from the card. A project holds 32 of them.
+(its notes, patterns, song and sounds); the samples are not: every one a project plays is there whole, at its own rate,
+whatever its length, packed to 4 bits a sample as the FM-1 packs a long one itself, and plays from the card. A project
+holds 32 of them.
 
-  samples/PACK/NN_name.wav       NN the pack's sample slot, from 1
+  samples/PACK/NN_name.csp       NN the pack's sample slot, from 1
   FM1/FM-1_43/PROJ/SnKk          the projects, written by the firmware's own code (app/lproj.c)
   FM1/FM-1_43/PROJ/NEWn          project n is new: the FM-1 takes it over its own copy, once, and deletes this file
   FM1/FM-1_43/TAB/PROJn          which file each of project n's sample numbers holds (fm1-base's lib/cards)
 
-Needs the card build's host simulator (./build.sh --card --host) and mtools.
+Needs the card build's host simulator (./build.sh --card --host), mtools and node.
 """
 import argparse
+import json
 import os
 import shutil
 import subprocess
@@ -48,6 +50,34 @@ def sample_files(pack, projects, folder):
             continue
         name = pack.sample_names[slot] or f"sample {slot + 1}"
         out[slot] = (f"/samples/{folder}/{slot + 1:02d}_{safe(name)}.wav", pack.zip.read(ents[slot]["url"]), name)
+    return out
+
+
+def packed(files, wd):
+    """the samples as the FM-1's own packed files (.csp, 4 bits a sample), made by its web packer (csp.js: the bytes the
+    firmware would write), so a song plays at its first opening: a WAV longer than its flash has room for is silent until
+    the FM-1 has packed it, minutes for a song of long loops. One the packer can't read stays a WAV"""
+    js = os.path.join(wd, "pack.mjs")
+    with open(js, "w") as f:
+        f.write(f"""import {{ readFileSync, writeFileSync }} from "node:fs";
+const {{ packCsp }} = await import({json.dumps("file://" + os.path.join(C.REPO, "app", "web", "card_samples", "csp.js"))});
+for (const p of process.argv.slice(2)) {{
+  const o = packCsp(new Uint8Array(readFileSync(p)));
+  if (o) writeFileSync(p + ".csp", o);
+}}
+""")
+    wavs = {}
+    for slot, (_, data, _) in files.items():
+        wavs[slot] = os.path.join(wd, f"{slot}")
+        with open(wavs[slot], "wb") as f:
+            f.write(data)
+    subprocess.run(["node", js] + list(wavs.values()), check=True)
+    out = {}
+    for slot, (path, data, name) in files.items():
+        if os.path.exists(wavs[slot] + ".csp"):
+            with open(wavs[slot] + ".csp", "rb") as f:
+                path, data = path[:-4] + ".csp", f.read()
+        out[slot] = (path, data, name)
     return out
 
 
@@ -83,6 +113,7 @@ def main(argv=None):
     ap.add_argument("--projects", help="pack project slots to convert, from 1 (up to 16), e.g. 1,4,9")
     ap.add_argument("--first-slot", type=int, default=1, help="the first project's slot on the FM-1 (default 1)")
     ap.add_argument("--wav", action="store_true", help="also render each project (8 bars, played from the card) to OUT-N.wav")
+    ap.add_argument("--wavs", action="store_true", help="the samples as the pack's WAVs, for the FM-1 to pack itself")
     ap.add_argument("--sure", action="store_true", help=argparse.SUPPRESS)   # every step at 100 % (verify.py's)
     a = ap.parse_args(argv)
     C.SURE, C.NPROJ = a.sure, NPROJ - a.first_slot + 1
@@ -99,6 +130,9 @@ def main(argv=None):
     chosen = C.choose_projects(projects, a.projects, rep)
     folder = safe(pack.name)
     files = sample_files(pack, chosen, folder)
+    if not a.wavs:
+        with tempfile.TemporaryDirectory() as wd:
+            files = packed(files, wd)
     rep("Samples (whole, from the card)")
     for slot, (path, data, name) in files.items():
         rep(f"  + {name}: {pack.sample(slot).seconds:.2f} s, {len(data) / 1024:.0f} KB")

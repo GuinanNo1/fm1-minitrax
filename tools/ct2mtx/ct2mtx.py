@@ -551,7 +551,7 @@ def sound_lines(pr, slot_to, peaks, key_maps, rep):
     fx = ncs.fx
     # synth 1 / 2: the project's own patches
     for s in range(2):
-        v, notes = knitmap.to_knit(pr.patches[s])
+        v, notes = knitmap.to_knit(pr.patches[s], max(40, min(240, ncs.timing.tempo)))
         name = knitmap.patch_name(pr.patches[s])
         rep(f"  {TRACK_NAMES[s]}: {name}" + (f" (approximated: {'; '.join(notes)})" if notes else ""))
         for p, val in v.items():
@@ -575,6 +575,8 @@ def sound_lines(pr, slot_to, peaks, key_maps, rep):
     for t in range(4):
         lv = fx.mixer_levels[t] if t < len(fx.mixer_levels) else 100
         pn = fx.mixer_pans[t] if t < len(fx.mixer_pans) else 64
+        if t < 2:
+            lv *= knitmap.chorus_gain(pr.patches[t])
         out += [f"param {t + 1} {TP.LEVEL} {fader(lv)}", f"param {t + 1} {TP.PAN} {max(0, min(127, pn))}",
                 f"param {t + 1} {TP.SEND1} {fx.delay_sends[send_ix[t]] if not fx.fx_bypass else 0}",
                 f"param {t + 1} {TP.SEND2} {fx.reverb_sends[send_ix[t]] if not fx.fx_bypass else 0}"]

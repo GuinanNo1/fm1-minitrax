@@ -15,6 +15,8 @@ class TP:
     X1, X2, X3, X4, OCT = range(34, 39)
     LEVEL, PAN, BRAIN, CHAN = 48, 49, 50, 51
     DRUM0, O2FINE = 52, 316
+    S2TYPE, S2K1, S2K2, S2K3 = range(329, 333)   # the track's second effect slot: its effect (EF), knobs,
+    S2MIX, S2X1 = 339, 340                       # mix (0 dry .. 127 wet) and first extra
 
 
 class DP:
@@ -47,6 +49,10 @@ class CT:
     OFF, DRIVE = 0, 1
 
 
+class EF:
+    PHASER, CHORUS = 11, 13
+
+
 DM_SAMPLE, PM_CHOKE1 = 10, 3
 SC_MULTIPLY = 3
 TS_HALF, TS_1, TS_2, TS_3, TS_4 = range(5)
@@ -60,14 +66,15 @@ _CHECK = {"TP_ENGINE": TP.ENGINE, "TP_E4": TP.E4, "TP_A": TP.A, "TP_FR": TP.FR, 
           "TP_BRAIN": TP.BRAIN, "TP_DRUM0": TP.DRUM0, "DP_N": DP.N, "TP_O2FINE": TP.O2FINE, "DP_VOLUME": DP.VOLUME,
           "DP_MODE": DP.MODE, "DP_DECAY": DP.DECAY, "DP_SEND1": DP.SEND1, "DP_SEND2": DP.SEND2, "DM_SAMPLE": DM_SAMPLE,
           "PM_CHOKE1": PM_CHOKE1, "FT_LP12": FT.LP12, "FT_HP12": FT.HP12, "FT_BP12": FT.BP12, "LT_WOBBLE": LT.WOBBLE,
-          "LD_FILTER": LD.FILTER, "SC_MULTIPLY": SC_MULTIPLY, "TS_4": TS_4, "NSCENE": NSCENE,
+          "TP_S2TYPE": TP.S2TYPE, "TP_S2K3": TP.S2K3, "TP_S2MIX": TP.S2MIX, "TP_S2X1": TP.S2X1, "EF_PHASER": EF.PHASER,
+          "EF_CHORUS": EF.CHORUS, "LD_FILTER": LD.FILTER, "SC_MULTIPLY": SC_MULTIPLY, "TS_4": TS_4, "NSCENE": NSCENE,
           "NSONG": NSONG, "SMP_NFACT": NSMP_FACT_HOST}
 
 
 def check(app_dir):
     """0 when every number here matches the headers (needs a C compiler and the host build's samples.h)"""
     gen = os.path.join(app_dir, "..", "build", "gen")
-    lines = ['#include <stdio.h>', '#include "dsp/synth.h"', '#include "dsp/drumline.h"', '#include "seq/pattern.h"',
+    lines = ['#include <stdio.h>', '#include "dsp/synth.h"', '#include "dsp/efx.h"', '#include "dsp/drumline.h"', '#include "seq/pattern.h"',
              '#include "samples.h"', "int main(void){int bad=0;"]
     for k, v in _CHECK.items():
         lines.append(f'if(({k})!={v}){{printf("{k} is %d, consts.py says {v}\\n",(int)({k}));bad=1;}}')
