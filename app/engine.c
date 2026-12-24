@@ -2225,7 +2225,10 @@ static int glfo_kit_semis(int trk, int sound)            /* the shared LFO on a 
     off = synth_glfo_now(SY) * fm_clampf(((float)g[TP_LAMT] - 64.0f) * (127.0f / 63.0f), -127.0f, 127.0f);
     return (int)(off * (12.0f / 127.0f) + (off >= 0.0f ? 0.5f : -0.5f));   /* (+-12 semitones at 100 %) */
 }
-/* the mix as the codec's 24 bits: MASTER's gain gliding (a block's step would zipper), Felucca's -6 dBFS ceiling (2^22);
+/* MiniTraxFM: the master's 1.0 is the codec's full scale at MASTER's top, not 6 dB under it (LOOM-8's): on the FM-1
+ * the same MASTER setting was far quieter than GIO-1's, whose render has this gain */
+#define OUT_GAIN 2.0f
+/* the mix as the codec's 24 bits: MASTER's gain gliding (a block's step would zipper), OUT_GAIN in vol;
  * the scope; the block's peak. Returns the samples' sum: not finite when one of them isn't */
 __attribute__((noinline)) static float out_conv(int32_t *out_lr, uint32_t n, float vol, float *peak)
 {
@@ -2255,11 +2258,11 @@ __attribute__((noinline)) static float out_conv(int32_t *out_lr, uint32_t n, flo
 void engine_render(int32_t *out_lr, uint32_t n, uint32_t gain_q12)
 {
     uint32_t done = 0, i;
-    float vol = (float)gain_q12 * (1.0f / 4096.0f);
+    float vol = (float)gain_q12 * (OUT_GAIN / 4096.0f);
     int p;
     static uint8_t was_playing;
 #if TRK_TAP
-    tap_k = eng_usb_stereo ? 0.0f : vol * 16384.0f;     /* (the master: 1.0 is 1 << 22 at the codec, 16384 in 16 bits;
+    tap_k = eng_usb_stereo ? 0.0f : vol * 16384.0f;     /* (vol 1.0: 1 << 22 at the codec, 16384 in 16 bits;
                                                           * stereo: no taps, channels 3..10 silent) */
 #endif
     PROF_T(pa);

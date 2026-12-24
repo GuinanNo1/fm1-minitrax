@@ -415,9 +415,10 @@ _Static_assert(sizeof(struct master) <= MASTER_BYTES, "master_t does not fit MAS
 /* the bus's headroom: the groups enter it 8 dB down, so a project's chords and its kit peak a few dB under full scale
  * before the EQ, the slot, the compressor and the limiter (at unity they peaked at +2 .. +9 dBFS: the limiter always
  * working, the organs audibly squashed; 2026-10-19). The drums and the synths keep their balance; the FM-1's volume
- * makes up the level */
+ * makes up the level. MiniTraxFM: 2 dB down (0.8): a Circuit song's four synths and four one-shot drums peak far lower
+ * than LOOM-8's eight tracks, and were too quiet on the FM-1 (2026-12-24) */
 #ifndef MST_HEADROOM                          /* (tests/host/fx_test.sh: 1, the master's mechanics at unity) */
-#define MST_HEADROOM 0.4f
+#define MST_HEADROOM 0.8f
 #endif
 static float level_lin(int v)                 /* 0 .. 100 .. 127: silence, unity (exactly), 2x */
 {
