@@ -220,7 +220,7 @@ Count the white keys 1 to 16 from the left, and the black keys 1 to 11. "Hold **
 | **FX** | Opens Character, the track's own effect. Next come Sends, the track's sends to FX I and FX II, and then FX I and FX II, the two effects. |
 | **LFO** | Opens LFO. Page 2 has the type's fourth and fifth knobs. |
 | **ARP** | Opens Players. With the arp, page 2 has its second set of knobs and page 3 is hold. |
-| **GLO** | Opens Mix. Turn **SELECT** for Master EQ, Master color, Master out, LFO (the shared LFO) and Setup. |
+| **GLO** | Opens the mixer (four pages). Turn **SELECT** for Master EQ, Master color, Master out, LFO (the shared LFO) and Setup. |
 | **SAVE** | Saves. Hold it and press a white key to save to a slot, or to keep a sound. |
 | **OCT−** / **OCT+** | Move the keys an octave. On Steps, they show the bar before or after (with **SEQ** held, they move the pattern an octave), and with a step held, they nudge it. In step record, they move the cursor. On Arrange and Song, they put scenes 1 to 16 or 17 to 32 on the white keys. |
 | **SELECT** | Turns to a button's next page. In a list, it moves up and down. |
@@ -1034,14 +1034,21 @@ under **SEQ**.
 
 ## Mix and master
 
-Press **GLO** for the Mix page, with a meter for each track. Each black key belongs to its track. Tap it to mute or
-unmute the track, or hold it to solo the track until you let go. Hold several to solo them together. Each one you
-let go leaves the solo, and when you let go of the last one, the mutes come back as they were. Tap a black key
-twice and its track stays soloed after you let go, on every page, and **SOLO** shows at the right of the meters. It
-stays until you tap a track's black key on Mix again or mute a track elsewhere. Then the mutes come back. A muted
-track's meter still moves, in gray, while its steps go by, so you can tell it from an empty track. The knobs are the
-sends to FX I and FX II, the pan and the level. On a drum track, you set the sends for each key, on the Sends page
-of **FX**.
+Press **GLO** for the mixer. The eight tracks stand side by side, each with its meter, its fader and, under them, its
+pan. **KNOB 1** to **KNOB 4** are the four bright tracks. Turn **SELECT** to move on:
+
+| Page | KNOB 1 to 4 |
+| --- | --- |
+| 1 | levels: synth 1, synth 2, midi 1, midi 2 |
+| 2 | levels: drum 1 to 4 |
+| 3 | pans: synth 1, synth 2, midi 1, midi 2 |
+| 4 | pans: drum 1 to 4 |
+
+Black keys 1 to 8 mute the tracks. A muted track shows a crossed-out speaker, and stays muted in every scene until you
+press its key again. A track the scene itself mutes has a line through its name: its key brings it in until another scene
+comes, and the scene stays as it was. Hold **HOME** and press a black key to hear that track alone, and any black key to end
+it. Turning **ALGORITHM** picks a track as anywhere else, and takes the knobs to its four. Hold **HOME** and turn a knob to
+put it back. A muted track's meter still moves, in gray, while its steps go by.
 
 Turn **SELECT** for more pages:
 
@@ -1364,7 +1371,7 @@ user preset.
 | ARP | Players | player | its first | its second | its third | play, through the player (random: Players 2 has its randomization, Players 3 the octaves down and up) |
 | ARP, SELECT | Players 2, Hold | the arp's length, style, glide, stereo; hold | | | | play |
 | ARP, SELECT (last) | Weave | with | pattern | rule | plays | black: the track woven in, white: its pattern; SEL: KEEP AS PATTERN |
-| GLO | Mix | FX I | FX II | pan | level | black: tap to mute, hold to solo (several together) |
+| GLO | Mixer | track 1 or 5 | track 2 or 6 | track 3 or 7 | track 4 or 8 | SELECT: levels, then pans. Black 1 to 8: mute; with HOME: solo |
 | GLO, SELECT | Master EQ | low | mid | high | | |
 | GLO, SELECT | Master color | color | amount | tone | mix | |
 | GLO, SELECT | Master out | drums | melodic | comp | pump | SEL: pump by, release, accent, level |

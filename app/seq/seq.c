@@ -1513,7 +1513,9 @@ static void scene_read(seq_t *s, int k, uint8_t *next, int harmony)
     int t;
     for (t = 0; t < NSEQT; t++)
         next[t] = sc->pat[t] < NPATT ? sc->pat[t] : 0;
-    s->mute = sc->mute;
+    if (k != s->scene)
+        s->bring = 0;
+    s->mute = (uint16_t)(sc->mute & ~s->bring);
     for (t = 0; t < NKITM; t++)
         s->kmute[t] = sc->kmute[t];
     if (harmony) {

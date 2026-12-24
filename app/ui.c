@@ -349,6 +349,7 @@ static void set_mute(int trk, int on)            /* a track's note mute, in the 
     else
         m &= (uint16_t)~(1u << trk);
     seq.mute = m;
+    seq.bring &= (uint16_t)~(1u << trk);
     pats.scene[cur_scene()].mute = m;
     mark_dirty();
 }
@@ -2138,6 +2139,7 @@ static void track_step(int e)
     if (L[i] == AUX_MOD)
         ui.mod_lane = (uint8_t)(d > 0 ? 0 : NMODL - 1);   /* (its first lane from below, its last from above) */
     track_select(L[i]);
+    ui.mix_pg = (uint8_t)((ui.mix_pg & 2) | (sel_trk() % NTRK) / 4);   /* (the mixer's knobs on the four it is one of) */
 }
 static void solo_end(void)
 {
@@ -2293,16 +2295,13 @@ static void tk_predict(void)
 /* Mix's keys, on Mix or with GLO held: 1 when k is one of them (FX I and II's, and the track picked, on Mix alone) */
 static int mix_key(int k, int b, int w)
 {
-    static const uint8_t T[11] = {0, 1, 2, 3, 4, 5, 6, 7, AUX_FX1, AUX_FX2, 0xFF};
+    static const uint8_t T[11] = {0, 1, 2, 3, 4, 5, 6, 7, 0xFF, 0xFF, 0xFF};
     const int on_mix = ui.page == P_MIX, kh = mix_kit_hold();
     if (b >= 0) {
-        if (T[b] == 0xFF || (!on_mix && T[b] >= NTRK))
+        if (T[b] == 0xFF)
             return on_mix;
-        ui.kmode[k] = KM_SOLO;                   /* a tap mutes its audio, a hold solos it (holds()); FX I and II:
-                                                  * picked only (no mute) */
+        ui.kmode[k] = KM_SOLO;                   /* a tap mutes its audio (MiniTraxFM: the track picked stays) */
         ui.knote[k] = T[b];
-        if (on_mix)
-            track_select(T[b]);
         if (T[b] < NTRK && home_held()) {         /* HOME held: its solo on or off (it stays: SOLO; several: together) */
             ui.kmode[k] = KM_IDLE;
             ui.btn_used |= 1u << B_HOME;          /* (HOME's own release: nothing) */
@@ -2344,7 +2343,12 @@ static __attribute__((noinline)) void toggle_mute(int b)
 }
 static __attribute__((noinline)) void mix_toggle_mute(int b)
 {
-    mix_put(b, proj.mixm[b] == MIX_ON ? MIX_MUTE : MIX_ON);
+    if (seq.mute >> b & 1u) {                    /* (muted by the scene: brought in, until the next scene; the scene kept) */
+        seq.bring |= (uint16_t)(1u << b);
+        seq.mute &= (uint16_t)~(1u << b);
+        mix_put(b, MIX_ON);
+    } else
+        mix_put(b, proj.mixm[b] == MIX_ON ? MIX_MUTE : MIX_ON);
     mix_say(b);
 }
 static __attribute__((noinline)) void step_hold_add(int k, int w)
@@ -2447,13 +2451,12 @@ static void key_down(int k)
                 }
             }
             scene_key(k, ui.scene_pg * 16 + w, scene_when());
-        } else if (b >= 0 && b < NSEQT) {
+        } else if (b >= 0 && b < NTRK) {
             ui.kmode[k] = KM_MUTE;
             ui.knote[k] = (uint8_t)b;
             if (!is_drum(b))                        /* a kit: muted when let go, unless its sounds were (kit_mute_hold) */
                 toggle_mute(b);
-        } else if (b == MOD_BIT && p == P_ARRANGE)   /* black key 11: the MOD track (its lanes freeze where they are) */
-            toggle_mute(MOD_BIT);
+        }
         return;
     }
     if (p == P_MOD) {                            /* the MOD page: white keys its steps (held: KNOB 4 their value) */
@@ -2751,6 +2754,8 @@ static void page_button(int b)
                                                       * its pages, its first. HOME: always Arrange, then Song */
             } else {
                 ui.page = (uint8_t)(b == B_HOME && ui.page == P_ARRANGE ? P_SONG : grp_page((int)i, 0));
+                if (ui.page == P_MIX)
+                    ui.mix_pg = 0;
                 if (on)
                     ui.pg_last[i & 7u] = ui.page;
             }
@@ -2774,7 +2779,10 @@ static void page_turn(int d)
     }
     int g = page_group(ui.page), n = group_n(g), i = grp_index(ui.page);
     ui.alg_from = 0;
-    ui.page = (uint8_t)grp_page(g, ((i < 0 ? 0 : i + d) % n + n) % n);
+    i = ((i < 0 ? 0 : i + d) % n + n) % n;
+    ui.page = (uint8_t)grp_page(g, i);
+    if (ui.page == P_MIX)
+        ui.mix_pg = (uint8_t)(i & 3);            /* (the mixer's four pages come first) */
     if (g < 8)
         ui.pg_last[g] = ui.page;
     ui.touched = -1;
@@ -3673,7 +3681,7 @@ static void lfo_unlock(int trk, int pt, int p, int s)
  * held (the lock editor's knob) */
 static void knob_clear(int k)
 {
-    int trk = sel_trk(), pt, p, ln, n = 0;
+    int trk = ui.page == P_MIX ? mix_trk(k) : sel_trk(), pt, p, ln, n = 0;
     if (!is_seqt(trk))
         return;
     pt = cur_pat(trk);
@@ -4092,6 +4100,8 @@ static __attribute__((noinline)) int knob_reset(int k)
                                  (!is_aux(trk) || pg == P_MIX))) {   /* a track's parameter (as knob_do finds it) */
         if (pg == P_SENDS)
             trk = inst_trk();
+        else if (pg == P_MIX)
+            trk = mix_trk(k);
         p = tp_page_param(pg, k, trk);
         if (p < 0)
             return 1;
@@ -4174,7 +4184,9 @@ static void knob_do(int k, int32_t e)
     }
     if (ui.page == P_SENDS)
         trk = inst_trk();
-    else if (is_aux(trk) && ui.page != P_MIX) {
+    else if (ui.page == P_MIX)
+        trk = mix_trk(k);
+    else if (is_aux(trk)) {
         aux_knob(trk, k, e);
         return;
     }
@@ -4270,8 +4282,7 @@ static void presets(int32_t e)
         } else if (is_seqt(trk))
             pattern_pick(trk, cur_pat(trk) + d);
         break;
-    case P_MIX:
-        track_step(d);
+    case P_MIX:                                  /* (nothing: ALGORITHM alone picks a track) */
         break;
     case P_FX1: case P_FX2: case P_MASTER2: case P_CHARACTER: case P_INSERT:   /* a slot's effect: the catalog in
                                                   * its groups, the next at its defaults */
@@ -6660,12 +6671,11 @@ static void leds(void)
             if (playing() && seq.cue < NSCENE && seq.cue / 16 == ui.scene_pg && seq.cue != cur_scene() &&
                 (seq.step_tick & 3u) < 2u)
                 k |= 1u << WHITE_K[seq.cue % 16];        /* the scene cued blinks on the beat */
-            for (i = 0; i <= MOD_BIT; i++)           /* a track's black key: off muted, full the selected, mid the rest
-                                                      * (11: the MOD track) */
-                if (i < NTRK && kit_slot((int)i) >= 0 && part_dark((int)i, seq.kmute[kit_slot((int)i)]))
+            for (i = 0; i < NTRK; i++)               /* a track's black key: off muted, full the selected, mid the rest */
+                if (kit_slot((int)i) >= 0 && part_dark((int)i, seq.kmute[kit_slot((int)i)]))
                     continue;
                 else if (!(seq.mute >> i & 1u)) {
-                    if (i == MOD_BIT ? mod_sel() : (int)i == trk && !mod_sel())
+                    if ((int)i == trk && !mod_sel())
                         k |= 1u << BLACK_K[i];
                     else
                         mid |= 1u << BLACK_K[i];
@@ -6688,8 +6698,8 @@ static void leds(void)
         }
         if (mixk && mkh < 0) {                   /* Mix's black keys: T1-T8 (and FX I/II on Mix) */
             static const uint8_t MT[10] = {0, 1, 2, 3, 4, 5, 6, 7, AUX_FX1, AUX_FX2};
-            for (i = 0; i < (ui.page == P_MIX ? 10u : NTRK); i++) {
-                const int st = MT[i] >= NTRK ? MIX_ON : eng_amix[MT[i]];   /* (as mix_send gave the engine) */
+            for (i = 0; i < NTRK; i++) {
+                const int st = seq.mute >> i & 1u ? MIX_MUTE : eng_amix[MT[i]];   /* (as mix_send gave the engine) */
                 if (MT[i] < NTRK && st != MIX_MUTE && part_dark(MT[i], mix_keys(MT[i])))
                     continue;
                 if (st == MIX_WET)

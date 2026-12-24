@@ -169,6 +169,7 @@ typedef struct {
     volatile uint8_t song_on;         /* the song decides the scenes */
     volatile uint8_t song_pos, song_rep;
     volatile uint8_t ppat[NSEQT];     /* each track's pattern (the scene's, or cued per track) */
+    uint16_t bring;                  /* MiniTraxFM: tracks the scene mutes, brought in on the mixer till another scene (bits) */
     volatile uint16_t mute;           /* bit t */
     volatile uint8_t ext, clock, send_notes;   /* clock: SEQ_CLK_* */
     volatile uint8_t metronome;       /* SEQ_METRO_*: 0 off, 1 while recording, 2 on, 3 count-in only */

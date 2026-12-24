@@ -1,0 +1,31 @@
+# MiniTraxFM's mixer (GLO): a knob a track, four pages; the black keys' mutes, over the scene's; Home's black keys 1-8 only
+wait 300
+tap GLO
+wait 100
+expect page Mixer
+turn K2 -10
+wait 50
+expect par2.level 90
+expect par1.level 100
+turn SELECT 1
+turn K4 -5
+wait 50
+expect par8.level 95
+turn SELECT 1
+wait 50
+expect page Pan
+turn K1 3
+wait 50
+expect par1.pan 67
+turn SELECT 1
+turn K1 -4
+wait 50
+expect par5.pan 60
+# GLO again: the first page
+tap GLO
+wait 100
+expect page Mixer
+turn K1 -1
+wait 50
+expect par1.level 99
+shot mt_mixer.png
