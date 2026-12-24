@@ -202,7 +202,7 @@ static void card_up(void)                           /* the card (or the USB driv
         if (m == 2 || (m && boot_none && !ui_dirty())) {   /* the flash held no project (an install of the other build
                                                      * erases its data), the card does: the one saved last, as at
                                                      * power-on, while nothing has been changed since. Or a computer
-                                                     * put a new one in the open slot (lproj.c LP_NEW): that one */
+                                                     * put a new one in the open slot (lproj.c lp_newer): that one */
             const int slot = m == 2 ? proj_slot : project_last_slot(), keep = m == 2 || (proj.rsv[9] & DRIVE_USB);
             engine_transport(0);
             engine_panic();

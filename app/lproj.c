@@ -225,34 +225,38 @@ void lproj_gone(void)
     lp_card = 0;
     slot_known = 0;
 }
-/* LP_NEW on the card: a computer has just put projects there (tools/ct2mtx/ct2card.py, the converter page), and they
- * win over what the flash holds of the same slots, once. Without it the flash's copy goes over the card's: choosing the
- * USB drive in SETTINGS saves the empty project 1, and the next save wrote it over the converted one (2026-12-24).
- * Not while the open project has changes unsaved: the file stays for the next mount. 1: the open slot was one of them */
-#define LP_NEW LP_DIR "/NEW"
+/* PROJ/NEWn on the card (n the slot's number): a computer has just put slot n's project there (tools/ct2mtx/ct2card.py,
+ * the converter page), and it wins over what the flash holds of slot n, once. Without it the flash's copy goes over the
+ * card's: choosing the USB drive in SETTINGS saves the empty project 1, and the next save wrote it over the converted
+ * one (2026-12-24). A file a slot: the slots not just added stay the flash's. Not while the open project has changes
+ * unsaved: the files stay for the next mount. 1: the open slot was one of them */
 static int lp_newer(void)
 {
+    char p[sizeof LP_DIR + 6u] = LP_DIR "/NEW";
     FILINFO fi;
     uint8_t h[4];
     int open = 0;
-    if (ui_dirty() || f_stat(LP_NEW, &fi) != FR_OK)
-        return 0;
-    for (int s = 0; s < NPROJ; s++) {
-        if (!lp_in_flash(s) || lp_file_load(s, 0, h, 4, 0) != 4)
+    for (int s = 0; s < NPROJ && !ui_dirty(); s++) {
+        *slot_num(p + sizeof LP_DIR + 3u, s) = 0;
+        if (f_stat(p, &fi) != FR_OK)
             continue;
-        if (lp_due == s + 1)
-            lp_due = 0;
-        lp_forget(s);
-        for (int k = PROJ_NOBJ - 1; k >= 0; k--)
-            if (loom_store_save(OBJ_SLOT(s, k), io_buf, 0))
-                return open;                          /* (the file stays: tried again) */
-        open |= s == proj_slot;
+        if (lp_in_flash(s) && lp_file_load(s, 0, h, 4, 0) == 4) {
+            int bad = 0;
+            if (lp_due == s + 1)
+                lp_due = 0;
+            lp_forget(s);
+            for (int k = PROJ_NOBJ - 1; k >= 0; k--)
+                bad |= loom_store_save(OBJ_SLOT(s, k), io_buf, 0);
+            if (bad)
+                continue;                             /* (its file stays: tried again) */
+            open |= s == proj_slot;
+        }
+        f_unlink(p);
     }
-    f_unlink(LP_NEW);
     return open;
 }
 /* the card read (app_ui_init): a restore's staged projects settled, then any project the flash holds but the open one
- * moved to the card. 1: none in the flash, one on the card; 2: the open slot's is the card's now (LP_NEW) */
+ * moved to the card. 1: none in the flash, one on the card; 2: the open slot's is the card's now (lp_newer) */
 int lproj_mount(void)
 {
     int any = 0;

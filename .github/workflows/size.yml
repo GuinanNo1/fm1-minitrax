@@ -2,7 +2,7 @@
 # Both firmware builds (standard, and --card: the SD card or USB drive one) as a release builds them, on every push to a
 # branch other than main, for their sizes: the image against the app slot, the RAM left (the build's "ok  image ..."
 # lines, also in build/size.txt). The packages are kept with the run, for a test on an
-# FM-1; nothing is published.
+# FM-1, with each one's installer as a single page to open from the disk (tools/offline_installer.py); nothing is published.
 name: Size check
 
 on:
@@ -47,6 +47,9 @@ jobs:
         ./build.sh --release 0.1 2>&1 | tee build/size/build.txt
         cp app/build/minitrax-sd-0.1.fwsc app/build/minitrax-sd-0.1-res.bin app/build/minitrax-0.1.fwsc \
           app/build/minitrax-0.1-res.bin build/size/
+        python3 tools/offline_installer.py build/size/minitrax-sd-0.1.fwsc "build/size/Install MiniTraxFM SD.html" --version "0.1 test ${GITHUB_SHA::7}"
+        python3 tools/offline_installer.py build/size/minitrax-0.1.fwsc "build/size/Install MiniTraxFM standard.html" --version "0.1 test ${GITHUB_SHA::7}"
+        for f in "build/size/Install"*.html; do node tests/offline_installer.mjs "$f"; done
         { echo "SD:"; grep " ok  *image" build/size/card.txt; echo "standard:"; grep " ok  *image" build/size/build.txt; } > build/size/size.txt
         cat build/size/size.txt
       packages: build/size/*
