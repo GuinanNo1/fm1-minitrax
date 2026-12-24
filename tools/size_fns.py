@@ -94,6 +94,8 @@ COLD = {
                     # (voice_chunk rare/change-only helpers: pitch/prep refresh on moved!=0, env exp on knob move)
                     "voice_pitch", "env_seconds", "env_coef"],
     # (the effects' coefficients, when a knob moves; the pages' pictures and texts)
+    "dsp/circuit.c": ["circuit_make", "circuit_patch", "circuit_par", "circuit_default", "make_set", "make_shape", "make_eq",
+                      "add_macros", "curve", "curve_log", "delay_s", "sync_hz"],   # (the main loop's: a patch made ready)
     "dsp/efx.c": ["efx_gate_levels", "lu_moving", "efx_char_coefs", "efx_char_picture", "efx_char_hz", "efx_knob_name", "efx_list_name", "ch_lp_hz",
                   "ch_pivot_hz", "ch_alpha", "ch_tape_hz", "ch_smp_hz", "ch_smp_rate", "efx_send_nums", "efx_nums",
                   "efx_delay_secs", "fx_delay_fb", "efx_knob_word", "efx_rv_ring", "efx_lfo_hz", "efx_op_coef",

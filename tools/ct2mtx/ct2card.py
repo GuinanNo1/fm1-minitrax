@@ -113,9 +113,11 @@ def main(argv=None):
     ap.add_argument("--projects", help="pack project slots to convert, from 1 (up to 16), e.g. 1,4,9")
     ap.add_argument("--first-slot", type=int, default=1, help="the first project's slot on the FM-1 (default 1)")
     ap.add_argument("--wav", action="store_true", help="also render each project (8 bars, played from the card) to OUT-N.wav")
+    ap.add_argument("--knit", action="store_true", help="Synth 1 and 2 approximated on MiniTraxFM's own synth")
     ap.add_argument("--wavs", action="store_true", help="the samples as the pack's WAVs, for the FM-1 to pack itself")
     ap.add_argument("--sure", action="store_true", help=argparse.SUPPRESS)   # every step at 100 % (verify.py's)
     a = ap.parse_args(argv)
+    C.KNIT = a.knit
     C.SURE, C.NPROJ = a.sure, NPROJ - a.first_slot + 1
     if not os.path.exists(HOST):
         sys.exit(f"ct2card: no simulator at {HOST} (./build.sh --card --host first)")

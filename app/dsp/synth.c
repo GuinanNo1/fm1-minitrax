@@ -27,6 +27,7 @@
 #include "../diag.h"
 #include "efx.h"
 #include "fastmath.h"
+#include "circuit.h"
 #include "drumline.h"
 #include "sample.h"
 #include "wavetables.h"
@@ -74,7 +75,8 @@ static inline float glide_to(float from, float to)
 const char *const RL_NAME[NRL] = {"bass", "lead", "pad", "keys", "pluck", "bell", "stab", "strings", "brass", "voice",
                                   "chord", "fx", "drum", "loop"};
 const char *const EG_NAME[NENGINE] = {"knit", "rayon", "jacquard", "bellows", "cane", "voile", "sample", "slice",
-                                      "kit", "midi", "acid", "tulle", "lace", "tartan", "multi"};
+                                      "kit", "midi", "acid", "tulle", "lace", "tartan", "multi",
+                                      "circuit"};
 const char *const EG_KNOB[NENGINE][4] = {
     {"wave", "detune", "voices", "width"}, {"bright", "ratio", "edge", "tine"},     {"table", "scan", "bend", "ripple"},
     {"stops", "pedal", "rotor", "rate"},   {"model", "timbre", "color", "damp"},   {"model", "timbre", "color", "breath"},
@@ -82,7 +84,8 @@ const char *const EG_KNOB[NENGINE][4] = {
     {"cc", "cc", "cc", "cc"},                    /* (midi: each knob named by its CC, tp_info_par) */
     {"wave", "accent", "slide", "tune"},  {"sample", "position", "spray", "scan"},
     {"material", "bright", "damp", "position"}, {"chord", "spread", "rotate", "detune"},
-    {"inst", "vel", "tune", "mod"}};
+    {"inst", "vel", "tune", "mod"},              /* (circuit: a Circuit Tracks' macro knobs; 5..8: CIRCUIT_X_P) */
+    {"osc", "osc mod", "amp env", "flt env"}};
 /* each engine's plain sound (INIT), 0..127; bellows' four are discrete 1..8, knit's voices 1..7, the Braids engines'
  * models a name each (synth.h NCANE ...) */
 static const uint8_t EG_DEF[NENGINE][4] = {{0, 20, 1, 0},  {40, 25, 0, 0}, {0, 40, 0, 0},  {3, 4, 2, 5},
@@ -91,7 +94,8 @@ static const uint8_t EG_DEF[NENGINE][4] = {{0, 20, 1, 0},  {40, 25, 0, 0}, {0, 4
                                            {SMP_TEXTURE, 40, 30, 0},        /* (tulle: the bowl, its texture) */
                                            {0, 64, 50, 30},                 /* (lace: a bar) */
                                            {6, 64, 0, 10},    /* (tartan: Chordism's major, as it was) */
-                                           {0, 0, 64, 0}};    /* (multi: no instrument, the note's velocity) */
+                                           {0, 0, 64, 0},    /* (multi: no instrument, the note's velocity) */
+                                           {0, 0, 0, 0}};    /* (circuit: circuit_default) */
 static const char *const VMODE_N[4] = {"poly", "mono", "legato", "retrig"};
 static const char *const FTYPE_N[NFT] = {"lp24", "ladder", "lp12", "hp12", "bp12", "off"};   /* FT_DYNAMIC: no
                                                                           * filter on a synth track; the kit's
@@ -2116,6 +2120,22 @@ static void eng_run(voice_t *v, float *xl, float *xr, int m)
 /* ------------------------------------------------------------ the voice --- */
 static inline int v_sounding(const voice_t *v) { return v->amp.stage != ENV_OFF || v->steal_phase != 0; }
 
+/* track trk plays a Circuit patch (dsp/circuit.h: the first CT_NTRK tracks; any other set to it plays knit) */
+static inline int is_circuit(const synth_t *s, int trk) { return trk < CT_NTRK && P(s, trk, TP_ENGINE) == EG_CIRCUIT; }
+static float ct_from[CT_NTRK];                   /* a new note's glide: from this pitch (below 0: none) */
+static float ct_pan[CT_NTRK][2];                 /* its track's pan: after its effects (bus_out) */
+int synth_circuit_make(synth_t *s)
+{
+    uint8_t patch[CT_PATCH];
+    int more = 0;
+    for (int i = 0; i < CT_NTRK; i++)
+        if (is_circuit(s, i)) {
+            circuit_patch(patch, s->par[i], s->t[i].lock);
+            more |= circuit_make(i, patch, s->bpm);
+        }
+    return more;
+}
+
 static float porta_ms(int glide_ms, int porta) { return glide_ms > 0 ? (float)glide_ms : (float)(porta * porta) * 0.125f; }   /* 0 .. 2 s */
 
 /* a preset loaded on a track (synth_sound_new): its voices' next notes start afresh (eng_init: lace's and cane's
@@ -2132,7 +2152,7 @@ static void voice_start(synth_t *s, voice_t *v, int note, int vel, int glide_ms,
     trk_t *t = &s->t[v->trk];
     float ms = porta_ms(glide_ms, P(s, v->trk, TP_PORTA));
     int eng = P(s, v->trk, TP_ENGINE);
-    if (!eg_synth(eng))
+    if (!eg_synth(eng) || (eng == EG_CIRCUIT && !is_circuit(s, v->trk)))
         eng = EG_KNIT;
     v->pend_note = 0;                            /* (no choke: CHOKE) */
     v->cost_m = t->cost_m;                       /* (the split's guess: what the track's voices take) */
@@ -2162,6 +2182,8 @@ static void voice_start(synth_t *s, voice_t *v, int note, int vel, int glide_ms,
         v->o[3] = v->o[4] = 0.0f;
         v->o[6] = v->o[7] = 0.0f;
     }
+    if (eng == EG_CIRCUIT)                       /* (glide from: circuit_samples starts it; a stolen voice's: none) */
+        v->pitch_cur = in_render ? -1.0f : ct_from[v->trk];
     if (!in_render)
         t->last_pitch = v->pitch;
     v->fresh = 1;
@@ -2460,6 +2482,8 @@ void synth_note_on(synth_t *s, int trk, int note, int vel, int glide_ms, uint32_
     mode = trk_vmode(s, trk);
     lfo_retrigger(s, trk);
     t->pb_snap = 1;
+    if (is_circuit(s, trk))
+        ct_from[trk] = -1.0f;
     if (mode == VM_POLY) {
         /* cane: a string struck again at its pitch stops ringing first (the user: rapid notes lost their attack, the
          * new pluck under the old one, as loud: a string re-plucked damps what it was doing). slice: a slice hit again
@@ -2487,6 +2511,18 @@ void synth_note_on(synth_t *s, int trk, int note, int vel, int glide_ms, uint32_
             t->mono_vel[t->mono_n] = (uint8_t)vel;
             t->mono_tag[t->mono_n] = tag;
             t->mono_n++;
+        }
+        if (is_circuit(s, trk)) {                /* a Circuit's mono: a voice of its own for each note, the last one's
+                                                  * cut (a few ms); it glides from there, legato only while held */
+            const int on = v && v->trk == trk && v_sounding(v) && v->steal_phase == 0;
+            if (t->last_pitch > 0.0f && (mode != VM_LEGATO || (on && v->held)))
+                ct_from[trk] = t->last_pitch;
+            if (on) {
+                v->held = 0;
+                v->amp.stage = ENV_RELEASE;
+                v->pend_note = CHOKE;
+                v = 0;
+            }
         }
         if (v && v->trk == trk && v_sounding(v) && v->steal_phase == 0) {
             int was_held = v->held;
@@ -2720,6 +2756,8 @@ int synth_voice_cost(const synth_t *s, int vi)
                                                   * voices each the full path) */
                (v->kcross ? 2 + (int)(1.5f * fm_clampf(v->c.ex[2], 1.0f, (float)KNIT_MAX)) : 0) +
                (v->kanalog != 0);                /* (analog: its low-pass and saturation, an estimate) */
+    if (v->engine == EG_CIRCUIT)                 /* (an estimate: about a knit voice of two and a half) */
+        return 7;
     return 4;
 }
 void synth_duck_trigger(synth_t *s, int src)
@@ -3082,6 +3120,7 @@ void synth_prepare(synth_t *s, uint32_t n)
     for (k = 0; k < NVOICE; k++)
         s->v[k].ck = 0;
     s->pos = (uint16_t)((s->pos + n) % SY_CHUNK);
+    circuit_prepare(n);                          /* (new patches in, before their voices and their chorus's memory) */
     bus_prepare(s, n);                           /* (after the LFOs: their values this block) */
 }
 
@@ -3255,6 +3294,15 @@ static void voice_pitch(synth_t *s, voice_t *v)
 #define P(s, trk, p) PL(lk, s, trk, p, p)        /* (voice_chunk reads its locks through lk) */
 #define P2(s, trk, p) PL(lk, s, trk, NTP_LOCK + (p) - TP_O2FINE, p)
 #define pf(s, trk, p, dest, off) pfl(lk, s, trk, p, dest, off)
+/* the cents a track adds to its notes at chunk k: bend, the performance pitch, the vibrato, its LFO (off) and the shared
+ * one (g) on the pitch (+-12 semitones at 100 %), the sound's octave (Play's fourth knob) */
+static inline float chunk_cents(const synth_t *s, const trk_t *t, const uint8_t *lk, int trk, int k, float off, float g,
+                                float lenv)
+{
+    const int oc = P(s, trk, TP_OCT);
+    return (float)t->bend_c + t->pb_base + t->pb_step * (float)(k + 1) + t->lpitch[k] * lenv +
+           (off + g) * (1200.0f / 127.0f) + (float)((oc > 4 ? 4 : oc) - 2) * 1200.0f;
+}
 static void voice_chunk(synth_t *s, voice_t *v)
 {
     trk_t *t = &s->t[v->trk];
@@ -3297,6 +3345,20 @@ static void voice_chunk(synth_t *s, voice_t *v)
     if (lfo_x[trk][0] && dest >= 0) {            /* (a control past the module's four: no pf below reads it) */
         lfo_lock(s, t, trk, mlk, &lk, off);
         dest = LD_NONE;
+    }
+    if (v->engine == EG_CIRCUIT) {               /* (its patch: made ready by the main loop; the pan, the volume: on its bus) */
+        c->pitch_off = chunk_cents(s, t, lk, trk, k, (dest == LD_PITCH ? off : 0.0f), (gd == GD_PITCH ? g : 0.0f), lenv) +
+                       mpitch + (t->wowon ? t->wowc[k] : 0.0f);
+        c->cut_oct = (float)(P(s, trk, TP_CUT) - PL(t->lock, s, trk, TP_CUT, TP_CUT)) + (dest == TP_CUT ? off : 0.0f) +
+                     (float)t->perf.cut + (gd == GD_CUT ? g : 0.0f);   /* (the knob's steps) */
+        c->gl = lg * (gd == GD_VOL ? fm_clampf(1.0f + g * (1.0f / 127.0f), 0.0f, 2.0f) : 1.0f);
+        c->mute = t->perf.mute & 1u;
+#ifdef PLAT_HOST
+        if (!(synth_host_solo >> trk & 1u))
+            c->mute = 1;
+#endif
+        c->ctype = EF_OFF;
+        return;
     }
     {
         int gm = v->fresh ? 0 : E_GLIDE[v->engine < NENGINE ? v->engine : 0];
@@ -3384,18 +3446,10 @@ static void voice_chunk(synth_t *s, voice_t *v)
         c->g1 = c->g2 = 0.0f;
     /* pitch: the glide, bend, performance pitch, vibrato, an LFO on the pitch (+-12 semitones at 100 %) */
     v->pitch_cur += (v->pitch - v->pitch_cur) * v->glide_k;
-    c->pitch_off = (float)t->bend_c + t->pb_base + t->pb_step * (float)(k + 1) + t->lpitch[k] * lenv;
+    c->pitch_off = chunk_cents(s, t, lk, trk, k, dest == LD_PITCH ? off : 0.0f, gd == GD_PITCH ? g : 0.0f, lenv);
     if (v->engine == EG_KNIT && v->kanalog)      /* (analog: this note up to 8 cents off) */
         c->pitch_off += v->kan_p * (float)v->kanalog * (8.0f / 127.0f);
-    if (dest == LD_PITCH)
-        c->pitch_off += off * (1200.0f / 127.0f);
     c->pitch_off += mpitch;                      /* (a mod envelope on the pitch: cents) */
-    if (gd == GD_PITCH)                          /* (+-12 semitones at 100 %) */
-        c->pitch_off += g * (1200.0f / 127.0f);
-    {   /* the sound's octave (Play's fourth knob) */
-        int oc = P(s, trk, TP_OCT);
-        c->pitch_off += (float)((oc > 4 ? 4 : oc) - 2) * 1200.0f;
-    }
     if (s->grp[v->vi] && t->wowon)               /* (on its track's bus: the track's wow, every note's the same) */
         c->pitch_off += t->wowc[k];
     else if (c->ctype == EF_TAPE) {              /* the tape's wow and flutter (efx_char_coefs: cx[3] cents) */
@@ -3470,7 +3524,7 @@ static void voice_steal(synth_t *s, voice_t *v)
     v->steal_gain = 1.0f;
     v->amp_cur = 0.0f;
     voice_start(s, v, v->pend_note, v->pend_vel, v->pend_glide, v->pend_tag, held, 1);
-    v->pitch_cur = v->pitch;                     /* a stolen voice does not glide from the old note */
+    v->pitch_cur = v->engine == EG_CIRCUIT ? -1.0f : v->pitch;                   /* a stolen voice does not glide from the old note */
     if (!held)
         voice_release(v);
     voice_config_now(s, v);
@@ -3479,20 +3533,33 @@ static void voice_steal(synth_t *s, voice_t *v)
 /* a sub-block boundary (SUB samples, aligned in the chunk, or a voice configured mid-block): the
  * envelopes step, the filter's coefficients follow the filter envelope, the ramps (amp level, steal
  * fade, dry gains) aim at their next values. Between boundaries only the per-sample state moves. */
+static void voice_rest(voice_t *v)               /* its filters' and its character's states at 0 */
+{
+    int i;
+    for (i = 0; i < 8; i++)
+        v->f[i] = v->cz[i] = 0.0f;
+    for (i = 0; i < 4; i++)
+        v->hp[i] = 0.0f;
+}
+static inline void steal_step(voice_t *v, float amp, int n)   /* a steal's fade over the next n samples */
+{
+    if (v->steal_phase == 1) {                   /* the fade's slope as from full level: a quiet tail goes sooner */
+        float rate = STEAL_RATE / fm_maxf(amp, STEAL_MIN);
+        v->sg_step = v->steal_gain > rate * (float)n ? -rate : -v->steal_gain * (1.0f / (float)n);
+    } else {
+        v->sg_step = 0.0f;
+    }
+}
 static void voice_subblock(synth_t *s, voice_t *v, int aligned)
 {
     cfg_t *c;
     float hz, g, gl, gr;
     const float hk = 1.41421356f;
     if (v->steal_phase == 1 && v->steal_gain <= 0.0f) {   /* the old note has faded: the new one starts */
-        int i;
         voice_steal(s, v);
-        for (i = 0; i < 8; i++)
-            v->f[i] = 0.0f;
-        for (i = 0; i < 8; i++)
-            v->cz[i] = 0.0f;
-        for (i = 0; i < 4; i++)
-            v->hp[i] = 0.0f;
+        voice_rest(v);
+        if (v->engine == EG_CIRCUIT)             /* (its own steps: voice_samples) */
+            return;
     }
     c = &v->c;
     v->fresh = 0;
@@ -3530,12 +3597,7 @@ static void voice_subblock(synth_t *s, voice_t *v, int aligned)
     v->fkres = c->kres;
     v->fty = c->ftype;
     v->amp_step = (v->amp.level - v->amp_cur) * (1.0f / (float)SUB);
-    if (v->steal_phase == 1) {                   /* the fade's slope as from full level: a quiet tail goes sooner */
-        float rate = STEAL_RATE / fm_maxf(v->amp_cur, STEAL_MIN);
-        v->sg_step = v->steal_gain > rate * (float)SUB ? -rate : -v->steal_gain * (1.0f / (float)SUB);
-    } else {
-        v->sg_step = 0.0f;
-    }
+    steal_step(v, v->amp_cur, SUB);
     gl = c->mute ? 0.0f : c->gl;
     gr = c->mute ? 0.0f : c->gr;
     v->gl_step = (gl - v->glc) * (0.35f / (float)SUB);
@@ -3770,6 +3832,62 @@ static int v_quiet(voice_t *v, const float *xl, const float *xr, int k)
     }
     return 1;
 }
+/* a circuit voice's samples up to its next control step (m at most) into its track's bus (a mono sound: the same both
+ * sides); returns how many: 0 when a steal's note began on another engine */
+static int circuit_samples(synth_t *s, voice_t *v, float *l, float *r, int m)
+{
+    float x[CT_STEP_N], pk;
+    const int left = CT_STEP_N - (v->pos & (CT_STEP_N - 1)), n = left < m ? left : m;
+    int i;
+    if (left == CT_STEP_N || v->fresh) {
+        float lev;
+        do {
+            const cfg_t *c = &v->c;
+            circuit_ctl_t q;
+            if (v->steal_phase == 1 && v->steal_gain <= 0.0f) {   /* the old note has faded: the new one starts */
+                voice_steal(s, v);
+                voice_rest(v);
+                if (v->engine != EG_CIRCUIT)
+                    return 0;
+            }
+            if (v->fresh)
+                circuit_start(v->vi, v->trk, v->note, (int)(v->vel * 127.0f + 0.5f), v->pitch_cur);
+            v->fresh = 0;
+            q.cents = c->pitch_off;
+            q.cut = c->cut_oct;
+            q.gain = c->mute ? 0.0f : c->gl;
+            q.rel = v->amp.stage == ENV_RELEASE;
+            q.choke = v->pend_note >= CHOKE_CARD && !v->steal_phase;
+            lev = circuit_step(v->vi, v->pitch, &q, left);
+            if (lev < 0.0f && v->steal_phase == 1)
+                v->steal_gain = 0.0f;            /* (ended by itself: the note that waits, at once) */
+        } while (lev < 0.0f && v->steal_phase == 1);
+        if (lev < 0.0f) {
+            v->amp.stage = ENV_OFF;
+            v->amp.level = 0.0f;
+            v->pos = (uint16_t)(v->pos + n);
+            return n;
+        }
+        v->amp.level = lev;
+        steal_step(v, lev, left);
+    }
+    for (i = 0; i < n; i++)
+        x[i] = 0.0f;
+    pk = circuit_run(v->vi, x, n) * v->steal_gain;
+    v->peak = fm_maxf(v->peak, pk);
+    if (v->steal_phase == 1) {
+        float g = v->steal_gain;
+        for (i = 0; i < n; i++, g += v->sg_step)
+            x[i] *= fm_maxf(g, 0.0f);
+        v->steal_gain = g > 1e-4f ? g : 0.0f;
+    }
+    for (i = 0; i < n; i++) {
+        l[i] += x[i];
+        r[i] += x[i];
+    }
+    v->pos = (uint16_t)(v->pos + n);
+    return n;
+}
 static void voice_samples(synth_t *s, voice_t *v, float *l, float *r, float *s1, float *s2, int m)
 {
     float bl[SY_CHUNK], br[SY_CHUNK], *xl = bl, *xr = br;
@@ -3778,8 +3896,21 @@ static void voice_samples(synth_t *s, voice_t *v, float *l, float *r, float *s1,
         int k = SUB - (v->pos & (SUB - 1));
         if (k > m - i)
             k = m - i;
-        if ((v->pos & (SUB - 1)) == 0 || v->fresh)
+        if (v->engine == EG_CIRCUIT) {
+            i += circuit_samples(s, v, l + i, r + i, m - i);
+            if (!v_sounding(v)) {                /* (ended) */
+                v->pos = (uint16_t)(v->pos + m - i);
+                return;
+            }
+            continue;
+        }
+        if ((v->pos & (SUB - 1)) == 0 || v->fresh) {
             voice_subblock(s, v, (v->pos & (SUB - 1)) == 0);
+            if (v->engine == EG_CIRCUIT) {       /* (a steal's note began on it) */
+                v->fresh = 1;
+                continue;
+            }
+        }
         if (ahead) {                             /* (knit's oscillators made for the whole call already: below) */
             xl = bl + i;
             xr = br + i;
@@ -4033,6 +4164,7 @@ static void voice_render(synth_t *s, int core, int vi, float *l, float *r, float
  * synth_order queues it alone, at their summed cost) into that core's own pair, before the fader and the volume (their
  * gains on the slots' output: the fader does not drive them) and with no sends (the slots' output's); the pan's level
  * made up on the way in (x sqrt 2), so a note in the middle drives a slot as it drove the voice's own stage */
+#define CIRCUIT_LEVEL 2.6f                    /* a Circuit patch against the drums, as knit's converted sounds sit (ct2mtx) */
 #define BUS_N 256                             /* a bus's frames at a time (the engine's block; a longer render in pieces) */
 #ifdef PLAT_HOST
 static float bus_px[2][2][BUS_N];
@@ -4062,6 +4194,14 @@ static inline int slot_need(const synth_t *s, const efx_slot_t *sl)   /* (a dela
         return efx_delay_blocks((int)sl->k[0], sl->xt[0], s->bpm, sl->at >= 0 && sl->mef == EF_DELAY ? sl->nb : 0, 0);
     return sl->ef > EF_OFF && sl->ef < NEF ? efx_need(sl->ef, slot_mode(sl), 0) : 0;
 }
+/* a Circuit patch's chorus: its lines from the pool too, while its track plays it */
+static int8_t ct_at[CT_NTRK] = {[0 ... CT_NTRK - 1] = -1};
+static void circuit_mark(efx_mask_t *m)
+{
+    for (int i = 0; i < CT_NTRK; i++)
+        if (ct_at[i] >= 0)
+            efx_mark(m, ct_at[i], CT_CHORUS_NB);
+}
 /* a delay (track i's slot q) whose time needs more than it holds finds a run that long, its own blocks counted free;
  * else it keeps its own and halves its time (efx_delay_secs) */
 static int slot_grows(const synth_t *s, int i, int q, int need)
@@ -4074,6 +4214,7 @@ static int slot_grows(const synth_t *s, int i, int q, int need)
         for (int r = 0; r < 2; r++)
             if ((t != i || r != q) && s->t[t].sl[r].at >= 0)
                 efx_mark(&m, s->t[t].sl[r].at, s->t[t].sl[r].nb);
+    circuit_mark(&m);
     return efx_fit(&m, need) >= 0;
 }
 static void ins_alloc(synth_t *s)
@@ -4107,6 +4248,13 @@ static void ins_alloc(synth_t *s)
             if (sl->at >= 0)
                 efx_mark(&used, sl->at, sl->nb);
         }
+    for (i = 0; i < CT_NTRK; i++)
+        if (ct_at[i] >= 0 && (efx_send_wait > 1 || !is_circuit(s, i) || !circuit_chorus(i))) {
+            circuit_memory(i, 0);
+            ct_at[i] = -1;
+            freed = 1;
+        }
+    circuit_mark(&used);
     if (freed && efx_send_wait == 1)             /* (a send or the master waiting: theirs first, the next block) */
         return;
     for (i = 0; i < NTRK; i++)
@@ -4124,6 +4272,12 @@ static void ins_alloc(synth_t *s)
                 sl->zef = EF_OFF;                /* (its states cleared: slot_run) */
                 sl->clr = (uint8_t)need;         /* (its memory: slots_clear) */
             }
+        }
+    for (i = 0; i < CT_NTRK; i++)
+        if (ct_at[i] < 0 && is_circuit(s, i) && circuit_chorus(i) && (k = efx_fit(&used, CT_CHORUS_NB)) >= 0) {
+            efx_mark(&used, k, CT_CHORUS_NB);
+            ct_at[i] = (int8_t)k;
+            circuit_memory(i, efx_pool[k]);
         }
 }
 /* the slots' new memory cleared a slice at a time (efx.h efx_clear_step): a block of the pool for each 64 frames
@@ -4154,6 +4308,7 @@ void synth_slots_mark(const synth_t *s, efx_mask_t *m, int skip)
         if (i != skip && sl->at >= 0)
             efx_mark(m, sl->at, sl->nb);
     }
+    circuit_mark(m);
 }
 /* a slot's delay or reverb still rings (its memory's states) */
 static int slot_awake(const efx_slot_t *sl)
@@ -4166,10 +4321,11 @@ static int slot_awake(const efx_slot_t *sl)
 static void ins_tail_set(const synth_t *s, trk_t *t, uint32_t n)
 {
     float sec = 0.1f;
-    (void)s;
     for (int q = 0; q < 2; q++)
         if (t->sl[q].ef == EF_RUMBLE)
             sec = fm_maxf(sec, efx_rumble_secs(t->sl[q].k[0]));
+    if (t - s->t < CT_NTRK && ct_at[t - s->t] >= 0)
+        sec = fm_maxf(sec, 0.6f);                /* (a chorus fed back) */
     t->ins_tail = (uint16_t)(sec * SY_SR / (float)(n ? n : 256u) + 1.0f);
 }
 int synth_slot_nb(const synth_t *s, int trk, int q)   /* the blocks track trk's slot q holds (0 none) */
@@ -4234,12 +4390,20 @@ static void bus_prepare(synth_t *s, uint32_t n)
         if (!t->nbus && !kit && ((t->perf.mute & 2u) || t->wetq))
             t->nbus = 1;                         /* (wet only, or fading to or from it: on its bus, where its dry is
                                                   * cut after the sends are taken, bus_out) */
+        if (is_circuit(s, i))                    /* (its own effects are the track's: always on its bus) */
+            t->nbus = (uint8_t)(t->nbus ? t->nbus : 1);
         if (!t->nbus || kit)
             continue;
         vol = pf(s, i, TP_VOLUME, dest, off) * (1.0f / 127.0f);
         lev = tp_level_gain(P(s, i, TP_LEVEL)) * (100.0f / 127.0f);
         t->bus_gn = vol * vol * lev * 0.70710678f;
-        /* (the resonance's make-up, as each voice's: voice_chunk) */
+        if (is_circuit(s, i)) {
+            const float pan = fm_clampf((pf(s, i, TP_PAN, dest, off) - 64.0f + (float)t->perf.pan + (gd == GD_PAN ? g : 0.0f)) *
+                                        (1.0f / 64.0f), -1.0f, 1.0f);
+            t->bus_gn *= CIRCUIT_LEVEL;
+            ct_pan[i][0] = pan == 0.0f ? 1.0f : 1.41421356f * fm_cosf((pan + 1.0f) * 0.78539816f);
+            ct_pan[i][1] = pan == 0.0f ? 1.0f : 1.41421356f * fm_sinf((pan + 1.0f) * 0.78539816f);
+        } else                                   /* (the resonance's make-up, as each voice's: voice_chunk) */
             t->bus_gn *= 1.0f - 0.6f * fm_clampf(pf(s, i, TP_RES, dest, off) * (1.0f / 127.0f), 0.0f, 1.0f);
         t->bus_s1 = fm_clampf((float)(P(s, i, TP_SEND1) + t->perf.send1) + (gd == GD_SEND1 ? g : 0.0f), 0.0f, 127.0f) * (1.0f / 127.0f);
         t->bus_s2 = fm_clampf((float)(P(s, i, TP_SEND2) + t->perf.send2) + (gd == GD_SEND2 ? g : 0.0f), 0.0f, 127.0f) * (1.0f / 127.0f);
@@ -4392,6 +4556,13 @@ static void bus_out(synth_t *s, int core, int trk, float *bl, float *br, float *
 #ifndef PLAT_HOST
     const uint32_t t0 = synth_clock ? synth_clock() : 0u;
 #endif
+    if (is_circuit(s, trk)) {                    /* (its patch's own effects, then its pan) */
+        circuit_fx(trk, bl, br, n);
+        for (j = 0; j < n; j++) {
+            bl[j] *= ct_pan[trk][0];
+            br[j] *= ct_pan[trk][1];
+        }
+    }
     slot_run(s, t, &t->sl[0], 0, bl, br, n);
     slot_run(s, t, &t->sl[1], 0, bl, br, n);
     dg = (t->bus_gn - g) / (float)n;             /* (the gain glides across the block) */
@@ -4697,6 +4868,19 @@ static const tp_info_t NONE_P = {"-", 0, 0, 0, PK_NUM, 0};
  * Levels; knit_prep) */
 static const tp_info_t KNIT_X_P[4] = {{"interval", 40, 88, 64, PK_BIPST, 0}, {"osc 2", 0, 127, 0, PK_PCT, 0},
                                     {"sub", 0, 127, 0, PK_PCT, 0}, {"noise", 0, 127, 0, PK_PCT, 0}};
+/* circuit's: macro knobs 5..8; the filter's types; the envelopes' and the filter's values as the Circuit counts them; the
+ * rest of its patch (dsp/circuit.h: no page shows it) */
+static const tp_info_t CIRCUIT_X_P[4] = {{"flt freq", 0, 127, 0, PK_NN, 0}, {"reso", 0, 127, 0, PK_NN, 0},
+                                         {"drive", 0, 127, 0, PK_NN, 0}, {"fx", 0, 127, 0, PK_NN, 0}};
+static const char *const CIRCUIT_FT_N[6] = {"lp12", "lp24", "bp6", "bp12", "hp12", "hp24"};
+static const tp_info_t CIRCUIT_P[TP_FTYPE - TP_A + 1] = {
+    {"attack", 0, 127, 2, PK_NUM, 0}, {"decay", 0, 127, 90, PK_NUM, 0}, {"sustain", 0, 127, 127, PK_NUM, 0},
+    {"release", 0, 127, 40, PK_NUM, 0}, {"attack", 0, 127, 2, PK_NUM, 0}, {"decay", 0, 127, 75, PK_NUM, 0},
+    {"sustain", 0, 127, 35, PK_NUM, 0}, {"release", 0, 127, 45, PK_NUM, 0}, {"cutoff", 0, 127, 127, PK_NUM, 0},
+    {"reso", 0, 127, 0, PK_NUM, 0}, {"env", 0, 127, 64, PK_BIP, 0}, {"keytrack", 0, 127, 0, PK_NUM, 0},
+    {"type", 0, 5, 0, PK_NAMES, CIRCUIT_FT_N}};
+static const tp_info_t CIRCUIT_KEPT_P = {"-", 0, 127, 0, PK_NUM, 0};
+static inline int circuit_kept(int p) { return (p >= TP_DRUM0 && p < TP_O2FINE) || tp_is_dfe(p); }
 /* osc 2's own (the Osc 2 page, after its interval): its wave (O2W_*), its own shape (as osc 1's wave knob: "-" but
  * for saw, square, pulse), its fine tune (+-50 cents) */
 static const char *const O2WAVE_N[NO2W] = {"same", "saw", "square", "pulse", "triangle", "sine"};
@@ -4980,7 +5164,11 @@ const tp_info_t *tp_info(int p, int engine)
     if (p >= TP_X1 && p <= TP_X4)                /* the engine's second page: knit's, rayon's, else none */
         return engine == EG_MIDI ? &MIDI_X_P[p - TP_X1]
              : engine == EG_KNIT ? &KNIT_X_P[p - TP_X1] : engine == EG_SAMPLE ? &SAMPLE_X_P[p - TP_X1]
-             : &NONE_P;
+             : engine == EG_CIRCUIT ? &CIRCUIT_X_P[p - TP_X1] : &NONE_P;
+    if (engine == EG_CIRCUIT && p >= TP_A && p <= TP_FTYPE)
+        return &CIRCUIT_P[p - TP_A];
+    if (engine == EG_CIRCUIT && circuit_kept(p))
+        return &CIRCUIT_KEPT_P;
     if (engine == EG_DRUMLINE) {
         if (p >= TP_A && p <= TP_R)
             return &DRUMENV[p - TP_A];
@@ -5054,6 +5242,8 @@ int menv_target_ok(int engine, int i)
         return 0;
     if (p == LD_PITCH)
         return 1;
+    if (engine == EG_CIRCUIT)                    /* (its macros and its patch move at the main loop's pace) */
+        return p == TP_CUT;
     if ((p == TP_O2FINE || p == TP_O2SHAPE) && engine != EG_KNIT)   /* (pages the engine has: its reads) */
         return 0;
     if (p >= TP_KSYNC && p <= TP_KSUB && engine != EG_KNIT)
@@ -5100,8 +5290,8 @@ const char *lfo_target_at(const uint8_t *par, int i, int *mod, int *lx)
     *mod = r < 6 ? R[r][0] : LD_AMP;                 /* (past them: the inserts') */
     *lx = (r < 6 ? R[r][1] : 3) + i;
     in = lparam_mod(par, engine, *mod);
-    if (*lx > in->hi)
-        return 0;
+    if (*lx > in->hi || (engine == EG_CIRCUIT && (*mod == LD_SYNTH || *mod == LD_ENV || (*mod == LD_FILTER && *lx))))
+        return 0;                                /* (a Circuit patch: its cutoff, and the track's own) */
     nm = in->names[*lx];
     return nm[0] == '-' ? 0 : nm;                /* ("-": no such knob, or no effect in the insert) */
 }
@@ -5133,6 +5323,8 @@ const tp_info_t *tp_info_par(int p, const uint8_t *par)
     }
     if (p == TP_O2SHAPE && !o2w_shaped(par[TP_O2WAVE]))   /* (osc 2's shape: its saw, square and pulse only) */
         return &NONE_P;
+    if (engine == EG_CIRCUIT && circuit_kept(p))
+        return &CIRCUIT_KEPT_P;
     if (tp_is_dkey(p)) {
         int s = (p - TP_DRUM0) / DP_N, k = (p - TP_DRUM0) % DP_N;
         if (k >= DP_K1 && k <= DP_K4)
@@ -5431,6 +5623,10 @@ void sound_default(uint8_t *par, int engine)
         par[TP_S1X1 + k] = par[TP_S2X1 + k] = 0;
     menv_defaults(par);
     dfe_defaults(par);
+    if (engine == EG_CIRCUIT)                    /* (its patch, where a kit has its keys) */
+        for (k = 0; k < CT_PATCH; k++)
+            if ((p = circuit_par(k)) >= 0)
+                par[p] = (uint8_t)(k == 32 ? VM_POLY : circuit_default(k));
 }
 void dfe_defaults(uint8_t *par)
 {

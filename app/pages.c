@@ -1041,7 +1041,7 @@ static const char *page_name_of(int p, int trk)
     static const struct { uint8_t eg, pg; const char *name; } OV[] = {
         {EG_DRUMLINE, P_PLAY, "Sound"}, {EG_DRUMLINE, P_PLAY2, "Sends"},
         {EG_DRUMLINE, P_SUB, "Engine 2"}, {EG_MIDI, P_SUB, "Engine 2"}, {EG_SAMPLE, P_SUB, "Loop"},
-        {EG_KNIT, P_SUB, "Levels"},
+        {EG_KNIT, P_SUB, "Levels"}, {EG_CIRCUIT, P_ENGINE, "Macros 1-4"}, {EG_CIRCUIT, P_SUB, "Macros 5-8"},
     };
     if (trk < NTRK) {
         const uint8_t eg = proj.trk[trk].par[TP_ENGINE];
@@ -1183,7 +1183,7 @@ static int kit_x_page(int t)                         /* a kit whose key shown ha
 static int x_page(int t)                             /* the engine has a second page of knobs (TP_X1..X4) */
 {
     int e = t < NTRK ? proj.trk[t].par[TP_ENGINE] : -1, m = t < NTRK ? proj.trk[t].par[TP_E4] % NSM : 0;
-    return e == EG_KNIT || e == EG_MIDI || (e == EG_SAMPLE && (m == SM_LOOP || m == SM_PINGPONG)) ||   /* (the
+    return e == EG_KNIT || e == EG_MIDI || e == EG_CIRCUIT || (e == EG_SAMPLE && (m == SM_LOOP || m == SM_PINGPONG)) ||   /* (the
                                                                                      * sample's loop page: looping) */
            slices_on(t) || kit_x_page(t);
 }
@@ -6704,6 +6704,19 @@ static void pic_midi(int32_t x0, int32_t y0, const uint8_t *p, int second, int h
     for (int i = 0; i < 5; i++)
         ui_r(cx + PIN[i][0] - 2, cy + PIN[i][1] - 2, 5, HRC(5, 2, hit > 40 ? CK_BG : CK_TEXT));
 }
+/* a Circuit patch: its eight macro knobs as bars, numbered as on the Circuit, the page's four bright */
+static void pic_macros(int32_t x0, int32_t y0, const uint8_t *p, int second)
+{
+    char t[4];
+    for (int k = 0; k < 8; k++) {
+        const int v = p[k < 4 ? TP_E1 + k : TP_X1 + k - 4], on = (k >= 4) == (second != 0), hb = 2 + v * 62 / 127;
+        const int32_t x = x0 + k * 26;
+        ui_r(x, y0, 14, HRC(64, 3, CK_LINE));
+        ui_r(x, y0 + 64 - hb, 14, HRC(hb, 2, on ? CK_NOW : CK_FAINT));
+        num_s((uint32_t)k + 1u, t);
+        ui_t(x + 7, y0 + 69, t, FSPEC(FT_XS, AL_C, on ? CK_TEXT : CK_DIM));
+    }
+}
 /* a silent kit (three kits sound at once): over its faint pads (pic_drumline PIC_VEILED), a box saying why */
 static void kit_silent_veil(int32_t x0, int32_t y0, int32_t w, int32_t h)
 {
@@ -6754,6 +6767,9 @@ static void draw_engine(void)
         h = hash_u(hash_u(h, (uint32_t)p[TP_X1] | (uint32_t)p[TP_X2] << 8 | (uint32_t)p[TP_O2FINE] << 16 |
                                  (uint32_t)p[TP_O2WAVE] << 24), (uint32_t)p[TP_O2SHAPE] | (uint32_t)(ui.page == P_OSC2) << 8);
         break;
+    case EG_CIRCUIT:                                 /* (knobs 5..8, which page) */
+        h = hash_u(hash_bytes(h, p + TP_X1, 4), ui.page == P_SUB);
+        break;
     default: break;
     }
     h = hash_s(h, proj.trk[trk].name);
@@ -6802,6 +6818,7 @@ static void draw_engine(void)
     case EG_SLICE: pic_slice(20, 24, PIC_H, p, &slv); break;
     case EG_KNIT: pic_knit(20, 24, 200, PIC_H, p, pic_f, ui.page == P_OSC2); break;
     case EG_MIDI: pic_midi(24, 30, p, ui.page == P_SUB, eng_midi_hit[trk]); break;
+    case EG_CIRCUIT: pic_macros(22, 30, p, ui.page == P_SUB); break;
     default:                                         /* the kit (large type: the pads fill the band, 4 px in) */
     {
         int silent = eng_kit_silent >> trk & 1u;     /* a fourth kit: no drum unit for it (engine.c NDL) */
@@ -7008,9 +7025,9 @@ static void draw_knit_mod(void)
 static void draw_sub(void)
 {
     int eg = proj.trk[sel_trk()].par[TP_ENGINE];
-    if (eg == EG_SAMPLE || eg == EG_SLICE || eg == EG_MIDI)
+    if (eg == EG_SAMPLE || eg == EG_SLICE || eg == EG_MIDI || eg == EG_CIRCUIT)
         draw_engine();                           /* (the sample's Loop page: the waveform, its loop marked; Slices; MIDI's
-                                                  * knobs 5..8: its eight bars) */
+                                                  * knobs 5..8: its eight bars; a Circuit patch's macros) */
     else
         draw_knit_x();
 }

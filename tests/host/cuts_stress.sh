@@ -16,7 +16,7 @@ mkdir -p build/gen build/host
 build() {
     out="$1"; shift
     $CC -O1 -g -ffp-contract=off -std=c11 -D_GNU_SOURCE -Wall -Wextra -Wno-unused-function -Werror -DPLAT_HOST "$@" -Iapp/dsp -Iapp/seq \
-        -Ibase/include -Ibuild/gen -o "build/host/$out" tests/host/cuts_stress.c app/dsp/synth.c app/dsp/efx.c app/dsp/drumline.c \
+        -Ibase/include -Ibuild/gen -o "build/host/$out" tests/host/cuts_stress.c app/dsp/synth.c app/dsp/circuit.c app/dsp/efx.c app/dsp/drumline.c \
         app/dsp/sample.c app/seq/pattern.c -lm -lpthread
 }
 echo "-- ASan and UBSan"

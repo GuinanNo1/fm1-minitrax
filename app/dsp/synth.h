@@ -42,11 +42,15 @@
  * and its eight knobs (TP_E1..E4, TP_X1..X4) each send a CC on that channel when they move (by hand, a lock,
  * automation); the knobs' CC numbers in TP_A..TP_R and TP_FA..TP_FR (no envelope on such a track): MIDI_CC_P */
 enum { EG_KNIT, EG_RAYON, EG_JACQUARD, EG_BELLOWS, EG_CANE, EG_VOILE, EG_SAMPLE, EG_SLICE, EG_DRUMLINE, EG_MIDI,
-       EG_ACID, EG_TULLE, EG_LACE, EG_TARTAN, EG_MULTI, NENGINE };                           /* (saved by number: PROJ_FORMAT 10 renumbered them; a new one
+       EG_ACID, EG_TULLE, EG_LACE, EG_TARTAN, EG_MULTI, EG_CIRCUIT, NENGINE };                           /* (saved by number: PROJ_FORMAT 10 renumbered them; a new one
                                                       * goes last) */
 /* (MiniTraxFM: LOOM-8's rayon, bellows, cane, voile, tulle, lace, tartan and multi left out, with acid; their numbers
- * kept, eg_synth() refuses them: a track set to one plays knit) */
-static inline int eg_synth(int e) { return e == EG_KNIT || e == EG_JACQUARD || e == EG_SAMPLE || e == EG_SLICE; }   /* a voice engine
+ * kept, eg_synth() refuses them: a track set to one plays knit. circuit: a Circuit Tracks patch, dsp/circuit.h, on
+ * the first CT_NTRK tracks only: synth.c trk_engine) */
+static inline int eg_synth(int e)
+{
+    return e == EG_KNIT || e == EG_JACQUARD || e == EG_SAMPLE || e == EG_SLICE || e == EG_CIRCUIT;
+}   /* a voice engine
                                                                                                     * (MiniTraxFM's) */
 enum { SM_ONESHOT, SM_LOOP, SM_REVERSE, SM_PINGPONG, NSM };   /* the sample engine's modes (TP_E4) */
 #define SL_CUSTOM 4                                  /* TP_E2: the sample's own points (none: SL_NONE even slices) */
@@ -482,6 +486,8 @@ int synth_cs_kit(int k, const smp_t *sm, int32_t at, float inc);   /* kit stream
                                                  * (forward; -1: reversed, none): the stream + 1 for its cache's st, 0 none
                                                  * (sm in flash, or kept whole) */
 #endif
+int synth_circuit_make(synth_t *s);               /* main loop: the circuit tracks' patches made ready as their knobs and
+                                                  * locks move (dsp/circuit.h); 1 while there is more to make */
 void synth_slots_mark(const synth_t *s, efx_mask_t *m, int skip);   /* the blocks the tracks' slots hold into m, but
                                                  * slot skip's (track * 2 + slot) */
 /* part -1: every such bus; 0 or 1: every second one, from the first or the second, so the two cores may do a part each at

@@ -4595,7 +4595,7 @@ static void list_back(void)
  * synth.h's enum), its place in the picker is here (a new one before midi) */
 static const uint8_t EG_ORDER[NENGINE] = {EG_KNIT, EG_RAYON, EG_JACQUARD, EG_BELLOWS, EG_TARTAN, EG_CANE,
                                           EG_LACE, EG_VOILE, EG_SAMPLE, EG_SLICE, EG_TULLE, EG_MULTI, EG_DRUMLINE,
-                                          EG_ACID, EG_MIDI};
+                                          EG_ACID, EG_MIDI, EG_CIRCUIT};
 static int eg_step(int e, int d)
 {
     int i = 0;
@@ -5380,6 +5380,10 @@ static void save_user_preset(int slot)
     char t[16];
     if (is_aux(trk))
         return;
+    if (proj.trk[trk].par[TP_ENGINE] == EG_CIRCUIT) {   /* (its patch is more than a preset holds) */
+        say_no("NOT HERE", "circuit patch");
+        return;
+    }
     user_preset_t up;
     memset(&up, 0, sizeof up);
     up.engine = proj.trk[trk].par[TP_ENGINE];

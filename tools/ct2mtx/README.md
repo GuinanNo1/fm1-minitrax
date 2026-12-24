@@ -16,7 +16,7 @@ replaced or left out, every patch and what was approximated), and with `--wav` a
 
 | Circuit Tracks | MiniTraxFM |
 | --- | --- |
-| Synth 1, Synth 2 | tracks 1-2, knit voices made from the project's own patches (`knitmap.py`) |
+| Synth 1, Synth 2 | tracks 1-2, the engine "circuit", which plays the project's own patch bytes (`circuitpatch.py`). `--knit`: knit voices approximating them (`knitmap.py`), for a firmware without that engine |
 | MIDI 1, MIDI 2 | tracks 3-4, a plain knit sound picked by register (they played other instruments on the Circuit) |
 | Drum 1-4 | tracks 5-8: sample kits. Key 1 is the track's sample, keys 2-11 the other samples its steps pick (sample flips). One choke group, so a hit cuts the one before |
 | samples | only the samples the converted projects play. 22050 Hz, 4-bit ADPCM: 214 KB, about 19 s in all, at most 32 samples. `--max-len` (default 1.5 s) leaves longer ones out |
@@ -47,7 +47,11 @@ hit (one hit a step: the early one plays up to 1/3 step early; the report counts
 
 ## Not converted (yet)
 
-- Synth patches are approximations, by measurement (`knitmap.py`). The macro knobs' saved positions are applied first,
+- The engine "circuit" (`app/dsp/circuit.c`) is TracksDECK's voice (RosettaGM) in C. Left out as there: the mod matrix to
+  virtual sync, pulse width, drive, LFO rates and envelope decays. Its drift from TracksDECK (weighted third octaves,
+  28 phrases from converted songs, the whole firmware in the simulator): 2.5 dB, of which the free-running chorus and
+  phaser are most; knit's was 5.5 dB. Its speed is not measured on an FM-1.
+- With `--knit`, synth patches are approximations, by measurement (`knitmap.py`). The macro knobs' saved positions are applied first,
   then the filter, envelopes, LFO rate, glide, levels and velocity are set to the same hertz, seconds and decibels
   as RosettaGM measured on a Circuit Tracks. Knit has two oscillators (saw, square, pulse, triangle, sine; the first in
   unison), a sub, noise, one filter, one LFO and two spare envelopes. Left out: ring modulation, the EQ, the weaker
@@ -62,7 +66,8 @@ hit (one hit a step: the early one plays up to 1/3 step early; the report counts
 
 ## Files
 
-- `ct2mtx.py`: the converter. `ctpack.py`: reads packs. `knitmap.py`: patches to knit. `pool.py`: the alternates.
+- `ct2mtx.py`: the converter. `ctpack.py`: reads packs. `circuitpatch.py`: patches to the engine
+  "circuit". `knitmap.py`: patches to knit. `pool.py`: the alternates.
   `consts.py`: MiniTraxFM's parameter numbers (`consts.check()` compares them with the headers). `verify.py`: the
   check. `survey.py`: what a set of `.ncs` files hold. `make_test_pack.py`: a test pack from another pack's sounds and
   any `.ncs` projects.

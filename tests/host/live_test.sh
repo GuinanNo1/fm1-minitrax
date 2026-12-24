@@ -16,7 +16,7 @@ mkdir -p build/gen build/host
 build() {                                        # OUT TEST DSP FLAGS..
     out="$1"; src="$2"; D="$3"; shift 3
     $CC -ffp-contract=off -std=c99 -Wall -Wextra -Wno-unused-function -DPLAT_HOST "$@" -I"$D" -Ibase/include -Ibuild/gen \
-        -Itests/host -o "build/host/$out" "tests/host/$src" "$D/synth.c" "$D/efx.c" "$D/drumline.c" \
+        -Itests/host -o "build/host/$out" "tests/host/$src" "$D/synth.c" $([ -f "$D/circuit.c" ] && echo "$D/circuit.c") "$D/efx.c" "$D/drumline.c" \
         "$D/sample.c" -lm
 }
 if [ "${1:-}" = base ]; then

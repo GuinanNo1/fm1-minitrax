@@ -603,7 +603,7 @@ static void card_budget_tick(void)
     }
     synth_card_budget = b;
 }
-void app_loop(void)
+static void card_loop(void)
 {
     cs_stream_t **const list = card_list;
     if (!list[0]) {
@@ -690,6 +690,17 @@ int card_streaming(void)
                                           * slot under a note just begun: 2026-12-06) */
 }
 #endif
+void app_loop(void)
+{
+    static uint32_t ms;
+#if LOOM_CARD
+    card_loop();
+#endif
+    if (plat_ms() != ms) {                          /* (the Circuit patches as their knobs and locks are now) */
+        ms = plat_ms();
+        synth_circuit_make(SY);
+    }
+}
 #if FM1B_USB_HOST && !FM1B_USB_DRIVE
 /* the USB MIDI host (SETTINGS' USB PORT; again since 2026-12-23, off from 0.19 for the engines' flash): kept as LOOM-8
  * SD's is (drive_poll, above). The FM-1 starts as a computer's device all the same (the installer): the host starts once

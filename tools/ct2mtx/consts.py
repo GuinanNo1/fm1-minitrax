@@ -20,7 +20,7 @@ class TP:
     S2MIX, S2X1 = 339, 340                       # mix (0 dry .. 127 wet) and first extra
     O2WAVE, O2SHAPE, KSYNC, KSUB = 318, 319, 320, 323   # knit's osc 2: its wave (O2W), its shape; sync; the sub's kind
     K1CUT, HPF = 326, 333                        # osc 1 turned down; the voice's low cut
-    ME0 = 344                                    # the two mod envelopes (ME)
+    ME0, DFE0 = 344, 358                         # the two mod envelopes (ME); the drums' filter envelopes
 
 
 class DP:
@@ -67,6 +67,7 @@ class EF:
     PHASER, CHORUS = 11, 13
 
 
+EG_CIRCUIT = 15
 DM_SAMPLE, PM_CHOKE1 = 10, 3
 SC_MULTIPLY = 3
 TS_HALF, TS_1, TS_2, TS_3, TS_4 = range(5)
@@ -76,7 +77,7 @@ AUX_FX1, AUX_FX2 = 10, 11                # the delay's and the reverb's tracks
 RV_LUSH_S = 12
 NSMP_FACT_HOST = 17                      # the host simulator's built-in factory rows (user 1 follows them)
 
-_CHECK = {"TP_ENGINE": TP.ENGINE, "TP_E4": TP.E4, "TP_A": TP.A, "TP_FR": TP.FR, "TP_CUT": TP.CUT, "TP_FTYPE": TP.FTYPE,
+_CHECK = {"EG_CIRCUIT": EG_CIRCUIT, "TP_DFE0": TP.DFE0, "TP_ENGINE": TP.ENGINE, "TP_E4": TP.E4, "TP_A": TP.A, "TP_FR": TP.FR, "TP_CUT": TP.CUT, "TP_FTYPE": TP.FTYPE,
           "TP_SEND1": TP.SEND1, "TP_SEND2": TP.SEND2, "TP_LTYPE": TP.LTYPE, "TP_LX2": TP.LX2, "TP_CTYPE": TP.CTYPE,
           "TP_CMIX": TP.CMIX, "TP_X1": TP.X1, "TP_OCT": TP.OCT, "TP_LEVEL": TP.LEVEL, "TP_PAN": TP.PAN,
           "TP_BRAIN": TP.BRAIN, "TP_DRUM0": TP.DRUM0, "DP_N": DP.N, "TP_O2FINE": TP.O2FINE, "DP_VOLUME": DP.VOLUME,
@@ -97,17 +98,21 @@ _CHECK = {"TP_ENGINE": TP.ENGINE, "TP_E4": TP.E4, "TP_A": TP.A, "TP_FR": TP.FR, 
 
 def check(app_dir):
     """0 when every number here matches the headers (needs a C compiler and the host build's samples.h)"""
+    import circuitpatch                          # (it reads these numbers)
     gen = os.path.join(app_dir, "..", "build", "gen")
-    lines = ['#include <stdio.h>', '#include "dsp/synth.h"', '#include "dsp/efx.h"', '#include "dsp/drumline.h"', '#include "seq/pattern.h"',
+    lines = ['#include <stdio.h>', '#include "dsp/synth.h"', '#include "dsp/efx.h"', '#include "dsp/circuit.h"', '#include "dsp/drumline.h"', '#include "seq/pattern.h"',
              '#include "samples.h"', "int main(void){int bad=0;"]
     for k, v in _CHECK.items():
         lines.append(f'if(({k})!={v}){{printf("{k} is %d, consts.py says {v}\\n",(int)({k}));bad=1;}}')
+    want = ",".join(str(-1 if (p := circuitpatch.par(b)) is None else p) for b in range(circuitpatch.PATCH))
+    lines.append(f'static const short W[]={{{want}}};for(int b=0;b<{circuitpatch.PATCH};b++)if(circuit_par(b)!=W[b])'
+                 '{printf("circuit_par(%d) is %d, circuitpatch.py says %d\\n",b,circuit_par(b),W[b]);bad=1;}')
     lines.append("return bad;}")
     with tempfile.TemporaryDirectory() as d:
         c, exe = os.path.join(d, "c.c"), os.path.join(d, "c")
         open(c, "w").write("\n".join(lines))
         subprocess.run(["cc", "-I", app_dir, "-I", os.path.join(app_dir, "dsp"),
                         "-I", os.path.join(app_dir, "..", "base", "include"), "-I", gen, "-DPLAT_HOST", "-w", "-o", exe, c]
-                       + [os.path.join(app_dir, "dsp", x + ".c") for x in ("synth", "efx", "drumline", "sample")] + ["-lm"],
+                       + [os.path.join(app_dir, "dsp", x + ".c") for x in ("synth", "circuit", "efx", "drumline", "sample")] + ["-lm"],
                        check=True)
         return subprocess.run([exe]).returncode

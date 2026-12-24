@@ -73,6 +73,7 @@ enum { OBJ_PANEL, OBJ_PRESETS, OBJ_PROJ0, OBJ_UP0 = OBJ_PROJ0 + NPLACE * PROJ_NO
                                                   * them. One window each silenced the sound ~20 ms (the card's background
                                                   * writes, 2026-12-07) and blinked the lights at an autosave (#14) */
 #endif
+#define APP_LOOP                                 /* app_loop, every pass: the card streams' pump (fm1-base cards cs_pump), the Circuit patches */
 #if FM1B_SD
 /* the card build (docs/card/STREAMING.md; tools/card_conf.py): the app area to 0xB3000, the resource region's 4
  * sectors after it, then the pool's 10 (0xB7000; 0xA1000 until 2026-12-07 evening) (the open project and the user presets: the other projects are files on the card, lproj.c; 0x9F000 and 12 until
@@ -106,7 +107,6 @@ void app_card_files_lend(void);
 #if LOOM_CARD
 #define APP_BLIT_GAP                             /* app_blit_gap: the card streams refilled between a frame's strips */
 #endif
-#define APP_LOOP                                 /* app_loop: the card streams' pump (fm1-base cards cs_pump), every pass */
 int card_streaming(void);                        /* a card sample sounding (app.c) */
 extern uint32_t card_dry_start;                  /* ... its dry frames at starts (app.c) */
 typedef struct { uint8_t stream, fmt, hpk, trk; uint16_t ms; uint32_t dry, frames, h0, head_n, base, hi, rd, fps, cap; } card_dry_t;

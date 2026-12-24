@@ -65,6 +65,7 @@ static float block(uint32_t n, int *finite)
     memset(R, 0, sizeof R);
     memset(S1, 0, sizeof S1);
     memset(S2, 0, sizeof S2);
+    synth_circuit_make(S);                       /* (as app_loop: a Circuit patch as its knobs are) */
     synth_prepare(S, n);
     synth_render(S, 0, NVOICE, L, R, S1, S2, n);
     last_rms = 0.0f;
@@ -2836,7 +2837,7 @@ int main(void)
         }
     }
     for (e = 0; e < NENGINE; e++) {
-        if (!eg_synth(e))
+        if (!eg_synth(e) || e == EG_CIRCUIT)     /* (circuit: a converted song's patches) */
             continue;
         int n = 0;
         for (k = 0; k < NPRESETS; k++)

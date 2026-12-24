@@ -572,7 +572,7 @@ static int settings_valid(settings_t *s)
             return 0;                                    /* (an FX track: its pick before 29, its slot's effect since) */
         if (t > AUX_FX2 && p[TP_ENGINE] >= NFXPICK)
             return 0;
-        if (t < NTRK)
+        if (t < NTRK && p[TP_ENGINE] != EG_CIRCUIT)       /* (a Circuit patch lies where a kit has its keys) */
             keys_fix(p, s->format < 17u);
         if (t < NTRK)
             for (k = 0; k < NTP; k++) {

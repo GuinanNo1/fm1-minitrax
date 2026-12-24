@@ -42,6 +42,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(REPO, "tools"))
 import ctpack  # noqa: E402
 import fxmap  # noqa: E402
+import circuitpatch  # noqa: E402
 import knitmap  # noqa: E402
 import pool  # noqa: E402
 from consts import TP, DP, tp_drum, DM_SAMPLE, PM_CHOKE1, SC_MULTIPLY, AUX_FX1, AUX_FX2, \
@@ -117,6 +118,7 @@ def chain_sequence(ncs, t, start, end, warn):
 
 
 SURE = False
+KNIT = False                             # Synth 1 / 2 on knit, not on the engine "circuit" (--knit)
 
 
 def prob_cond(p):
@@ -602,9 +604,15 @@ def sound_lines(pr, slot_to, peaks, key_maps, rep):
     out = []
     ncs = pr.ncs
     fx = ncs.fx
-    # synth 1 / 2: the project's own patches
+    # synth 1 / 2: the project's own patches, as they are (or, --knit, approximated on MiniTraxFM's own synth)
     gains = [1.0] * 4
     for s in range(2):
+        if not KNIT:
+            name = knitmap.patch_name(pr.patches[s])
+            rep(f"  {TRACK_NAMES[s]}: {name}")
+            out += [f"param {s + 1} {p} {v}" for p, v in circuitpatch.params(pr.patches[s])]
+            out.append(f"mtname {s + 1} {name.lower().replace(' ', '_')[:11]}")
+            continue
         v, notes, gains[s] = knitmap.to_knit(pr.patches[s], max(40, min(240, ncs.timing.tempo)), synth_velocity(pr, s))
         name = knitmap.patch_name(pr.patches[s])
         rep(f"  {TRACK_NAMES[s]}: {name}" + (f" (approximated: {'; '.join(notes)})" if notes else ""))
@@ -712,7 +720,7 @@ def project_script(pr, slot, slot_to, peaks, rep, stats):
                 if t < 4:
                     if not e.notes:
                         continue
-                    vel = knitmap.note_velocity(patches[t], e.vel or 100) if t < 2 else e.vel or 100
+                    vel = knitmap.note_velocity(patches[t], e.vel or 100) if KNIT and t < 2 else e.vel or 100
                     lines.append(f"mtstep {t + 1} {i + 1} {st + 1} {e.len or 2} {vel} {e.nudge} "
                                  + " ".join(str(n) for n in e.notes))
                 else:
@@ -771,12 +779,14 @@ def main(argv=None):
     ap.add_argument("--repeat", action="append", metavar="NAME=BARS[:LETTERS]",
                     help="a long sample that repeats itself every BARS bars: its parts kept once and hit again "
                          "(\"Vocal=2:AAAB\": three times the first part, then the fourth's own)")
+    ap.add_argument("--knit", action="store_true", help="Synth 1 and 2 approximated on MiniTraxFM's own synth, for "
+                                                        "firmware without the engine \"circuit\"")
     ap.add_argument("--wav", action="store_true", help="also render each project (8 bars) to OUT-N.wav")
     ap.add_argument("--keep", action="store_true", help="keep the host scripts beside the output")
     ap.add_argument("--sure", action="store_true", help=argparse.SUPPRESS)   # every step at 100 % (verify.py's)
     a = ap.parse_args(argv)
-    global SURE
-    SURE = a.sure
+    global SURE, KNIT
+    SURE, KNIT = a.sure, a.knit
     if not os.path.exists(HOST):
         sys.exit(f"ct2mtx: no host simulator at {HOST} (./build.sh --host first)")
     pack = ctpack.Pack(a.pack)
