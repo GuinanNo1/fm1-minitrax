@@ -23,6 +23,11 @@ PATCH_EMBED = (0x26D14, 0x26E68)         # each synth's own working copy of its 
 DEFAULT_DRUMS = 0x1A278                  # 4 bytes: each drum track's sample slot
 DRUM_MUTES = 0x1A274                     # 4 bytes
 PATCH_LEN = 340
+SCENES = 0x38                            # 16 scenes of 40 bytes: the 8 tracks' chains (4 bytes each), then
+SCENE_LEN, SCENE_FLAGS = 40, 40          # ... 8 bytes of flags: +0 the scene is saved, +1 its mutes (bit t: track t).
+                                         # (the vendored parser reads each 40 bytes flags first: its scenes[i].header
+                                         # is the flags of the scene before)
+SCENE_MUTES_ON = 0x26CFC + 22            # 1: a scene brings its mutes
 
 
 @dataclass
@@ -34,6 +39,13 @@ class Project:
     patch_slots: list = field(default_factory=list)
     patches: list = field(default_factory=list)      # two 340-byte patches (the embedded copies)
     default_drums: list = field(default_factory=list)
+
+    def scene_saved(self, i):
+        return bool(self.raw[SCENES + SCENE_LEN * i + SCENE_FLAGS])
+
+    def scene_mute(self, i):
+        """the tracks scene i mutes, bits in track order (0 where the project's scenes leave the mutes alone)"""
+        return self.raw[SCENES + SCENE_LEN * i + SCENE_FLAGS + 1] if self.raw[SCENE_MUTES_ON] == 1 else 0
 
     def has_content(self):
         n = self.ncs

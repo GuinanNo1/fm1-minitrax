@@ -50,8 +50,9 @@ class CT:
 DM_SAMPLE, PM_CHOKE1 = 10, 3
 SC_MULTIPLY = 3
 TS_HALF, TS_1, TS_2, TS_3, TS_4 = range(5)
+# (NSTEP: the converter's blocks; the firmware's patterns go to 256 steps since LOOM-8 0.40)
 NSTEP, NPATT, NSCENE, NSONG, NDRUM, SN = 64, 8, 32, 64, 11, 4
-NSMP_FACT_HOST = 16                      # the host simulator's built-in factory rows (user 1 follows them)
+NSMP_FACT_HOST = 17                      # the host simulator's built-in factory rows (user 1 follows them)
 
 _CHECK = {"TP_ENGINE": TP.ENGINE, "TP_E4": TP.E4, "TP_A": TP.A, "TP_FR": TP.FR, "TP_CUT": TP.CUT, "TP_FTYPE": TP.FTYPE,
           "TP_SEND1": TP.SEND1, "TP_SEND2": TP.SEND2, "TP_LTYPE": TP.LTYPE, "TP_LX2": TP.LX2, "TP_CTYPE": TP.CTYPE,
@@ -59,13 +60,13 @@ _CHECK = {"TP_ENGINE": TP.ENGINE, "TP_E4": TP.E4, "TP_A": TP.A, "TP_FR": TP.FR, 
           "TP_BRAIN": TP.BRAIN, "TP_DRUM0": TP.DRUM0, "DP_N": DP.N, "TP_O2FINE": TP.O2FINE, "DP_VOLUME": DP.VOLUME,
           "DP_MODE": DP.MODE, "DP_DECAY": DP.DECAY, "DP_SEND1": DP.SEND1, "DP_SEND2": DP.SEND2, "DM_SAMPLE": DM_SAMPLE,
           "PM_CHOKE1": PM_CHOKE1, "FT_LP12": FT.LP12, "FT_HP12": FT.HP12, "FT_BP12": FT.BP12, "LT_WOBBLE": LT.WOBBLE,
-          "LD_FILTER": LD.FILTER, "SC_MULTIPLY": SC_MULTIPLY, "TS_4": TS_4, "NSTEP": NSTEP, "NSCENE": NSCENE,
+          "LD_FILTER": LD.FILTER, "SC_MULTIPLY": SC_MULTIPLY, "TS_4": TS_4, "NSCENE": NSCENE,
           "NSONG": NSONG, "SMP_NFACT": NSMP_FACT_HOST}
 
 
 def check(app_dir):
     """0 when every number here matches the headers (needs a C compiler and the host build's samples.h)"""
-    gen = os.path.join(app_dir, "build", "gen")
+    gen = os.path.join(app_dir, "..", "build", "gen")
     lines = ['#include <stdio.h>', '#include "dsp/synth.h"', '#include "dsp/drumline.h"', '#include "seq/pattern.h"',
              '#include "samples.h"', "int main(void){int bad=0;"]
     for k, v in _CHECK.items():
@@ -74,5 +75,6 @@ def check(app_dir):
     with tempfile.TemporaryDirectory() as d:
         c, exe = os.path.join(d, "c.c"), os.path.join(d, "c")
         open(c, "w").write("\n".join(lines))
-        subprocess.run(["cc", "-I", app_dir, "-I", gen, "-o", exe, c], check=True)
+        subprocess.run(["cc", "-I", app_dir, "-I", os.path.join(app_dir, "dsp"),
+                        "-I", os.path.join(app_dir, "..", "base", "include"), "-I", gen, "-o", exe, c], check=True)
         return subprocess.run([exe]).returncode

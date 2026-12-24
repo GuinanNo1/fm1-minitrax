@@ -23,15 +23,17 @@ import ct2mtx as C  # noqa: E402
 import ctpack  # noqa: E402
 
 
-def song_parts(ncs):
-    """the Circuit's parts in playing order: each scene of the scene chain (or the pattern chains alone)"""
-    stored = [i for i, s in enumerate(ncs.scenes) if s.header and s.header[0]]
+def song_parts(pr):
+    """the Circuit's parts in playing order: each scene of the scene chain (or the pattern chains alone); with each, the
+    tracks muted (bits)"""
+    ncs = pr.ncs
+    stored = [i for i in range(len(ncs.scenes)) if pr.scene_saved(i)]
     if stored:
         a, b = ncs.scene_chain.start, ncs.scene_chain.end
         order = [i for i in range(min(a, b), max(a, b) + 1) if i in stored] or stored[:1]
-        return [[(ncs.scenes[i].track_chains[t].start, ncs.scenes[i].track_chains[t].end) for t in range(8)]
-                for i in order]
-    return [[(c.start, c.end) for c in ncs.pattern_chains]]
+        return [([(ncs.scenes[i].track_chains[t].start, ncs.scenes[i].track_chains[t].end) for t in range(8)],
+                 pr.scene_mute(i)) for i in order]
+    return [([(c.start, c.end) for c in ncs.pattern_chains], 0)]
 
 
 def expected(pr, bars, whole_song=False, silent=frozenset()):
@@ -42,19 +44,19 @@ def expected(pr, bars, whole_song=False, silent=frozenset()):
     tempo = max(40, min(240, ncs.timing.tempo))
     ms16 = 60000.0 / tempo / 4.0
     root = ncs.project_settings.scale_root % 12
-    parts = song_parts(ncs)
+    parts = song_parts(pr)
     if not whole_song:
         parts = parts[:1]
     total16 = bars * 16
     out, chance = [], 0
     at16, k = 0.0, 0
     while at16 < total16:
-        chains = parts[k % len(parts)]
+        chains, mute = parts[k % len(parts)]
         seqs = [C.chain_sequence(ncs, t, a, b, lambda s: None) for t, (a, b) in enumerate(chains)]
         span = max(len(sq) * C.SYNC_16THS[r] for sq, r in seqs) or 16
         part16 = math.ceil(span / 16.0) * 16 if len(parts) > 1 else total16
         for t, (seq, rate) in enumerate(seqs):
-            if not seq:
+            if not seq or mute >> t & 1:
                 continue
             k16 = C.SYNC_16THS[rate]
             m = 0
@@ -126,6 +128,61 @@ def compare(exp, got, tol, span_ms):
     return rows
 
 
+def show(pr, a, chance, rows):
+    """a project's table; how many notes differ"""
+    bad = 0
+    print(f"{pr.name}: {'the song' if a.song else 'first scene'}, {a.bars} bars at {max(40, min(240, pr.ncs.timing.tempo))} "
+          f"BPM ({chance} chance steps played as sure)")
+    print("  track     expected played matched missing extra")
+    for t, ne, ng, hit, miss, extra, rolls in rows:
+        if ne or ng:
+            flag = "" if not miss and not extra else "  <"
+            print(f"  {C.TRACK_NAMES[t]:8s} {ne:8d} {ng:6d} {hit:7d} {miss:7d} {extra:5d}"
+                  + (f"  ({rolls} roll hits)" if rolls else "") + flag)
+            bad += miss + max(0, extra - rolls)
+    return bad
+
+
+def verify_card(a, pack, projects, wd):
+    """ct2card's files put on a new card, in a simulator started afresh (nothing in its flash): each project opened from
+    the card as a player opens it, played, its notes compared; and the card's streams never short of frames, with the
+    FM-1's own card and flash times"""
+    import contextlib
+    import io
+    import ct2card as K
+    card = os.path.join(wd, "card")
+    with contextlib.redirect_stdout(io.StringIO()):
+        K.main([a.pack, "-o", card, "--sure"] + (["--projects", a.projects] if a.projects else []))
+    chosen = C.choose_projects(projects, a.projects)
+    silent = frozenset(s for s in C.used_samples(chosen) if pack.sample(s) is None)
+    bad = 0
+    for i, pr in enumerate(chosen):
+        img, od, xy = (os.path.join(wd, f"{n}{i}") for n in ("img", "o", "xy"))
+        os.makedirs(od)
+        K.card_image(card, img)
+        span = a.bars * 4 * 60000.0 / max(40, min(240, pr.ncs.timing.tempo))
+        with open(xy, "w") as f:
+            f.write("\n".join(["wait 2000", f"projpick {i + 1}", "wait 1500000", f"expect projat {i + 1} 3", "expect cardmissing 0", "expect kitsilent 0",
+                               "cardstat_reset", "master 4096",
+                               "peakreset", "forget", "press PLAY", "wait 120", "release PLAY",
+                               f"wait {int(span + 400)}", "press PLAY", "wait 120", "release PLAY",
+                               "expect peak_db_min -30", "expect carddrysum 0"]) + "\n")
+        env = dict(os.environ, FM1B_SD_IMAGE=img, FM1B_HOST_LOOP_MS="25", FM1B_HOST_SD_CMD_US="1000",
+                   FM1B_HOST_SD_SECTOR_US="500", FM1B_HOST_ERASE_US="40000", FM1B_HOST_SD_OPEN_US="3000",
+                   FM1B_HOST_SD_BLOCK_US="500", FM1B_HOST_SD_LEND="1")   # (tests/card/bg.xy's times)
+        r = subprocess.run([K.HOST, xy, od], capture_output=True, text=True, cwd=os.path.join(C.REPO, "app"), env=env)
+        for ln in r.stdout.splitlines():
+            if ln.startswith("FAIL"):
+                print("  " + ln)
+                bad += 1
+        got_all = played(os.path.join(od, "midi_out.txt"), 0)
+        t0 = min((ms for _, ms, _ in got_all), default=0)
+        exp, chance = expected(pr, a.bars, a.song, silent)
+        bad += show(pr, a, chance, compare(exp, [(t, ms - t0, n) for t, ms, n in got_all], a.tol, span))
+    print("verify:", "every note matched" if not bad else f"{bad} differ")
+    return 1 if bad else 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("pack")
@@ -133,10 +190,13 @@ def main(argv=None):
     ap.add_argument("--bars", type=int, default=8)
     ap.add_argument("--tol", type=float, default=12.0)
     ap.add_argument("--song", action="store_true", help="the whole scene chain, not the first scene alone")
+    ap.add_argument("--card", action="store_true", help="the card build's conversion (ct2card), played from its card")
     a = ap.parse_args(argv)
     pack = ctpack.Pack(a.pack)
     projects, _ = pack.projects()
     with tempfile.TemporaryDirectory() as wd:
+        if a.card:
+            return verify_card(a, pack, projects, wd)
         out = os.path.join(wd, "v.mtx")
         args = [a.pack, "-o", out, "--keep", "--sure"] + (["--projects", a.projects] if a.projects else [])
         import contextlib
@@ -180,14 +240,7 @@ def main(argv=None):
             got = [(t, ms - t0, n) for t, ms, n in got_all]
             exp, chance = expected(pr, a.bars, a.song, silent)
             rows = compare(exp, got, a.tol, span)
-            print(f"{pr.name}: {'the song' if a.song else 'first scene'}, {a.bars} bars at {tempo} BPM ({chance} chance steps played as sure)")
-            print("  track     expected played matched missing extra")
-            for t, ne, ng, hit, miss, extra, rolls in rows:
-                if ne or ng:
-                    flag = "" if not miss and not extra else "  <"
-                    print(f"  {C.TRACK_NAMES[t]:8s} {ne:8d} {ng:6d} {hit:7d} {miss:7d} {extra:5d}"
-                          + (f"  ({rolls} roll hits)" if rolls else "") + flag)
-                    bad += miss + max(0, extra - rolls)
+            bad += show(pr, a, chance, rows)
         print("verify:", "every note matched" if not bad else f"{bad} notes differ")
         return 1 if bad else 0
 

@@ -244,7 +244,7 @@ class Layout:
         self.rep = rep
         self.pats = [[] for _ in range(8)]          # per track: (len, scale, evs) in slot order
         self.keys = [{} for _ in range(8)]          # per track: pattern content hash -> slot
-        self.scenes = []                            # tuples of 8 slots (0-based)
+        self.scenes = []                            # (8 slots (0-based), the tracks muted (bits))
         self.song = []                              # (scene index, bars)
         self.full = set()
 
@@ -262,12 +262,12 @@ class Layout:
         self.keys[t][h] = len(self.pats[t]) - 1
         return self.keys[t][h]
 
-    def scene(self, slots, bars):
-        slots = tuple(slots)
-        if slots in self.scenes:
-            i = self.scenes.index(slots)
+    def scene(self, slots, mute, bars):
+        sc = (tuple(slots), mute)
+        if sc in self.scenes:
+            i = self.scenes.index(sc)
         elif len(self.scenes) < NSCENE:
-            self.scenes.append(slots)
+            self.scenes.append(sc)
             i = len(self.scenes) - 1
         else:
             self.rep(f"  ! more than {NSCENE} scenes: the song stops early")
@@ -289,9 +289,8 @@ def build_layout(pr, key_maps, rep, stats):
             warned.add(s)
             rep(f"  ~ {s}")
 
-    parts = song_part_chains(ncs)
     lay = Layout(rep)
-    for chains in parts:
+    for chains, mute in song_part_scenes(pr):
         seqs = [chain_sequence(ncs, t, a, b, warn) for t, (a, b) in enumerate(chains)]
         dur16 = [len(s) * SYNC_16THS[r] for s, r in seqs]
         span = max(dur16) if dur16 else 16
@@ -303,7 +302,7 @@ def build_layout(pr, key_maps, rep, stats):
                     warn(f"{TRACK_NAMES[t]}: triplet rate {SYNC_NAME[r]} played straight")
                 evs = events_for(t, s, 1.0, root, key_maps, stats, len(s))
                 slots.append(lay.pattern(t, max(1, len(s)), SYNC_SCALE[r], evs))
-            if not lay.scene(slots, int(math.ceil(span / 16.0))):
+            if not lay.scene(slots, mute, int(math.ceil(span / 16.0))):
                 break
         else:
             # longer than 64 steps: everything on a sixteenth grid in 4-bar blocks, each track looping its own run
@@ -327,7 +326,7 @@ def build_layout(pr, key_maps, rep, stats):
                     sub = [s[m % len(s)] for m in range(m0, m1)]
                     evs = events_for(t, sub, k16, root, key_maps, stats, n16)
                     slots.append(lay.pattern(t, n16, TS_1, evs))
-                if not lay.scene(slots, int(math.ceil(n16 / 16.0))):
+                if not lay.scene(slots, mute, int(math.ceil(n16 / 16.0))):
                     ok = False
                     break
             if not ok:
@@ -357,17 +356,24 @@ def trim(frames, rate):
     return out
 
 
-def song_part_chains(ncs):
-    """the Circuit's parts in playing order (each scene of the scene chain, or the pattern chains alone): 8 chains each"""
-    stored = [i for i, s in enumerate(ncs.scenes) if s.header and s.header[0]]
+def song_part_chains(pr):
+    """song_part_scenes, the chains alone"""
+    return [chains for chains, _ in song_part_scenes(pr)]
+
+
+def song_part_scenes(pr):
+    """the Circuit's parts in playing order (each scene of the scene chain, or the pattern chains alone): 8 chains each,
+    and the tracks muted in it (bits)"""
+    ncs = pr.ncs
+    stored = [i for i in range(len(ncs.scenes)) if pr.scene_saved(i)]
     if stored:
         a, b = ncs.scene_chain.start, ncs.scene_chain.end
         if b < a:
             a, b = b, a
         order = [i for i in range(a, b + 1) if i in stored] or stored[:1]
-        return [[(ncs.scenes[i].track_chains[t].start, ncs.scenes[i].track_chains[t].end) for t in range(8)]
-                for i in order]
-    return [[(c.start, c.end) for c in ncs.pattern_chains]]
+        return [([(ncs.scenes[i].track_chains[t].start, ncs.scenes[i].track_chains[t].end) for t in range(8)],
+                 pr.scene_mute(i)) for i in order]
+    return [([(c.start, c.end) for c in ncs.pattern_chains], 0)]
 
 
 def audible_seconds(projects):
@@ -648,8 +654,8 @@ def project_script(pr, slot, slot_to, peaks, rep, stats):
                     lines.append(f"mtkit {t + 1} {i + 1} {st + 1} {e.key} {e.vel} {e.nudge} {e.comp} {e.cval}")
                 if e.cond:
                     lines.append(f"mtcond {t + 1} {i + 1} {st + 1} {e.cond}")
-    for i, sc in enumerate(lay.scenes):
-        lines.append(f"mtscene {i + 1} " + " ".join(str(p + 1) for p in sc))
+    for i, (slots, mute) in enumerate(lay.scenes):
+        lines.append(f"mtscene {i + 1} " + " ".join(str(p + 1) for p in slots) + (f" {mute}" if mute else ""))
     if len(lay.song) > 1:
         lines.append(f"mtsong {len(lay.song)} 1")
         for i, (sc, bars) in enumerate(lay.song):

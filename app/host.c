@@ -1214,6 +1214,18 @@ static int expect_more(const char *what, const char *a, const char *b, const cha
         host_fails += on != atoi(b);
         return 1;
     }
+    if (!strcmp(what, "cardmissing")) {             /* expect cardmissing N: the samples the project uses, their files on
+                                                     * the card, without their starts in the flash (silent) */
+        uint32_t used[CS_NW];
+        int n = 0;
+        clib_rec_t r;
+        clib_used(used);
+        for (int j = 0; j < CS_NTAB; j++)
+            n += BIT(used, j) && !cse_ent(j) && !clib_tab_get(j, &r);
+        printf("%s cardmissing: %d\n", n == atoi(a) ? "  ok" : "FAIL", n);
+        host_fails += n != atoi(a);
+        return 1;
+    }
     if (!strcmp(what, "cardentries")) {             /* expect cardentries N: N slots have their starts in the flash (<N:
                                                      * fewer) */
         int n = 0;
@@ -2778,6 +2790,17 @@ int app_host_cmd(const char *cmd, const char *a, const char *b, const char *c, c
     } else if (!strcmp(cmd, "cardscan")) {          /* cardscan: the flash's entries read again (as at boot) */
         cse_scan();
         run_ms(1);
+    } else if (!strcmp(cmd, "cardname")) {          /* cardname SLOT PATH: the open project's table: user slot SLOT
+                                                     * (from 1) the file PATH in the card's list, not read (a converter's:
+                                                     * its start is made where the project is opened) */
+        clib_rec_t r;
+        uint32_t i;
+        for (i = 0; i < clib_count(); i++)
+            if (!clib_get(i, &r) && len_of(r.path) + sizeof CLIB_DIR + 1u <= CLIB_PATH && (in_dir(r.path), same(r.path, b)))
+                break;
+        const int bad = i == clib_count() || atoi(a) < 1 || atoi(a) > CS_NTAB || tab(CLIB_CUR, atoi(a) - 1, &r, 1);
+        printf("%s cardname %s %s\n", bad ? "FAIL" : "  ok", a, b);
+        host_fails += bad;
     } else if (!strcmp(cmd, "cardlist")) {          /* cardlist: the folder's list made again if it changed (as at boot) */
         const uint32_t m = clib_made;
         int n = clib_scan();

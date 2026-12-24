@@ -475,7 +475,7 @@ void synth_cs_unlend(int at, int nb);             /* (and given back) */
 void synth_cs_rings_new(synth_t *s);             /* (the render, after the voices) a ring for each card voice begun this block */
 /* the card streams (synth.c smp_cs): one per synth voice, then one per kit sample cache (engine.c's NDL kits, drumline.c's
  * NDSC caches each: a cache's stream goes with it to the voice that holds it) */
-#define CS_NKIT 12
+#define CS_NKIT 16
 #define NCS (NVOICE + CS_NKIT)
 extern uint8_t cs_kit_live[CS_NKIT];             /* (a kit voice playing from kit stream k this block: its ring kept) */
 int synth_cs_kit(int k, const smp_t *sm, int32_t at, float inc);   /* kit stream k for a new hit of sm from its frame at

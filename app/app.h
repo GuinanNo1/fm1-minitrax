@@ -81,6 +81,9 @@ enum { OBJ_PANEL, OBJ_PRESETS, OBJ_PROJ0, OBJ_UP0 = OBJ_PROJ0 + NPLACE * PROJ_NO
  * their numbers, so either build reads what the other left as what it is; what the standard build kept in
  * 0x97000..0x9EFFF is the card build's code (back up first: the installer asks) */
 #define LOOM_CARD 1
+#define LC_WHOLE_KB 48u                 /* a card sample this short kept whole in the flash, while there is room */
+extern uint32_t lc_whole_kb;            /* ... now (lcard.c lcard_open: 0 while a big project's starts go in first) */
+#define CSE_WHOLE_KB lc_whole_kb        /* (fm1-base lib/cards/cstore.c) */
 #define NPROJ 16                         /* project slots: the open one in the flash, the rest files on the card (lproj.c) */
 #define APP_BACKUP_ELSEWHERE                     /* backup and restore: the projects not open are files on the card (lproj.c) */
 int lproj_mount(void);                           /* the card read: its projects (lproj.c); 1: the flash holds none, the card one */

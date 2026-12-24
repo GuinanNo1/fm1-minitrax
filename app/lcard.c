@@ -344,9 +344,37 @@ static const char *proj_tab(int slot)
     return n;
 }
 /* the project in proj (slot: its table, from 0; -1 a new one: the numbers as they are) made the numbers' */
+uint32_t lc_whole_kb = LC_WHOLE_KB;
+/* clib_open, every sample of the project's in: base keeps each short one whole while there is room, first come first
+ * served, and one past the last sector was silent (a Circuit song's 21 samples: its 12th and later). Then every start
+ * alone (at least a sector each), and the short ones whole again, the shortest first, while each finds room */
+static void lcard_open(const char *tab)
+{
+    uint32_t used[CS_NW];
+    int miss = 0;
+    clib_open(tab);
+    clib_used(used);
+    for (int j = 0; j < CS_NTAB; j++)
+        miss += BIT(used, j) && !cse_ent(j) && !clib_tab_get(j, CLIB_R);
+    if (!miss)
+        return;
+    for (int j = 0; j < CS_NTAB; j++)
+        cse_clear(j);
+    lc_whole_kb = 0;
+    clib_open(tab);
+    lc_whole_kb = LC_WHOLE_KB;
+    for (uint32_t kb = 4; kb <= LC_WHOLE_KB; kb += 4)
+        for (int j = 0; j < CS_NTAB; j++) {
+            const cs_ent_t *const e = cse_ent(j);
+            const uint32_t b = e ? CS_ENT_HEAD + cs_head_bytes(&e->src, e->src.frames) : 0u;
+            if (e && e->head_n < e->src.frames && b > (kb - 4u) * 1024u && b <= kb * 1024u &&
+                (uint32_t)cse_free_sectors() > b / CSE_SEC && !clib_tab_get(j, CLIB_R))
+                cse_load(j, CLIB_R->path, 0);
+        }
+}
 void lcard_project(int slot)
 {
-    clib_open(slot >= 0 ? proj_tab(slot) : 0);
+    lcard_open(slot >= 0 ? proj_tab(slot) : 0);
     lc_scan();
     lcard_fixed();
 }

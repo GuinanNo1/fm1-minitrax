@@ -76,10 +76,9 @@ volatile uint16_t eng_quiet;
 
 /* the units, in the pool (their structs are opaque: a byte array each, 8-aligned for their floats) */
 static uint8_t synth_mem[SYNTH_BYTES] POOL __attribute__((aligned(8)));
-/* drumline units: NDL of them for the pool's sake (three drum tracks at once; a fourth drum track stays silent,
- * eng_kit_silent, until one of the others changes engine: dl_rehome). Three, not four, since step_t grew to twelve
- * bytes. */
-#define NDL 3
+/* drumline units: one for each of the Circuit's four drum tracks (LOOM-8 has three, a fourth kit silent: MiniTraxFM's
+ * songs play all four). A fifth kit would stay silent, eng_kit_silent, until another track changes engine: dl_rehome */
+#define NDL 4
 static uint8_t dl_mem[NDL][DRUMLINE_BYTES] PLAT_SPARE __attribute__((aligned(8)));   /* (the kits: in NOINIT's spare
                                                        * room, outside the SRAM budget) */
 static uint8_t dl_slot[NTRK];                              /* the unit a drum track owns, 0xFF none */
