@@ -116,6 +116,9 @@ def played(log_path, t0):
 
 
 def compare(exp, got, tol, span_ms):
+    # (got's clock starts at its first note: a song that opens on samples left out starts later than its bar 1)
+    lead = min((x[1] for x in exp if x[1] is not None), default=0)
+    got = [(t, ms + lead, n) for t, ms, n in got]
     rows = []
     for t in range(8):
         e = [x for x in exp if x[0] == t]
