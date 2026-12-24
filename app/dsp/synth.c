@@ -2237,21 +2237,32 @@ static int knit_find(const synth_t *s, int trk) /* the knit voice to take when t
     }
     if (best >= 0 || !over_cap)                  /* (past the saws alone, none releasing: a free voice after all) */
         return best;
+    /* MiniTraxFM: with none of its own to take, the oldest of the track that holds the most: a chord loses one of its
+     * notes, not the song its bass (a mono line's one voice is often the oldest) */
     for (i = 0; i < s->max_voices; i++) {
         const voice_t *v = &s->v[i];
-        int mine = v->trk == trk;
-        if (!knit_voice(s, v) || v->steal_phase == 1 || (own && !mine))
+        const int many = v->trk == trk ? NVOICE + 1 : track_voices(s, v->trk);
+        if (!knit_voice(s, v) || v->steal_phase == 1 || many < own)
             continue;
-        if ((mine && !own) || v->age < oldest) {
+        if (many > own || v->age < oldest) {
             oldest = v->age;
             best = i;
-            own = mine;
+            own = many;
         }
     }
-    if (best < 0)                                /* all of them fading for a note already: the newest of */
-        for (i = 0; i < s->max_voices; i++)      /* those waits for this note instead */
-            if (knit_voice(s, &s->v[i]) && (best < 0 || s->v[i].age > s->v[best].age))
+    if (best < 0 || own < 2) {                   /* all of them fading for a note already, or all but a line's one voice: */
+        uint32_t newest = 0;                     /* the newest of those, of the track that holds the most, waits for this */
+        for (i = 0; i < s->max_voices; i++) {    /* note instead */
+            const voice_t *v = &s->v[i];
+            const int many = track_voices(s, v->trk);
+            if (knit_voice(s, v) && v->steal_phase == 1 &&
+                (best < 0 || many > own || (many == own && newest && v->age > newest))) {
+                newest = v->age;
                 best = i;
+                own = many;
+            }
+        }
+    }
     return best;
 }
 

@@ -17,6 +17,9 @@ class TP:
     DRUM0, O2FINE = 52, 316
     S2TYPE, S2K1, S2K2, S2K3 = range(329, 333)   # the track's second effect slot: its effect (EF), knobs,
     S2MIX, S2X1 = 339, 340                       # mix (0 dry .. 127 wet) and first extra
+    O2WAVE, O2SHAPE, KSYNC, KSUB = 318, 319, 320, 323   # knit's osc 2: its wave (O2W), its shape; sync; the sub's kind
+    K1CUT, HPF = 326, 333                        # osc 1 turned down; the voice's low cut
+    ME0 = 344                                    # the two mod envelopes (ME)
 
 
 class DP:
@@ -42,7 +45,16 @@ class LT:
 
 
 class LD:
-    SYNTH, ENV, FILTER, AMP = range(4)
+    SYNTH, ENV, FILTER, AMP, FREE = range(5)
+
+
+class O2W:
+    SAME, SAW, SQUARE, PULSE, TRI, SINE = range(6)
+
+
+class ME:                                # a mod envelope's values, and its targets (1 + synth.c ME_TARGET[])
+    TGT, A, D, S, R, AMT, LOOP, N = range(8)
+    PITCH, WAVE, INTERVAL, OSC2, NOISE, O2SHAPE, CUT, RES = 1, 2, 6, 7, 9, 11, 18, 19
 
 
 class CT:
@@ -50,6 +62,7 @@ class CT:
 
 
 class EF:
+    CRUSH = 4
     PHASER, CHORUS = 11, 13
 
 
@@ -68,7 +81,14 @@ _CHECK = {"TP_ENGINE": TP.ENGINE, "TP_E4": TP.E4, "TP_A": TP.A, "TP_FR": TP.FR, 
           "PM_CHOKE1": PM_CHOKE1, "FT_LP12": FT.LP12, "FT_HP12": FT.HP12, "FT_BP12": FT.BP12, "LT_WOBBLE": LT.WOBBLE,
           "TP_S2TYPE": TP.S2TYPE, "TP_S2K3": TP.S2K3, "TP_S2MIX": TP.S2MIX, "TP_S2X1": TP.S2X1, "EF_PHASER": EF.PHASER,
           "EF_CHORUS": EF.CHORUS, "LD_FILTER": LD.FILTER, "SC_MULTIPLY": SC_MULTIPLY, "TS_4": TS_4, "NSCENE": NSCENE,
-          "NSONG": NSONG, "SMP_NFACT": NSMP_FACT_HOST}
+          "NSONG": NSONG, "SMP_NFACT": NSMP_FACT_HOST, "TP_O2WAVE": TP.O2WAVE, "TP_O2SHAPE": TP.O2SHAPE,
+          "TP_KSYNC": TP.KSYNC, "TP_KSUB": TP.KSUB, "TP_K1CUT": TP.K1CUT, "TP_HPF": TP.HPF, "TP_ME0": TP.ME0,
+          "TP_ME(0, 5)": TP.ME0 + ME.AMT, "TP_ME(1, 0)": TP.ME0 + ME.N, "LD_FREE": LD.FREE, "EF_CRUSH": EF.CRUSH,
+          "O2W_SAW": O2W.SAW, "O2W_TRI": O2W.TRI, "O2W_SINE": O2W.SINE,
+          f"menv_target_par({ME.PITCH - 1})": -2, f"menv_target_par({ME.WAVE - 1})": TP.E1,
+          f"menv_target_par({ME.INTERVAL - 1})": TP.X1, f"menv_target_par({ME.OSC2 - 1})": TP.X2,
+          f"menv_target_par({ME.NOISE - 1})": TP.X4, f"menv_target_par({ME.O2SHAPE - 1})": TP.O2SHAPE,
+          f"menv_target_par({ME.CUT - 1})": TP.CUT, f"menv_target_par({ME.RES - 1})": TP.RES}
 
 
 def check(app_dir):
@@ -83,5 +103,7 @@ def check(app_dir):
         c, exe = os.path.join(d, "c.c"), os.path.join(d, "c")
         open(c, "w").write("\n".join(lines))
         subprocess.run(["cc", "-I", app_dir, "-I", os.path.join(app_dir, "dsp"),
-                        "-I", os.path.join(app_dir, "..", "base", "include"), "-I", gen, "-o", exe, c], check=True)
+                        "-I", os.path.join(app_dir, "..", "base", "include"), "-I", gen, "-DPLAT_HOST", "-w", "-o", exe, c]
+                       + [os.path.join(app_dir, "dsp", x + ".c") for x in ("synth", "efx", "drumline", "sample")] + ["-lm"],
+                       check=True)
         return subprocess.run([exe]).returncode

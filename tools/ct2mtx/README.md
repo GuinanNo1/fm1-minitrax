@@ -46,11 +46,13 @@ hit (one hit a step: the early one plays up to 1/3 step early; the report counts
 
 ## Not converted (yet)
 
-- Synth patches are approximations. Knit has one oscillator wave (saw to pulse) in unison, a second oscillator, sub,
-  noise, one filter, two envelopes and one LFO. The Circuit's wavetables, sine and triangle, ring modulation,
-  EQ, the third envelope, the second LFO, most mod matrix routes and the macros are left out. The report lists them
-  for each patch. The chorus or phaser goes to the track's second effect slot, by RosettaGM's measurements of a
-  Circuit (level, rate, sweep); the chorus's delay time is the firmware's.
+- Synth patches are approximations, by measurement (`knitmap.py`). The macro knobs' saved positions are applied first,
+  then the filter, envelopes, LFO rate, glide, levels and velocity are set to the same hertz, seconds and decibels
+  as RosettaGM measured on a Circuit Tracks. Knit has two oscillators (saw, square, pulse, triangle, sine; the first in
+  unison), a sub, noise, one filter, one LFO and two spare envelopes. Left out: ring modulation, the EQ, the weaker
+  mod matrix routes and the exact wavetables (the nearest plain wave plays). The report lists them for each patch.
+  The chorus or phaser goes to the track's second effect slot; the chorus's delay time is the firmware's.
+- The patch's Keyboard Octave is not used: it only moves the pads, the notes are stored as they sound.
 - Automation (macro and mixer locks) and per-step sample-flip pitch.
 - Triplet rates play straight, and ping-pong and random pattern directions play forwards. Both are reported.
 - Drum pitch and decay are copied as values, not measured against the Circuit.

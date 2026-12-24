@@ -588,14 +588,22 @@ def fader(level):
     return max(0, min(127, int(round(100.0 * (max(0, level) / 100.0) ** (1 / 3.0)))))
 
 
+def synth_velocity(pr, t):
+    """the velocity synth track t's notes mostly have (the median): what its patch's velocity settings are taken at"""
+    vs = sorted(n.velocity for pat in circuit_track_patterns(pr.ncs, t) for st in pat.steps if st.assigned_note_mask
+                for k, n in enumerate(st.notes) if st.assigned_note_mask >> k & 1 and n.velocity)
+    return vs[len(vs) // 2] if vs else 100
+
+
 def sound_lines(pr, slot_to, peaks, key_maps, rep):
     """the project's sounds and mix as host commands; fills key_maps (per drum track: sample choice -> key)"""
     out = []
     ncs = pr.ncs
     fx = ncs.fx
     # synth 1 / 2: the project's own patches
+    gains = [1.0] * 4
     for s in range(2):
-        v, notes = knitmap.to_knit(pr.patches[s], max(40, min(240, ncs.timing.tempo)))
+        v, notes, gains[s] = knitmap.to_knit(pr.patches[s], max(40, min(240, ncs.timing.tempo)), synth_velocity(pr, s))
         name = knitmap.patch_name(pr.patches[s])
         rep(f"  {TRACK_NAMES[s]}: {name}" + (f" (approximated: {'; '.join(notes)})" if notes else ""))
         for p, val in v.items():
@@ -619,9 +627,7 @@ def sound_lines(pr, slot_to, peaks, key_maps, rep):
     for t in range(4):
         lv = fx.mixer_levels[t] if t < len(fx.mixer_levels) else 100
         pn = fx.mixer_pans[t] if t < len(fx.mixer_pans) else 64
-        if t < 2:
-            lv *= knitmap.chorus_gain(pr.patches[t])
-        out += [f"param {t + 1} {TP.LEVEL} {fader(lv)}", f"param {t + 1} {TP.PAN} {max(0, min(127, pn))}",
+        out += [f"param {t + 1} {TP.LEVEL} {fader(lv * gains[t])}", f"param {t + 1} {TP.PAN} {max(0, min(127, pn))}",
                 f"param {t + 1} {TP.SEND1} {fx.delay_sends[send_ix[t]] if not fx.fx_bypass else 0}",
                 f"param {t + 1} {TP.SEND2} {fx.reverb_sends[send_ix[t]] if not fx.fx_bypass else 0}"]
     # drum 1-4: key 1 the track's sample, keys 2.. the flips its steps pick
@@ -686,6 +692,7 @@ def project_script(pr, slot, slot_to, peaks, rep, stats):
     lines = ["mtclear", f"bpm {max(40, min(240, ncs.timing.tempo))}", "mtgroove 0"]
     lines += sound_lines(pr, slot_to, peaks, key_maps, rep)
     lay = build_layout(pr, key_maps, rep, stats)
+    patches = [knitmap.resolve(p) for p in pr.patches[:2]]
     swing = max(-99, min(99, int(round((ncs.timing.swing - 50) * 3.3))))
     for t in range(8):
         for i, (length, scale, evs) in enumerate(lay.pats[t]):
@@ -695,7 +702,8 @@ def project_script(pr, slot, slot_to, peaks, rep, stats):
                 if t < 4:
                     if not e.notes:
                         continue
-                    lines.append(f"mtstep {t + 1} {i + 1} {st + 1} {e.len or 2} {e.vel or 100} {e.nudge} "
+                    vel = knitmap.note_velocity(patches[t], e.vel or 100) if t < 2 else e.vel or 100
+                    lines.append(f"mtstep {t + 1} {i + 1} {st + 1} {e.len or 2} {vel} {e.nudge} "
                                  + " ".join(str(n) for n in e.notes))
                 else:
                     lines.append(f"mtkit {t + 1} {i + 1} {st + 1} {e.key} {e.vel} {e.nudge} {e.comp} {e.cval}")
