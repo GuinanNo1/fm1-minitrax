@@ -1257,9 +1257,10 @@ static int tp_page_param(int p, int k, int trk)
         {-1, -1, -1, -1}, {-1, -1, -1, -1},        /* (Mod env 1, 2: past the int8 table, below) */
         {-1, -1, -1, -1}, {-1, -1, -1, -1},        /* (Insert 1, 2: their slots', below) */
         {TP_SEND1, TP_SEND2, TP_PAN, TP_LEVEL},
-        {TP_E1, TP_E2, TP_E3, TP_E4}, {TP_E1, TP_E2, TP_E3, TP_E4}, {-1, -1, -1, -1},
+        {TP_E1, TP_E2, TP_E3, TP_E4}, {TP_E1, TP_E2, TP_E3, TP_E4},
         {TP_LTYPE, TP_LSPEED, TP_LAMT, TP_LDEST},
         {TP_LX, TP_LX2, -1, -1}, {TP_SEND1, TP_SEND2, TP_PAN, TP_LEVEL}};
+    _Static_assert(sizeof M / sizeof M[0] == P_MIX - P_ENGINE + 1, "a row a page");
     if (p < P_ENGINE || p > P_MIX || k < 0 || k > 3)
         return -1;
     if (fx_page(p) || ((p == P_CHARACTER || p == P_INSERT) && !is_aux(trk)))   /* a slot's three knobs and its mix (the

@@ -160,9 +160,8 @@ for w in "" _large; do
     rm -rf "$B/scenarios/$n" && mkdir -p "$B/scenarios/$n"
     run "$(echo "$n" | tr _ -)" $B/host/minitrax_host build/gen/$n.xy "$B/scenarios/$n"
 done
-# the weave pages with weaves set (the sweep sees them empty), in large type: ARP's Weave, the WEAVE track's own; the
-# MOD track's Lanes page with lanes
-for sc in weavepage weavetrack modtrack; do
+# the MOD track's Lanes page with lanes, in large type
+for sc in modtrack; do
     in_large tests/scenarios/$sc.xy build/gen/${sc}_large.xy
     rm -rf "$B/scenarios/${sc}_large" && mkdir -p "$B/scenarios/${sc}_large"
     run $sc-large $B/host/minitrax_host build/gen/${sc}_large.xy "$B/scenarios/${sc}_large"

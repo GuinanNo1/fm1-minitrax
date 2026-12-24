@@ -2,7 +2,7 @@
 # settings_valid, the project came back as a new one's settings over its patterns, no sounds and 120 BPM, and the
 # autosave wrote that over the slot): the tempo, a sound and the picked track kept, by SAVE and by the project's slot
 wait 300
-preset 2 acid_line acid
+preset 2 acid knit
 knob 2 cut 40
 tap HOME
 spin K1 12

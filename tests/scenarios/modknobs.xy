@@ -3,7 +3,7 @@
 # (the Master filter page's knob and its curve, T2's Filter page); turned by hand, the knob takes over from the value
 # playing (not from its own: it jumped); the hand's value is what MOD gives back when it lets go ("-", the mute)
 wait 300
-preset 2 acid_line acid
+preset 2 acid knit
 pat 2 1 16 1 60 0
 notes 2 1 1 0.5 100 A1
 knob 2 cut 40

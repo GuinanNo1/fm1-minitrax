@@ -1,7 +1,7 @@
 # LEARN armed on the MOD track stays armed when ALGORITHM picks another track, so a knob on that track's page becomes
 # the lane (#105: picking the track ended it); back on the MOD track with no knob turned, it ends
 wait 300
-preset 2 acid_line acid
+preset 2 acid knit
 tap SEQ
 spin ALGO 11
 wait 600
