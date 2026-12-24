@@ -2815,31 +2815,6 @@ static void t_kit11(void)            /* a kit step holds all eleven sounds, and 
     printf("ok %s\n", cur);
 }
 
-static void t_weave_live(void)        /* the sequencer weaves live: T1's P1 with T2's P1 by rhythm, and back */
-{
-    cur = "weave-live";
-    reset();
-    note(0, 0, 60, 100);                          /* T1: hits on 1 and 3 */
-    note(0, 2, 60, 100);
-    note(1, 1, 72, 100);                          /* T2 (the one woven in): 72 then 74 */
-    note(1, 5, 74, 100);
-    S.mute = 1u << 1;                             /* (T2 itself silent) */
-    S.wv_from[0] = 2;                             /* T1 weaves with T2's P1, by rhythm */
-    S.wv_pat[0] = 0;
-    S.wv_rule[0] = WV_RHYTHM;
-    S.wv_live = 1u;
-    start();
-    run(4 * L16);
-    CHECK(count(E_ON, 0) == 2 && on_n(0)->a == 72 && nth(E_ON, 0, 1)->a == 74);
-    stop();
-    S.wv_live = 0;                                /* let go: its own notes */
-    nev = 0;
-    start();
-    run(4 * L16);
-    CHECK(count(E_ON, 0) == 2 && on_n(0)->a == 60);
-    stop();
-    printf("ok %s\n", cur);
-}
 
 static void t_ghost(void)
 {
@@ -3945,62 +3920,6 @@ static void t_pattern_helpers(void)
     printf("ok %s\n", cur);
 }
 
-static void t_weave(void)
-{
-    tpat_t *a = &P.pat[0][4], *b = &P.pat[0][5], *o = &P.pat[0][6];   /* (in the store: their steps on its pages) */
-    cur = "weave";
-    pattern_init(a);
-    pattern_init(b);
-    tp_len_set(a, 32);                                    /* a: notes 60 on steps 1, 5, 9 ... over two bars */
-    for (int i = 0; i < 32; i += 4)
-        pat_stw(&P, a, i)->note[0] = 60, pat_stw(&P, a, i)->vel = 90;
-    a->scale = TS_2;
-    tp_len_set(b, 16);                                    /* b: 72, 74, 76 on steps 3, 4, 8 of one bar */
-    pat_stw(&P, b, 2)->note[0] = 72, pat_stw(&P, b, 3)->note[0] = 74, pat_stw(&P, b, 7)->note[0] = 76;
-    pat_stw(&P, b, 2)->vel = pat_stw(&P, b, 3)->vel = pat_stw(&P, b, 7)->vel = 50;
-    pattern_woven(&P, o, a, WK_MEL, b, WK_MEL, WV_BARS);   /* bar 1 a's, bar 2 b's */
-    CHECK(tp_len(o) == 32 && o->scale == TS_2);
-    CHECK(pat_st(&P, o, 0)->note[0] == 60 && pat_st(&P, o, 4)->note[0] == 60 && pat_st(&P, o, 2)->note[0] == 0);
-    CHECK(pat_st(&P, o, 16)->note[0] == 0 && pat_st(&P, o, 18)->note[0] == 72 && pat_st(&P, o, 23)->note[0] == 76 && pat_st(&P, o, 20)->note[0] == 0);
-    pattern_woven(&P, o, b, WK_MEL, a, WK_MEL, WV_BARS);   /* b (one bar) twice as long: bar 1 b's, bar 2 a's */
-    CHECK(tp_len(o) == 32 && pat_st(&P, o, 2)->note[0] == 72 && pat_st(&P, o, 16)->note[0] == 60 && pat_st(&P, o, 18)->note[0] == 0);
-    pattern_woven(&P, o, a, WK_MEL, b, WK_MEL, WV_STEPS);  /* odd steps a's, even b's */
-    CHECK(pat_st(&P, o, 0)->note[0] == 60 && pat_st(&P, o, 2)->note[0] == 0 && pat_st(&P, o, 3)->note[0] == 74 && pat_st(&P, o, 7)->note[0] == 76);
-    CHECK(pat_st(&P, o, 19)->note[0] == 74);                 /* b looped: step 20 is b's step 4 */
-    pattern_woven(&P, o, a, WK_MEL, b, WK_MEL, WV_RHYTHM); /* a's hits, b's notes in turn, a's velocity */
-    CHECK(tp_len(o) == 32 && pat_st(&P, o, 0)->note[0] == 72 && pat_st(&P, o, 4)->note[0] == 74 && pat_st(&P, o, 8)->note[0] == 76);
-    CHECK(pat_st(&P, o, 12)->note[0] == 72 && pat_st(&P, o, 0)->vel == 90 && pat_st(&P, o, 1)->note[0] == 0);
-    pattern_woven(&P, o, a, WK_MEL, b, WK_MEL, WV_NOTES);  /* b's hits (looped to 32), a's notes; a's settings */
-    CHECK(tp_len(o) == 32 && o->scale == TS_2 && pat_st(&P, o, 2)->note[0] == 60 && pat_st(&P, o, 3)->note[0] == 60);
-    CHECK(pat_st(&P, o, 2)->vel == 50 && pat_st(&P, o, 0)->note[0] == 0 && pat_st(&P, o, 18)->note[0] == 60);
-    {   /* live: the weave carries on across passes: a one-bar a by bars plays b on its second pass */
-        step_t w;
-        weave_step(&P, b, WK_MEL, a, WK_MEL, WV_BARS, 16 + 2, &w);
-        CHECK(w.note[0] == 0);
-        weave_step(&P, b, WK_MEL, a, WK_MEL, WV_BARS, 2, &w);
-        CHECK(w.note[0] == 72);
-        weave_step(&P, b, WK_MEL, a, WK_MEL, WV_RHYTHM, 16 + 2, &w);   /* b's 4th hit (pass 2's first) a's 4th note */
-        CHECK(w.note[0] == 60);
-    }
-    {   /* across kinds: a kit's sounds on a melodic rhythm as the pentatonic ladder; notes onto a kit as sounds */
-        tpat_t *k = &P.pat[0][7];
-        step_t w;
-        pattern_init(k);
-        kit_add(pat_stw(&P, k, 0), 1);
-        kit_add(pat_stw(&P, k, 4), 3);
-        pat_stw(&P, k, 0)->vel = pat_stw(&P, k, 4)->vel = 100;
-        weave_step(&P, a, WK_MEL, k, WK_KIT, WV_RHYTHM, 4, &w);   /* a's 2nd hit: the kit's 2nd (sound 3): F3 */
-        CHECK(w.note[0] == 53 && w.vel == 90);
-        weave_step(&P, k, WK_KIT, a, WK_MEL, WV_RHYTHM, 0, &w);   /* the kit's 1st hit: a's 1st note (60) as a sound */
-        CHECK(kit_mask(&w) == 1u << (60 % NDRUM) && w.note[2] == 0);
-        weave_step(&P, a, WK_MEL, k, WK_FX, WV_STEPS, 1, &w);     /* a throw's step onto notes: nothing taken */
-        CHECK(step_empty(&w));
-    }
-    pattern_init(b);                              /* no notes to take: the rhythm stays as it was */
-    pattern_woven(&P, o, a, WK_MEL, b, WK_MEL, WV_RHYTHM);
-    CHECK(pat_st(&P, o, 0)->note[0] == 60 && pat_st(&P, o, 4)->note[0] == 60);
-    printf("ok %s\n", cur);
-}
 
 /* phase: a track's position comes from the time since its step 1, so a scale or length change while it plays
  * lands where it would be had it always run so; PLAY after STOP starts every track from step 1 */
@@ -5368,7 +5287,6 @@ int main(void)
     t_cue_bars();
     t_len_live();
     t_meter();
-    t_weave();
     t_timing();
     t_scale();
     t_groove();
@@ -5406,7 +5324,6 @@ int main(void)
     t_hit_pulse();
     t_hit_velocity();
     t_hit_rec();
-    t_weave_live();
     t_scene();
     t_ghost();
     t_song();

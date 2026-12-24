@@ -319,20 +319,6 @@ static int loop_from(const tpat_t *p)
     pat_loop(p, &f, &e);
     return f;
 }
-static int step_kind(const seq_t *s, int t) { return t == AUX_PUNCH ? WK_FX : t < NTRK && s->par[t][TP_ENGINE] == EG_DRUMLINE ? WK_KIT : WK_MEL; }
-/* the step the track plays at p: its own, or (weaving) its pattern crossed with the one it weaves with */
-static const step_t *weave_at(seq_t *s, int t, const tpat_t *tp, int p)
-{
-    seq_trk_t *tr = &s->t[t];
-    int f = s->wv_from[t] - 1, wp = s->wv_pat[t] % NPATT;
-    tr->wv_on = 0;
-    if (!((s->wv_live | s->wv_rec | s->wv_always) >> t & 1u) || f < 0 || f >= NSEQT || (f == t && wp == s->ppat[t]))
-        return pat_st(s->P, tp, p);
-    tr->wv_on = 1;
-    weave_step(s->P, tp, step_kind(s, t), &s->P->pat[f][wp], step_kind(s, f), s->wv_rule[t] % NWV,
-               (uint32_t)tr->pass * (uint32_t)loop_len(tp) + (uint32_t)(p > loop_from(tp) ? p - loop_from(tp) : 0), &tr->wv_st);
-    return &tr->wv_st;
-}
 static int is_drum(const seq_t *s, int t) { return t < NTRK && s->par[t][TP_ENGINE] == EG_DRUMLINE; }
 static int is_slice(const seq_t *s, int t) { return t < NTRK && s->par[t][TP_ENGINE] == EG_SLICE; }
 /* a percussive track for the throws: the kit, or a synth track in the drums group (Play 2's GROUP; a slice track's
@@ -1231,10 +1217,10 @@ static inline int lane_next(int t, int k)
     return -1;
 }
 /* where sound i (0..) of kit track t is, when it has a length of its own in the pattern playing: its step and (len) how
- * many it has; -1: it goes with the pattern. Not while the track weaves */
+ * many it has; -1: it goes with the pattern */
 static int drum_at(const seq_t *s, int t, int i, int *len)
 {
-    if (s->t[t].wv_on || i < 0)
+    if (i < 0)
         return -1;
     if (!lane_masks_ok)
         lane_masks_make(s);
@@ -2045,7 +2031,6 @@ static void scene_read(seq_t *s, int k, uint8_t *next, int harmony)
         s->brain_deg = sc->brain_deg;
         brain_chord_from_deg(s);          /* a scene stores the degree, not the chord: the triad on it */
     }
-    s->wv_ppat = (uint8_t)(sc->weave % NPATT);
     s->scene = (uint8_t)k;
 }
 
@@ -2807,10 +2792,10 @@ static void fire_step(seq_t *s, int t, const seq_sink_t *o)
         rep = tr->stall_kind == SC_PULSE;
         retrig = rep;
         lp = tr->stall_p;
-        st = weave_at(s, t, tp, lp);
+        st = pat_st(s->P, tp, lp);
     } else {                          /* (a kit's pulses and holds are its sounds': kit_step) */
         lp = p;
-        st = weave_at(s, t, tp, p);
+        st = pat_st(s->P, tp, p);
     }
     st = eu_at(s, t, tp, lp, st);     /* (Euclid's hits with the steps: pattern.h LANE_EUC) */
     if (tr->skip_pos != p)
@@ -2933,7 +2918,7 @@ next:
 static void fire_sub(seq_t *s, int t, const seq_sink_t *o)
 {
     seq_trk_t *tr = &s->t[t];
-    const step_t *st = tr->wv_on ? &tr->wv_st : pat_st(s->P, tpat(s, t), tr->pos);
+    const step_t *st = pat_st(s->P, tpat(s, t), tr->pos);
     uint32_t carry = tr->sub_to_next < SEQ_DUE ? tr->sub_to_next : 0;
     if (t < NTRK && is_drum(s, t)) {  /* a kit: the sounds whose ratchet is due, each by its own count */
         uint32_t due = 0, alone = 0, m;
@@ -4401,9 +4386,6 @@ static void do_stop(seq_t *s, const seq_sink_t *o)
 static void stop_now(seq_t *s, const seq_sink_t *o)
 {
     int t;
-    s->wv_rec = 0;                    /* (the recorded weaves end with the transport) */
-    for (t = 0; t < NSEQT; t++)
-        s->wv_left[t] = 0, s->wv_rec_at[t] = 0xFF;
     if (s->playing)
         do_stop(s, o);
     else
@@ -4412,43 +4394,6 @@ static void stop_now(seq_t *s, const seq_sink_t *o)
 }
 
 /* the sixteenth: the metronome, the count-in, the bar, the fills */
-/* the WEAVE track, a sixteenth: its step's tracks weave for the step's length (wv_rec); recording, what is held or
- * latched (wv_live) is written: a weave starting marks this step, one going on lengthens the step it started on */
-static void weave_tick(seq_t *s)
-{
-    wvpat_t *wp = &s->P->weave[s->wv_ppat % NPATT];
-    int len = wp->len < 1 ? 16 : wp->len > WV_NSTEP ? WV_NSTEP : wp->len, pos = (int)(s->step_tick % (uint32_t)len), t;
-    wv_step_t *st = &wp->st[pos];
-    uint32_t m = wv_mask(st), rec = 0;
-    int writing = s->rec && s->playing && !s->count_in && !s->rec_wait;
-    for (t = 0; t < NSEQT; t++) {
-        if (s->wv_left[t])
-            s->wv_left[t]--;
-        if (m >> t & 1u) {
-            int l = st->len ? st->len : 1;
-            if (l > s->wv_left[t])
-                s->wv_left[t] = (uint8_t)l;
-        }
-        if (s->wv_left[t])
-            rec |= 1u << t;
-        if (writing && (s->wv_live >> t & 1u)) {
-            if (s->wv_rec_at[t] >= WV_NSTEP) {
-                s->wv_rec_at[t] = (uint8_t)pos;
-                m |= 1u << t;
-                st->m1 = (uint8_t)(m >> 8);
-                st->m0 = (uint8_t)m;
-                if (!st->len)
-                    st->len = 1;
-            } else {
-                wv_step_t *s0 = &wp->st[s->wv_rec_at[t]];
-                if (s0->len < len)
-                    s0->len++;
-            }
-        } else
-            s->wv_rec_at[t] = 0xFF;
-    }
-    s->wv_rec = (uint16_t)rec;
-}
 
 static void six_tick(seq_t *s, const seq_sink_t *o)
 {
@@ -4548,7 +4493,6 @@ static void six_tick(seq_t *s, const seq_sink_t *o)
         s->bar16 % beat == 0 && o->metro)
         o->metro(o->ctx, s->bar16 == 0);
     fire_fills(s, o);
-    weave_tick(s);
     s->bar_six++;
     s->in_bar++;
     s->step_tick++;
@@ -4662,7 +4606,6 @@ void seq_init(seq_t *s, patterns_t *P, uint8_t (*par)[NTP_ALL])
         tr->bq_go = 0xFF;
         s->ppat[t] = P->scene[0].pat[t] < NPATT ? P->scene[0].pat[t] : 0;
         s->pcue[t] = 0xFF;
-        s->wv_rec_at[t] = 0xFF;
     }
     for (t = 0; t < NTRK; t++) {
         s->player[t].arp_to_next = NEVER;
@@ -4683,7 +4626,6 @@ void seq_init(seq_t *s, patterns_t *P, uint8_t (*par)[NTP_ALL])
     for (int k = 0; k < NKITM; k++)
         s->kmute[k] = P->scene[0].kmute[k];
     s->brain_scale = BS_MAJOR;
-    s->wv_ppat = (uint8_t)(P->scene[0].weave % NPATT);
     s->six_to_next = NEVER;
     s->clk_to_next = 0;
     bar_len_update(s);

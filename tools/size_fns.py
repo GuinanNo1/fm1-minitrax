@@ -105,8 +105,8 @@ COLD = {
                   "spu_top", "spu_derive", "efx_send_awake", "efx_big_awake"],
     "seq/pattern.c": ["pattern_init", "patterns_init", "lane_alloc", "lane_clear", "lane_count", "lane_pool_set",
                       "lane_pool_free", "step_clear_locks", "pattern_clear_locks", "step_set_notes",
-                      "step_toggle_note", "kit_set", "kit_toggle", "kit_add", "pattern_woven", "weave_step",
-                      "notes_cross", "step_hit",
+                      "step_toggle_note", "kit_set", "kit_toggle", "kit_add",
+                      "step_hit",
                       "step_has_lock", "step_vel", "lane_val", "drum_len", "kit_first", "lane_pool_get", "lane_find",
                       "modpats_init", "mod_lanes", "mod_lane_find", "mod_lane_add",
                       # (2026-12-04: the step pages: taken, freed, copied, counted; a write, never a read)
@@ -135,7 +135,7 @@ COLD = {
                   # (2026-11-27, flash for the mod envelopes: a step's, a note's, a key's, a stop's, as the rest)
                   "rand_notes", "rand_pool", "step_strum", "strum_learn", "maestro_play", "brain_key_in",
                   "rec_count_in", "do_stop", "ext_tempo", "fill_slices", "mod_plan", "resolve_set", "tonal",
-                  "kit_step", "weave_at", "step_off",
+                  "kit_step", "step_off",
                   # (2026-12-13: a key's in a chord, a clock tick's; and for their room a take's first key's, a start's,
                   # an aux track's step's, a step recorded, a note snapped to the chord)
                   "arp_again", "seq_ext_from", "rec_step1", "rec_go", "origins_zero", "kit_rt_clear", "fire_aux", "midi_flush",
@@ -144,7 +144,7 @@ COLD = {
                   "seq_until_event", "seq_punch_mask", "seq_advance",
                   # (2026-12-13: a drum's own length: a step's)
                   "drum_at", "grid_go", "lock_step",
-                  "fire_fills", "weave_tick", "riser_plan", "pedal_set", "cond_plays",
+                  "fire_fills", "riser_plan", "pedal_set", "cond_plays",
                   "cl_plan", "seq_keys_live", "arp_line", "note_to_deg"],
 }
 # Optional build-variant (e.g. FM1B_SD card-only) non-per-sample functions marked cold when present

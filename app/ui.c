@@ -708,13 +708,12 @@ static void undo_master(void)
         return;
     memcpy(undo.u.master, proj.master, NMS);
 }
-static void undo_arr(void)                        /* before a change to the song, the scenes or the weave */
+static void undo_arr(void)                        /* before a change to the song or the scenes */
 {
     if (undo_run(U_ARR, 0, 0, 0, UNDO_RUN_MS))
         return;
     undo.u.a.song = pats.song;
     memcpy(undo.u.a.scene, pats.scene, sizeof pats.scene);
-    memcpy(undo.u.a.weave, pats.weave, sizeof pats.weave);
 }
 /* ---- the Slices page (pages.c slices_on) */
 static void sl_select(int k)                      /* the slice selected (a key's: ui.sl_last after it) */
@@ -851,7 +850,6 @@ static int sl_reset(int k)                        /* HOME + a knob: 0 (why is sa
         return sl_edit(CE_RESET, 0);
     return 1;
 }
-static void weave_apply(int t);
 static __attribute__((noinline)) void do_undo(int redo)
 {
     char t[24];
@@ -925,13 +923,12 @@ static __attribute__((noinline)) void do_undo(int redo)
         scene_t live = pats.scene[cur_scene()];
         const int met = pats.song.meter;
         swap_bytes(&pats.song, &undo.u.a.song, sizeof pats.song);
-        if (pats.song.meter != met) {                /* (its patterns' lengths with it; WEAVE's are in the undo) */
+        if (pats.song.meter != met) {                /* (its patterns' lengths with it) */
             lens_t l;
             lens_get(&pats, &l);
             meter_fit(&pats, &l, met, pats.song.meter, 0);
         }
         swap_bytes(pats.scene, undo.u.a.scene, sizeof pats.scene);
-        swap_bytes(pats.weave, undo.u.a.weave, sizeof pats.weave);
         {                                        /* the scene playing keeps its patterns and mutes: they are live */
             scene_t *c = &pats.scene[cur_scene()];
             memcpy(c->pat, live.pat, sizeof c->pat);
@@ -940,12 +937,9 @@ static __attribute__((noinline)) void do_undo(int redo)
             c->brain_key = live.brain_key;
             c->brain_scale = live.brain_scale;
             c->brain_deg = live.brain_deg;
-            seq.wv_ppat = c->weave;
         }
         if (ui.name_slot > pats.song.len)
             ui.name_slot = pats.song.len;
-        for (int tr = 0; tr < NSEQT; tr++)
-            weave_apply(tr);
         bpe_cat(t, S_SONG_AND_SCENES);
         break;
     }
@@ -2237,7 +2231,7 @@ static void track_select(int t)
         ui.dsound = 0;
 }
 /* ALGORITHM (and PRESETS on Mix) through the tracks the page has: Mix its strips (T1-T8, FX I, FX II), every other
- * page the tracks that play (T1-T8, the conductor, the throws, the weave) */
+ * page the tracks that play (T1-T8, the conductor, the throws) */
 static void track_step(int e)
 {
     static const uint8_t SEQT[8] = {0, 1, 2, 3, 4, 5, 6, 7};   /* MiniTraxFM: the eight tracks, nothing else */
@@ -2252,8 +2246,6 @@ static void track_step(int e)
             n--;
     }
     i = ((i + d * n) % N + N) % N;
-    if (L[i] == AUX_WEAVE && ui.page == P_ARRANGE)   /* (Arrange has no WEAVE row: past it) */
-        i = ((i + d) % N + N) % N;
     if (L[i] == AUX_MOD && page_group(ui.page) == G_GLO)   /* (nor GLO's pages anything of MOD's: its keys play T1 there) */
         i = ((i + d) % N + N) % N;
     if (L[i] == AUX_MOD)
@@ -2269,7 +2261,6 @@ static void solo_end(void)
 }
 /* the keys as a keyboard for the selected track (the play pages; Steps with SEQ held or while recording): they
  * play it and set what a step press writes; step record writes the cursor step */
-static void weave_key(int k, int on);           /* (below: the weave) */
 /* a sound page's own button held on its pages (EDIT on Engine...): the keys play, and ALGORITHM turns EDIT's engine */
 static int page_btn_held(int b)
 {
@@ -2291,11 +2282,6 @@ static void keyboard_down(int k)
         chord_remember(key_note(k));
         if (srec)
             step_rec_key(key_note(k));
-        return;
-    }
-    if (trk == AUX_WEAVE) {                      /* the WEAVE track: white keys 1-10 weave T1-T8, COND, THROW */
-        ui.kmode[k] = KM_WEAVE;
-        weave_key(k, 1);
         return;
     }
     if (trk == AUX_PUNCH) {
@@ -2367,7 +2353,7 @@ static int len_turn(int n, int e, int clicks)
 static int bar_last(void)
 {
     if (!is_seqt(sel_trk()))
-        return NBAR - 1;                         /* (the WEAVE track: 64 steps) */
+        return NBAR - 1;
     int n = (tp_len(tpat(sel_trk())) + 15) / 16;
     return n < NBAR ? NBAR - 1 : n < NSTEP / 16 ? n : NSTEP / 16 - 1;
 }
@@ -2382,7 +2368,6 @@ static __attribute__((noinline)) void ask_b(uint16_t off, void (*yes)(void))
 static void ask_end(int yes);
 static void act_clear_scene(void);
 static void act_save_slot(int slot);
-static void weave_set(int t, int from, int pat, int rule);   /* (below: the weave) */
 static void pattern_octave(int t, int d);          /* (below) */
 /* ---- the keys on time: the 1 kHz tick (app_tick, the timer interrupt, nested in the render) reads them and plays a
  * key's note the moment it goes down, so a late render (the main loop waiting for it: a busy scene) never delays the
@@ -2615,37 +2600,6 @@ static void key_down(int k)
             step_hold_add(k, w);
         return;
     }
-    if (steps_page(p) && trk == AUX_WEAVE) {      /* WEAVE's steps: a tap adds the tracks last woven, again clears;
-                                                  * held: black keys 1-10 its tracks, a later white key its end */
-        wvpat_t *wp = &pats.weave[pats.scene[cur_scene()].weave % NPATT];
-        if (w >= 0 && ui.wv_step >= WV_NSTEP) {
-            ui.kmode[k] = KM_STEP;
-            ui.wv_step = (uint8_t)(ui.bar % NBAR * 16 + w);
-            ui.held_used = 0;
-        } else if (w >= 0) {
-            int s = ui.bar % NBAR * 16 + w, l = s - ui.wv_step + 1;
-            ui.kmode[k] = KM_IDLE;
-            if (l > 0) {
-                undo_arr();
-                wp->st[ui.wv_step].len = (uint8_t)(l > WV_NSTEP ? WV_NSTEP : l);
-                ui.held_used = 1;
-                mark_dirty();
-            }
-        } else if (b >= 0 && b < NSEQT && ui.wv_step < WV_NSTEP) {
-            wv_step_t *st = &wp->st[ui.wv_step];
-            uint32_t m = wv_mask(st) ^ 1u << b;
-            undo_arr();
-            ui.kmode[k] = KM_IDLE;
-            st->m1 = (uint8_t)(m >> 8);
-            st->m0 = (uint8_t)m;
-            if (!st->len)
-                st->len = 4;
-            ui.held_used = 1;
-            say_sb(TRACK_NAME[b], m >> b & 1u ? S_ADDED_TO_STEP : S_REMOVED_FROM_STEP);
-            mark_dirty();
-        }
-        return;
-    }
     if (steps_page(p)) {                         /* Steps and Bar */
         if (!is_seqt(trk))
             return;
@@ -2744,22 +2698,6 @@ static void key_down(int k)
                                                   * job of their own) */
         return;
     }
-    if (p == P_WEAVE) {                          /* ARP's Weave: black keys the track woven in (again: none), white its pattern */
-        ui.kmode[k] = KM_IDLE;
-        if (b >= 0 && b < NSEQT)
-            weave_set(trk, wv_from(trk) == b + 1 ? 0 : b + 1, -1, -1);
-        else if (w >= 0 && w < NPATT)
-            weave_set(trk, wv_from(trk) ? -1 : trk + 1, w, -1);
-        else
-            return;
-        if (wv_from(trk)) {
-            char t[24];
-            trk_pat(t, wv_from(trk) - 1, wv_pat(trk));
-            say_bs(S_WOVEN_IN, t);
-        } else
-            say_bs(S_WEAVE_OFF, TRACK_NAME[trk]);
-        return;
-    }
     if (p == P_THROWS && trk != AUX_PUNCH) {     /* the throws' page: the keys fire them (punch_key; the THROW track's
                                                   * keys, below, write steps too) */
         ui.kmode[k] = KM_PUNCH;
@@ -2812,9 +2750,7 @@ static int key_plays(int k, int *tr, int *nt)
             return 0;
         if (p == P_GLFO && ((w >= 0 && w < NDRUM + 1) || (b >= 0 && b < NTRK)))
             return 0;
-        if (p == P_ARRANGE || p == P_SONG || p == P_MOD || p == P_WEAVE || p == P_THROWS)
-            return 0;
-        if (steps_page(p) && trk == AUX_WEAVE)
+        if (p == P_ARRANGE || p == P_SONG || p == P_MOD || p == P_THROWS)
             return 0;
         if (steps_page(p) && is_seqt(trk) && free_keys()) {
             /* (free play: keyboard_down's) */
@@ -2835,7 +2771,7 @@ static int key_plays(int k, int *tr, int *nt)
         }
     }
     /* keyboard_down */
-    if (trk == AUX_BRAIN || trk == AUX_WEAVE || trk == AUX_PUNCH)
+    if (trk == AUX_BRAIN || trk == AUX_PUNCH)
         return 0;
     if (ui.rec_armed && !playing())             /* (step record: the main loop's) */
         return 0;
@@ -2885,23 +2821,6 @@ static void key_up(int k)
             ui.touched = -1;
             break;
         }
-        if (sel_trk() == AUX_WEAVE) {            /* WEAVE's step let go: a tap adds or clears */
-            wvpat_t *wp = &pats.weave[pats.scene[cur_scene()].weave % NPATT];
-            int s = ui.bar % NBAR * 16 + w;
-            if (s == ui.wv_step && !ui.held_used && plat_ms() - ui.key_t[k] < STEP_TAP_MS) {
-                wv_step_t *st = &wp->st[s];
-                uint32_t m;
-                undo_arr();
-                m = wv_mask(st) ? 0u : (ui.wv_last ? ui.wv_last : 1u);
-                st->m1 = (uint8_t)(m >> 8);
-                st->m0 = (uint8_t)m;
-                st->len = m ? 4 : 0;
-                mark_dirty();
-            }
-            if (s == ui.wv_step)
-                ui.wv_step = 0xFF;
-            break;
-        }
         if (smv.keys) {                           /* a step moved: its key is not where it is now */
             smv.keys &= (uint16_t)~(1u << w);
             if (!smv.keys) {
@@ -2932,9 +2851,6 @@ static void key_up(int k)
         ui.touched = -1;
         break;
     }
-    case KM_WEAVE:
-        weave_key(k, 0);
-        break;
     case KM_PUNCH:
         punch_key(k, 0);
         if (ui.rec_armed && !playing() && trk == AUX_PUNCH && !home_held() && k != PXB_KEY)
@@ -3000,9 +2916,9 @@ static void page_button(int b)
     if (b != B_GLO && is_fx(sel_trk()) && !mod_sel())   /* (FX I and FX II are Mix's strips: elsewhere the instrument
                                                        * again) */
         track_select(ui.last_inst);
-    if (is_aux(sel_trk()) && (b == B_ENV || b == B_LFO || (b == B_ARP && sel_trk() == AUX_WEAVE)))
-        track_select(ui.last_inst);              /* (the conductor, the throws, WEAVE have no such page: the track
-                                                  * played last, as Mix's FX strips do; each track's weave is its ARP's) */
+    if (is_aux(sel_trk()) && (b == B_ENV || b == B_LFO))
+        track_select(ui.last_inst);              /* (the conductor, the throws have no such page: the track
+                                                  * played last, as Mix's FX strips do) */
     if (b == B_ENV && is_midi(sel_trk()))
         say_no_bb(S_NO_ENVELOPE, S_ON_A_MIDI_TRACK);
     for (uint32_t i = 0; i < NPAGE_BTN; i++)
@@ -3139,11 +3055,9 @@ static void button_up(int b)
                 say_bb(S_SCENES_2, ui.scene_pg ? S_N_17_TO_32 : S_N_1_TO_16);
                 break;
             }
-            if ((steps_page(ui.page) && !(ui.btn >> B_SEQ & 1u) && !ui.freeplay) || (ui.page == P_WEAVE && wv_from(sel_trk())) ||
-                ui.page == P_MOD) {
+            if ((steps_page(ui.page) && !(ui.btn >> B_SEQ & 1u) && !ui.freeplay) || ui.page == P_MOD) {
                 ui.bar_cut = 0xFF;
-                ui.bar = (uint8_t)clampi(ui.bar + d, 0, ui.page == P_MOD ? (md_len(&pats.mod[mod_pat_now()]) - 1) / 16 :
-                                       ui.page == P_WEAVE ? NBAR - 1 : bar_last());
+                ui.bar = (uint8_t)clampi(ui.bar + d, 0, ui.page == P_MOD ? (md_len(&pats.mod[mod_pat_now()]) - 1) / 16 : bar_last());
                 num_s((uint32_t)ui.bar + 1u, t);
                 say("BAR", t);
                 break;
@@ -3327,23 +3241,6 @@ static void steps_knob(int k, int32_t e, int32_t clicks)
 {
     int trk = sel_trk();
     tpat_t *tp = tpat(trk);
-    if (trk == AUX_WEAVE) {                      /* WEAVE: KNOB 1 the scene's pattern, KNOB 2 its length (held: the step's) */
-        scene_t *sc = &pats.scene[cur_scene()];
-        wvpat_t *wp = &pats.weave[sc->weave % NPATT];
-        int d = e > 0 ? 1 : -1;
-        undo_arr();
-        if (k == 0) {
-            sc->weave = (uint8_t)clampi(sc->weave % NPATT + d, 0, NPATT - 1);
-            seq.wv_ppat = sc->weave;
-        } else if (k == 1 && ui.wv_step < WV_NSTEP && wv_mask(&wp->st[ui.wv_step])) {
-            wp->st[ui.wv_step].len = (uint8_t)clampi(wp->st[ui.wv_step].len + d, 1, wp->len);
-            ui.held_used = 1;
-        } else if (k == 1)
-            wp->len = (uint8_t)clampi(wp->len + d * (int)seq_bar_six(&pats), (int)seq_bar_six(&pats),
-                                      WV_NSTEP - WV_NSTEP % (int)seq_bar_six(&pats));
-        mark_dirty();
-        return;
-    }
     if (!is_seqt(trk))
         return;
     if (k == 0) {
@@ -3668,7 +3565,7 @@ static void aux_knob(int trk, int k, int32_t e)
         return;
     if (trk == AUX_BRAIN)
         hi = p == TP_E2 ? 11 : p == TP_E3 ? NBS - 1 : p == TP_BSNAP ? 1 : 8;   /* key, scale, snap; link and FOLLOW: off, T1-T8 */
-    else if (trk == AUX_PUNCH || trk == AUX_WEAVE)
+    else if (trk == AUX_PUNCH)
         hi = 1;
     set_tp(trk, p, clampi(par[p] + e, 0, hi));
 }
@@ -4374,7 +4271,7 @@ static __attribute__((noinline)) int knob_reset(int k)
     } else if (pg == P_MASTER || pg == P_MFILT || pg == P_MASTER3 || (pg == P_THROWS && k > 0)) {
         const int m = mst_m(pg, k);
         master_to(m, project_master_def(m));
-    } else if (pg == P_SENDS || (pg >= P_ENGINE && pg <= P_MIX && pg != P_THROWS && pg != P_WEAVE &&
+    } else if (pg == P_SENDS || (pg >= P_ENGINE && pg <= P_MIX && pg != P_THROWS &&
                                  (!is_aux(trk) || pg == P_MIX))) {   /* a track's parameter (as knob_do finds it) */
         if (pg == P_SENDS)
             trk = inst_trk();
@@ -4460,15 +4357,6 @@ static void knob_do(int k, int32_t e)
             set_tp(AUX_PUNCH, TP_E1, clampi(proj.trk[AUX_PUNCH].par[TP_E1] + (e > 0 ? 1 : -1), 0, 1));
         else
             master_knob(k, e);
-        return;
-    case P_WEAVE:
-        weave_set(trk, k == 0 ? clampi(wv_from(trk) + (e > 0 ? 1 : -1), 0, NSEQT) : -1,
-                  k == 1 ? clampi(wv_pat(trk) + (e > 0 ? 1 : -1), 0, NPATT - 1) : -1,
-                  k == 2 ? clampi(wv_rule(trk) + (e > 0 ? 1 : -1), 0, NWV - 1) : -1);
-        if (k == 3 && wv_from(trk)) {            /* PLAYS: always, or only on the WEAVE track */
-            proj.trk[trk].rsv[3] = (uint8_t)((proj.trk[trk].rsv[3] & ~1u) | (e > 0));
-            weave_set(trk, -1, -1, -1);          /* (applied, marked unsaved) */
-        }
         return;
     default:
         break;
@@ -4599,7 +4487,7 @@ static void presets(int32_t e)
             say_bs(S_FILTER, tp_info_par(q, par)->names[par[q] % n]);
         }
         break;
-    case P_THROWS: case P_WEAVE:
+    case P_THROWS:
         break;
     case P_MOD: {                                /* the lane picked: its next shape (round: step, linear, ease in,
                                                   * ease out, smooth) */
@@ -5253,71 +5141,6 @@ static void act_paste(int locks_only)
     else
         say_bb(S_PASTED, locks_only ? S_LOCKS : clip_kind == CK_BAR ? S_BAR_3 : S_STEP_2);
 }
-/* a track's weave into the sequencer (pages.c wv_*), and a change to it: -1 leaves a value as it is */
-static void weave_apply(int t)
-{
-    if (t < 0 || t >= NSEQT)
-        return;
-    seq.wv_pat[t] = (uint8_t)wv_pat(t);
-    seq.wv_rule[t] = (uint8_t)wv_rule(t);
-    seq.wv_from[t] = (uint8_t)wv_from(t);
-    if (wv_from(t) && !wv_cued(t))               /* PLAYS always: it weaves once set up */
-        seq.wv_always |= (uint16_t)(1u << t);
-    else
-        seq.wv_always &= (uint16_t)~(1u << t);
-}
-/* the WEAVE track's keys: a white key 1-10 weaves its track while held, or (latch) on with a tap, off with the next */
-static void weave_key(int k, int on)
-{
-    int w = ordinal(WHITE_K, 16, k);
-    uint16_t m;
-    if (w < 0 || w >= NSEQT)
-        return;
-    m = (uint16_t)(1u << w);
-    if (on)
-        ui.wv_last = m;                          /* (what a tapped WEAVE step takes) */
-    if (proj.trk[AUX_WEAVE].par[TP_E1]) {
-        if (on)
-            ui.wv_latched ^= m;
-    } else if (on)
-        ui.wv_held |= m;
-    else
-        ui.wv_held &= (uint16_t)~m;
-    seq.wv_live = (uint16_t)(ui.wv_held | ui.wv_latched);
-    if (on && !wv_from(w))
-        say_no_sb(TRACK_NAME[w], S_SET_WEAVE_ON_THE_ARP_PAGE);
-}
-static void weave_set(int t, int from, int pat, int rule)
-{
-    if (t < 0 || t >= NSEQT)
-        return;
-    if (from >= 0)
-        proj.trk[t].rsv[0] = (uint8_t)from;
-    if (pat >= 0)
-        proj.trk[t].rsv[1] = (uint8_t)pat;
-    if (rule >= 0)
-        proj.trk[t].rsv[2] = (uint8_t)rule;
-    weave_apply(t);
-    mark_dirty();
-}
-/* SEL on Weave: KEEP AS PATTERN, the weave written whole into the track's first empty pattern */
-static void act_keep_weave(void)
-{
-    int trk = sel_trk(), f = wv_from(trk), to = pat_first_empty(trk);
-    char t[8];
-    if (!f)
-        return;
-    if (to < 0) {
-        say_no_bb(S_NO_EMPTY_PATTERN, S_CLEAR_ONE_FIRST);
-        return;
-    }
-    undo_pat(trk, to, UNDO_RUN_MS);
-    pattern_woven(&pats, &pats.pat[trk][to], tpat(trk), wv_kind(trk), &pats.pat[f - 1][wv_pat(trk)], wv_kind(f - 1),
-                  wv_rule(trk));   /* (straight into the empty pattern: neither of the two it weaves) */
-    mark_dirty();
-    s_num(t, "P", (uint32_t)to + 1u);
-    say_bs(S_KEPT_AS, t);
-}
 /* COPY TO EMPTY: the pattern shown, with its locks, motion and loop, into the track's first empty pattern, which the
  * scene then plays (at the next bar while playing, as KNOB 1's pick): a variation to edit, the original kept. The
  * undo puts the scene back on the original */
@@ -5415,7 +5238,7 @@ static void act_paste_key(void)
     mark_dirty();
     say_bs(S_PASTED, DL_SOUND_NAME[sk]);
 }
-/* PASTE SCENE: the scene copied (its patterns, mutes, the conductor's key, the weave) onto the scene playing, heard at
+/* PASTE SCENE: the scene copied (its patterns, mutes, the conductor's key) onto the scene playing, heard at
  * the next bar while playing */
 static void act_paste_scene(void)
 {
@@ -5892,7 +5715,6 @@ static void act_clear_scene(void)
         if (to < 0) {
             memset(pats.scene[n].pat, 0, sizeof pats.scene[n].pat);   /* (the brain's key stays) */
             pats.scene[n].mute = 0;
-            pats.scene[n].weave = 0;
             pats.scene_mod[n] = 0;
             to = n;
         } else {
@@ -5961,8 +5783,6 @@ static void after_load(void)
     bt_keep(bt.want);                            /* (Bluetooth stays as it is, whichever project) */
     project_apply();
     apply_brain();
-    for (int t = 0; t < NSEQT; t++)
-        weave_apply(t);
     engine_tempo(proj.tempo_x10);
     engine_groove(proj.groove);
     undo.valid = 0;
@@ -6477,14 +6297,6 @@ static void action_run(int a)
         say_bb(S_LEARN, S_TURN_A_KNOB_ON_ANY_PAGE);
         break;
     case A_CLEAR_NOTES:
-        if (sel_trk() == AUX_WEAVE) {            /* WEAVE: the scene's weave pattern, empty */
-            wvpat_t *wp = &pats.weave[pats.scene[cur_scene()].weave % NPATT];
-            undo_arr();
-            memset(wp->st, 0, sizeof wp->st);
-            mark_dirty();
-            say_bb(S_CLEARED, S_WEAVES);
-            break;
-        }
         act_clear_notes();
         say_bb(S_CLEARED, S_NOTES_2);
         break;
@@ -6530,7 +6342,6 @@ static void action_run(int a)
     case A_CLEAR_STEP_LOCKS: step_clear_locks_held(); break;
     case A_CLEAR_STEP: step_clear_held(); break;
     case A_PASTE_BAR: case A_PASTE_STEP: case A_PASTE_LOCKS: act_paste(a == A_PASTE_LOCKS); break;
-    case A_WEAVE: act_keep_weave(); break;
     case A_CLEAR:
         action_run(ui.pick_clear % 3u == 0 ? A_CLEAR_NOTES : ui.pick_clear % 3u == 1 ? A_CLEAR_LOCKS : A_CLEAR_BOTH);
         return;
@@ -7118,29 +6929,6 @@ static void leds(void)
                     k |= ui.keys;
                 }
             }
-        }
-        if (trk == AUX_WEAVE && !steps_page(ui.page) && ui.page != P_WEAVE)   /* its tracks' keys, the glow; lit weaving */
-            for (i = 0; i < NSEQT; i++)
-                if ((seq.wv_live | seq.wv_rec) >> i & 1u)
-                    k |= 1u << WHITE_K[i];
-                else
-                    dim |= 1u << WHITE_K[i];
-        if (ui.page == P_WEAVE) {                /* ARP's Weave: the tracks and the patterns to weave in, the one woven lit */
-            for (i = 0; i < 11; i++)
-                k &= ~(1u << BLACK_K[i]), mid &= ~(1u << BLACK_K[i]);
-            for (i = 0; i < 16; i++)
-                k &= ~(1u << WHITE_K[i]), mid &= ~(1u << WHITE_K[i]);
-            for (i = 0; i < NSEQT; i++)
-                if (wv_from(trk) == (int)i + 1)
-                    k |= 1u << BLACK_K[i];
-                else
-                    dim |= 1u << BLACK_K[i];
-            for (i = 0; i < NPATT; i++)
-                if (wv_from(trk) && wv_pat(trk) == (int)i)
-                    k |= 1u << WHITE_K[i];
-                else
-                    dim |= 1u << WHITE_K[i];
-            k |= ui.keys;
         }
         if (glo_mutes() && plat_ms() - ui.btn_t[B_GLO] >= 250u) {   /* GLO held (not a tap): the mixer's mutes */
             k &= ~BLACK_MASK;
@@ -7847,7 +7635,7 @@ static void speak_dump(void)
         {"NO LANE LEFT", "clear locks first"}, {"LOCKS CLEARED", 0}, {"NEW SCENE", "S3"}, {"MUTED", "T1"}, {"UNMUTED", "T1"},
         {"INSERTED", "S2"}, {"T3", 0}, {"SOUND", "snare"}, {"KEY", "snare"}, {"SCALE", "1/2"}, {"BAR", "2"}, {"CURSOR", "5"},
         {"OCTAVE", "+1"}, {"PRESET", "U3 knit"}, {"EFFECT", "delay"}, {"CLEARED", "notes"}, {"COPIED", "pattern"},
-        {"PASTED", "pattern"}, {"WOVEN", "copied rhythm"}, {"ROTATED", "forward"}, {"DUPLICATED", "bar"}, {"NO ROOM", "four bars at most"},
+        {"PASTED", "pattern"}, {"ROTATED", "forward"}, {"DUPLICATED", "bar"}, {"NO ROOM", "four bars at most"},
         {"SCRAMBLED", 0}, {"PRESET SAVED", "U2"}, {"RESET", "knit"}, {"SONG FULL", "64 slots at most"}, {"NO SLOT HERE", 0},
         {"NO SONG", "press a white key"}, {"LOADED", "slot 2"}, {"EMPTY SLOT", "defaults loaded"}, {"OLD FORMAT", "defaults loaded"},
         {"NEW PROJECT", "unsaved"}, {"RANDOMIZED", "T2 to T8"}, {"SCENE IN USE", "choose another first"}, {"ALL NOTES OFF", 0},
@@ -7977,10 +7765,7 @@ void ui_init(void)
     ui.page = P_STEPS;
     ui.rem[0] = 60;
     ui.nrem = 1;
-    ui.wv_step = 0xFF;
     ui.act_t = plat_ms();
-    for (int t = 0; t < NSEQT; t++)
-        weave_apply(t);
     ui.scene_seen = 0xFF;
     ui.scene_from = 0xFF;
     ui.last_inst = (uint8_t)(is_aux(sel_trk()) ? 0 : sel_trk());
@@ -8094,10 +7879,6 @@ void ui_frame(void)
         seq.rec_extend = (uint8_t)(rm == 3);
     }
     ink_follow();
-    if (ui.wv_latched && !proj.trk[AUX_WEAVE].par[TP_E1]) {   /* latch off: the latched weaves end */
-        ui.wv_latched = 0;
-        seq.wv_live = ui.wv_held;
-    }
     autosave();
     mod_take();                                  /* (MOD VIEW: the engine's values for this frame's pictures) */
     draw_header();
