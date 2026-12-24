@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MPL-2.0
 """The card scenarios' SD card: a 64 MiB FAT32 image (mtools) with test WAVs in /samples and the factory samples in
-/FM1/FM-1_16/FACTORY (tools/factory_files.py).
+/FM1/FM-1_43/FACTORY (tools/factory_files.py).
    tests/card/make_image.py OUT.img [--multi: multi.xy's instruments too] [--multi2: multi2.xy's]"""
 import math, os, struct, subprocess, sys, tempfile
 from pathlib import Path
@@ -44,7 +44,7 @@ def main(out, multi=False, multi2=False):
         with open(out, 'wb') as f:
             f.truncate(64 << 20)
         subprocess.run(['mformat', '-i', out, '-F', '-v', 'LOOMCARD', '::'], check=True)
-        subprocess.run(['mmd', '-i', out, '::/samples', '::/FM1', '::/FM1/FM-1_16', '::/FM1/FM-1_16/FACTORY'], check=True)
+        subprocess.run(['mmd', '-i', out, '::/samples', '::/FM1', '::/FM1/FM-1_43', '::/FM1/FM-1_43/FACTORY'], check=True)
         fd = os.path.join(d, 'factory')
         os.mkdir(fd)
         for name, x, rate, root, loop in FACTORY:
@@ -52,7 +52,7 @@ def main(out, multi=False, multi2=False):
         for n, b in factory_files.cymbals():   # (the 909 cymbals, packed: app/lcard.c LC_909)
             (Path(fd) / n).write_bytes(b)
         subprocess.run(['mcopy', '-i', out] + [os.path.join(fd, n) for n in sorted(os.listdir(fd))] +
-                       ['::/FM1/FM-1_16/FACTORY/'], check=True)
+                       ['::/FM1/FM-1_43/FACTORY/'], check=True)
         for n in ('pad.wav', 'tone24.wav', 'float.wav', 'blip.wav', 'loop.wav', 'hit.wav'):
             subprocess.run(['mcopy', '-i', out, os.path.join(d, n), '::/samples/' + n], check=True)
         # the folder list's (list.xy): 250 short files in a folder (three sorting runs, two merges), names in mixed

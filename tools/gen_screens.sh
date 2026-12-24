@@ -17,7 +17,7 @@ import sampleio as s
 classic = s.stored_of(open("build/gen/breaks.bin", "rb").read())[0]
 open("build/gen/manual_cuts.bin", "wb").write(s.user_bank([classic[:7] + ([0, 12288, 16384, 28672, 32768, 45056, 49152],)]))
 PY
-app/build/host/loom_host tools/manual_screens.xy build/manual > build/manual/log.txt || { grep FAIL build/manual/log.txt; exit 1; }
+app/build/host/minitrax_host tools/manual_screens.xy build/manual > build/manual/log.txt || { grep FAIL build/manual/log.txt; exit 1; }
 rm -f docs/img/screen-*.png
 "$PY" - build/manual docs/img <<'PY'
 import sys

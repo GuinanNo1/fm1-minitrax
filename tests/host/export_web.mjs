@@ -242,7 +242,7 @@ const L = new Function(strip(fs.readFileSync("app/web/samples/loom_samples.js", 
 // a simulated FM-1 on Web MIDI: the screen reader's HELLO answered with fw, LOOM-8's PING (25), the backup (BU_REQ:
 // image in frames of 512 bytes, then BU_END with flags; no answer when backup is false), the bank's commands
 // (tests/host/fake_fm1.mjs, as the backup page's test has them; INFO's version info), the update loader's identity
-// query (id: the standard build's FM-1_10..., LOOM-8 SD's FM-1_16...)
+// query (id: the standard build's FM-1_10..., LOOM-8 SD's FM-1_43...)
 function fm1(fw, { image = file, flags = 0, backup = true, info = 2, id = "FM-1_10003800" } = {}) {
   const dev = new FakeFM1(L, bank), sent = [];
   const ears = new Set();
@@ -277,7 +277,7 @@ function fm1(fw, { image = file, flags = 0, backup = true, info = 2, id = "FM-1_
     }
     const f = USB.PB.parseFrame(d);
     sent.push(f ? `frame ${f.cmd}` : "other");
-    if (f && f.cmd === 0x70 && /^FM-1_16/.test(id)) return reply(USB.PB.frame(0x70, [0, 0xFF, 0xFF]));   // (LOOM-8 SD's
+    if (f && f.cmd === 0x70 && /^FM-1_43/.test(id)) return reply(USB.PB.frame(0x70, [0, 0xFF, 0xFF]));   // (LOOM-8 SD's
                                                     // card: its folder listed, empty: fm1-base files.c 0x70)
     if (!f || f.cmd !== USB.PB.BU_REQ || !backup || !/^LOOM-8/.test(fw)) return;
     for (let o = 0; o < image.length; o += 512) reply(USB.PB.frame(USB.PB.BU_REQ, [...le32(o), ...image.subarray(o, o + 512)]));
@@ -306,8 +306,8 @@ function fm1(fw, { image = file, flags = 0, backup = true, info = 2, id = "FM-1_
   check("   taken while playing: its flag (the page says to stop LOOM-8 for unsaved changes)", p.flags === 1, p.flags);
 }
 {
-  // LOOM-8 SD (FM-1_16...): its samples are files on the card, so none read; its mark (LSD1) in the file instead
-  const { midi, sent } = fm1("LOOM-8 0.38", { id: "FM-1_16003800" });
+  // LOOM-8 SD (FM-1_43...): its samples are files on the card, so none read; its mark (LSD1) in the file instead
+  const { midi, sent } = fm1("LOOM-8 0.38", { id: "FM-1_43003800" });
   const got = await USB.readFM1(midi);
   const sp = USB.PB.split(got.file);
   check("read from LOOM-8 SD: the backup and its mark, no samples asked for",
@@ -343,10 +343,10 @@ for (const [what, fw, opts, re] of [
   const rec = (n, len, path, size) => { const b = new Uint8Array(n * len), e = new TextEncoder();
     path.forEach((p, i) => { b.set(e.encode(p), i * len); if (size) new DataView(b.buffer).setUint32(i * len + 244, size[i], true); }); return b; };
   const files = new Map([
-    ["/FM1/FM-1_16/TAB/PROJ2", rec(32, 256, ["/samples/a.wav", "/samples/big.csp"], [3, 1500])],
-    ["/FM1/FM-1_16/INST/PROJ2", rec(8, 232, ["/samples/SFZ/p/p.sfz"])],
-    ["/FM1/FM-1_16/PACK/x.CSP", new Uint8Array(9)],
-    ["/FM1/FM-1_16/LIST", new Uint8Array(40)],
+    ["/FM1/FM-1_43/TAB/PROJ2", rec(32, 256, ["/samples/a.wav", "/samples/big.csp"], [3, 1500])],
+    ["/FM1/FM-1_43/INST/PROJ2", rec(8, 232, ["/samples/SFZ/p/p.sfz"])],
+    ["/FM1/FM-1_43/PACK/x.CSP", new Uint8Array(9)],
+    ["/FM1/FM-1_43/LIST", new Uint8Array(40)],
     ["/samples/a.wav", new Uint8Array([1, 2, 3])], ["/samples/big.csp", new Uint8Array(1500).fill(7)],
     ["/samples/SFZ/p/p.sfz", new TextEncoder().encode("<region> sample=lo.wav key=60\n<region> sample=../hi.wav key=72\n<region> sample=gone.wav\n")],
     ["/samples/SFZ/p/lo.wav", new Uint8Array(10)], ["/samples/SFZ/hi.wav", new Uint8Array(20)]]);
@@ -385,7 +385,7 @@ for (const [what, fw, opts, re] of [
 // project's scene played
 if (fs.existsSync("build/card-emu/app.wasm")) {
   const cw = new Uint8Array(fs.readFileSync("build/card-emu/app.wasm"));
-  const card = [{ path: "/FM1/FM-1_16/LIST", data: new Uint8Array(0) }, { path: "/samples/a folder/x.bin", data: new Uint8Array(70000).fill(3) }];
+  const card = [{ path: "/FM1/FM-1_43/LIST", data: new Uint8Array(0) }, { path: "/samples/a folder/x.bin", data: new Uint8Array(70000).fill(3) }];
   const sl = await exportSetup(cw, file, card);
   check("LOOM-8 SD's wasm: its card in memory, the backup restored, 16 slots", sl.length === 16 && sl[0] && sl[0].tempo === 1200,
         JSON.stringify(sl.slice(0, 3)));

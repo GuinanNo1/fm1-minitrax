@@ -18,7 +18,7 @@ extern const int16_t SYNC_MS[16];
 #include "dsp/synth.h"
 #include "dsp/fx.h"
 
-#define APP_NAME "LOOM-8"
+#define APP_NAME "MiniTraxFM"
 #define APP_BLOCK 256u                  /* frames a render (5.8 ms): fm1-base's USB audio input takes 256-frame halves
                                          * at most (felucca-bsp usb.c); LOOM-8's own platform had 512-frame halves,
                                          * each rendered as two 256-frame calls, which is what the simulator always did */
@@ -179,7 +179,7 @@ const char *card_pick_name(int trk, int p);      /* the file the sample knob sho
     OBJ_PROJ0 + 7, OBJ_PROJ0 + 8, OBJ_PROJ0 + 9, OBJ_PROJ0 + 10, OBJ_PROJ0 + 11, OBJ_PROJ0 + 12, OBJ_PROJ0 + 13, \
     OBJ_PROJ0 + 14, OBJ_PROJ0 + 15, OBJ_PROJ0 + 16, OBJ_PROJ0 + 17, OBJ_PROJ0 + 18, OBJ_PROJ0 + 19, OBJ_PROJ0 + 20, \
     OBJ_UP0, OBJ_UP1}
-#define APP_BACKUP_MAGIC 0x42384D4Cu     /* "LM8B" */
+#define APP_BACKUP_MAGIC 0x4258544Du     /* "MTXB" */
 #define APP_BACKUP_VERSION 2u            /* 2: the user presets' objects at the end (OBJ_UP0, OBJ_UP1) */
 #define APP_BACKUP_VERSION_MIN 1u        /* 1's backups restore too: their presets in the presets object, moved at load */
 #define APP_BACKUP_WHAT "replaces projects, presets"
@@ -243,6 +243,13 @@ int app_host_fails(void);
 #define APP_HOST_MS                     /* the voices' and the estimated load's peaks (host.c "stats") */
 void app_host_ms(void);
 #define APP_HOST_CPU2                   /* the second core simulated in host.c (its work counted apart) */
+/* The browser emulator has no environment: the host's LOOM_* switches are read as unset there (a WASI build's
+ * getenv would stop the program, Emscripten's answers nothing) */
+#ifdef PLAT_WEB
+#include <stdlib.h>
+#define getenv(n) ((char *)0)
+#endif
+
 #endif
 
 /* LOOM-8's own platform extras, beyond fm1-base's plat.h (its second core too: fm1.toml cpu2 = true): on the FM-1 in
@@ -272,7 +279,23 @@ void loom_lights(uint32_t buttons, uint32_t keys, int glow, uint32_t dim_keys, i
 void app_usb_port(void);                         /* USB PORT or CARD changed (app.c) */
 #define DEBUG_BUILD (APP_VERSION[0] == 'D' && APP_VERSION[1] == 'E' && APP_VERSION[2] == 'V' && \
                      (!APP_VERSION[3] || APP_VERSION[3] == 'T'))   /* DEV, or the load test's DEVTEST */
-#define PROJ_MAGIC 0x384D4F4Cu          /* "LOM8" (was "XXY1": XY-1's projects start fresh) */
+/* MiniTraxFM's fixed track layout, after the Circuit Tracks: tracks 1-4 (MT_SYN0..) are polyphonic synths (Synth 1,
+ * Synth 2, MIDI 1, MIDI 2 of a converted pack), tracks 5-8 (MT_DRM0..) sample drum tracks (Drum 1-4: a kit whose keys
+ * all play samples, one choke group, so a track sounds one hit at a time). mt_engine_ok: the engines a track may take */
+#define MT_SYN0 0
+#define MT_NSYN 4
+#define MT_DRM0 4
+#define MT_NDRM 4
+static inline int mt_is_drum_trk(int t) { return t >= MT_DRM0 && t < MT_DRM0 + MT_NDRM; }
+static inline int mt_engine_ok(int t, int e)
+{
+    if (t < 0 || t >= MT_DRM0 + MT_NDRM)
+        return 1;                                /* (the aux tracks: their own rules) */
+    if (mt_is_drum_trk(t))
+        return e == EG_DRUMLINE;
+    return e == EG_KNIT || e == EG_JACQUARD;
+}
+#define PROJ_MAGIC 0x3158544Du          /* "MTX1" (LOOM-8: "LOM8") (was "XXY1": XY-1's projects start fresh) */
 #define PROJ_FORMAT 40u                 /* (10, 0.5-beta's, to 12 load too: project.c migrate_old; older ones do not)
                                          * 40: the tricks' chances (patterns_t tcond, comp's top bits: pattern.h TC_OF;
                                          *     older: every trick always);

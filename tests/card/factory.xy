@@ -1,4 +1,4 @@
-# the card build's factory rows (app/lcard.c): files in /FM1/FM-1_16/FACTORY, loaded while the project uses them
+# the card build's factory rows (app/lcard.c): files in /FM1/FM-1_43/FACTORY, loaded while the project uses them
 sd build/gen/card.img
 cardcheck
 wait 300
@@ -37,7 +37,7 @@ wait 400
 expect factory 5 0
 expect factory 6 0
 # a row whose file is gone: silent, its name kept
-cardrm /FM1/FM-1_16/FACTORY/flute.wav
+cardrm /FM1/FM-1_43/FACTORY/flute.wav
 spin ALGO 2
 tap EDIT
 param 3 0 6

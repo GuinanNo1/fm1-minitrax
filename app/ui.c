@@ -257,6 +257,15 @@ static void set_tp(int trk, int p, int v)
         v = clampi(v, 0, 127);
     if (par[p] == v)
         return;
+    /* MiniTraxFM: tracks 1-4 synths, 5-8 sample drums (their keys samples only) */
+    if (p == TP_ENGINE && !is_aux(trk) && !mt_engine_ok(trk, v)) {
+        say_no("NOT HERE", mt_is_drum_trk(trk) ? "drum track" : "synth track");
+        return;
+    }
+    if (mt_is_drum_trk(trk) && tp_is_dkey(p) && (p - TP_DRUM0) % DP_N == DP_MODEL && v % NDM != DM_SAMPLE) {
+        say_no("SAMPLES ONLY", "drum keys");
+        return;
+    }
     undo_sound(trk);
     was_rand = !is_aux(trk) && !is_drum(trk) && par[TP_PLAYER] % NPL == PL_RAND;
     if (p == TP_LTYPE && !is_aux(trk)) {         /* another LFO type: keep knobs with the same name, default the rest */
@@ -418,6 +427,10 @@ static int mix_kit_hold(void)
 static void load_preset(int trk, const preset_t *pr)
 {
     uint8_t *par = proj.trk[trk].par;
+    if (!mt_engine_ok(trk, pr->engine)) {   /* MiniTraxFM: a preset of an engine the track may not take */
+        say_no("NOT HERE", mt_is_drum_trk(trk) ? "drum track" : "synth track");
+        return;
+    }
     undo_sound(trk);
     preset_sound(par, pr);                       /* (knit's Osc 2 page too) */
     {                                            /* (the name's string ends at its 0: nothing read past it) */
@@ -519,6 +532,8 @@ static int preset_apply(int trk, int i)
         return 1;
     }
     if (user_preset_get(i - NPRESETS, &up))
+        return 0;
+    if (!mt_engine_ok(trk, up.engine))
         return 0;
     preset_apply_u(trk, &up);
 #if LOOM_CARD
@@ -997,7 +1012,14 @@ static void play_press(void)
         say_bs(S_LOOPING, t);
         return;
     }
-    if (ui.page == P_SONG) {
+    /* MiniTraxFM: a project with a song (a converted Circuit scene chain) plays it from any page, as the Circuit plays
+     * its chain; the Song page as before (from the slot picked); a project without one plays its scene */
+    if (ui.page != P_SONG && pats.song.len > 1 && (!twice || now < PLAY_TWICE_MS)) {   /* (a first press at boot) */
+        seq.song_on = 1;
+        seq.song_pos = 0;
+        seq.song_rep = 0;
+        engine_scene(pats.song.slot[0].scene % NSCENE, 0);
+    } else if (ui.page == P_SONG) {
         if (!pats.song.len) {
             say_no_bb(S_NO_SONG, S_PRESS_A_WHITE_KEY);
             return;
@@ -2163,6 +2185,7 @@ static void track_select(int t)
     engine_keys_off(sel_trk());
     ui.sl_keys = 0;
     ui.nchord = 0;
+    ui.roll_ofs = 0;
     ui.held = 0;
     ui.trickpg = 0;
     ui.lockpg = 0;
@@ -2219,23 +2242,9 @@ static void track_select(int t)
  * page the tracks that play (T1-T8, the conductor, the throws, the weave) */
 static void track_step(int e)
 {
-    static const uint8_t MIXT[10] = {0, 1, 2, 3, 4, 5, 6, 7, AUX_FX1, AUX_FX2};
-    static const uint8_t SEQT[12] = {0, 1, 2, 3, 4, 5, 6, 7, AUX_BRAIN, AUX_PUNCH, AUX_WEAVE, AUX_MOD};
-    const uint8_t *L = ui.page == P_MIX ? MIXT : SEQT;
-    int N = ui.page == P_MIX ? 10 : 12, cur = mod_sel() && ui.page != P_MIX ? AUX_MOD : sel_trk(), i, d = e > 0 ? 1 : -1,
-        n = e > 0 ? e : -e;
-    if (ui.page == P_MOD && mod_sel()) {         /* the MOD page: ALGORITHM through its lanes, then on to the tracks */
-        uint8_t ix[NMODL];
-        int nl = mod_lanes_now(ix), at = ui.mod_lane < nl ? ui.mod_lane : nl - 1;
-        if (nl && at + d >= 0 && at + d < nl) {
-            char t[24], a[8];
-            ui.mod_lane = (uint8_t)(at + d);
-            mod_tgt_name(lane_mod_tgt(&pats.lane[ix[ui.mod_lane]]), pats.lane[ix[ui.mod_lane]].param, t);
-            s_num(a, "LANE ", (uint32_t)ui.mod_lane + 1u);
-            say(a, t);
-            return;
-        }
-    }
+    static const uint8_t SEQT[8] = {0, 1, 2, 3, 4, 5, 6, 7};   /* MiniTraxFM: the eight tracks, nothing else */
+    const uint8_t *L = SEQT;
+    int N = 8, cur = sel_trk(), i, d = e > 0 ? 1 : -1, n = e > 0 ? e : -e;
     for (i = 0; i < N && L[i] != cur; i++)
         ;
     if (i == N) {                                /* (not in the list: from where it would sit) */
@@ -3396,12 +3405,19 @@ static void bar_knob(int k, int32_t e)
         return;
     }
     undo_keep();
-    if (k == 0)
-        tp->groove = (int8_t)clampi(tp->groove + e, -99, 99);
-    else {
-        uint8_t *f = k == 1 ? &tp->nlen : k == 2 ? &tp->quant : &tp->shape;
-        *f = (uint8_t)clampi(*f + e, 0, 100);
-    }
+    if (k == 0 || k == 1) {                      /* MiniTraxFM: the loop's start and end (Pattern settings) */
+        int from, to, d = e > 0 ? 1 : -1;
+        pat_loop(tp, &from, &to);
+        if (k == 0)
+            from = clampi(from + d, 0, to - 1);
+        else
+            to = clampi(to + d, from + 1, tp_len(tp));
+        tp->lstart = (uint8_t)from;
+        tp->lend = (uint8_t)(to >= tp_len(tp) ? 0 : to);
+    } else if (k == 2)
+        tp->quant = (uint8_t)clampi(tp->quant + e, 0, 100);
+    else
+        tp->nlen = (uint8_t)clampi(tp->nlen + e, 0, 100);
     mark_dirty();
 }
 static void glfo_knob(int k, int32_t e)          /* the shared LFO's knobs (synth.h: the conductor's LFO slots) */
@@ -4645,7 +4661,9 @@ static void presets(int32_t e)
             say("SOUND", DL_SOUND_NAME[ui.dsound]);
         } else if ((ui.btn >> B_SEQ & 1u) && !is_aux(trk))   /* SEQ held (the keys a keyboard): the track's sound */
             preset_step(trk, d);
-        else if (is_seqt(trk))
+        else if (ui.page == P_STEPS && trk < NTRK) {   /* MiniTraxFM: the piano roll up or down */
+            ui.roll_ofs = (int8_t)clampi(ui.roll_ofs + d * 2, -60, 60);
+        } else if (is_seqt(trk))
             pattern_pick(trk, cur_pat(trk) + d);
         break;
     case P_MIX:
@@ -5755,6 +5773,10 @@ static uint8_t kit_stored(int trk)                  /* the stored kit the track'
 static void kit_apply(int trk, const uint8_t *img, int dev)
 {
     uint8_t *par = proj.trk[trk].par;
+    if (!mt_engine_ok(trk, EG_DRUMLINE)) {       /* MiniTraxFM: a kit only on a drum track */
+        say_no("NOT HERE", "tracks 5-8");
+        return;
+    }
     if (!(kit_quiet & 1u)) {
         undo.t = plat_ms() - UNDO_RUN_MS;         /* (a step of its own, not run on from a knob turned just before:
                                                    * custom is this step's kit) */
@@ -5782,6 +5804,10 @@ static __attribute__((noinline)) void act_kit(int k)
     if (!is_drum(trk))
         return;
     int dev = 0;
+    if (k < NFKITS && mt_is_drum_trk(trk)) {    /* MiniTraxFM: LOOM-8's factory kits are drum models, not samples */
+        say_no("SAMPLES ONLY", "user kits");
+        return;
+    }
     if (k < NFKITS)
         kit_factory(k, img);
     else if ((dev = kit_load(k - NFKITS, img)) < 0) {
@@ -7030,7 +7056,12 @@ static void input(void)
         if (lst.open)
             list_change(e);
         else if (page_btn_held(B_EDIT) && !is_aux(sel_trk())) {   /* EDIT held: ALGORITHM picks the engine */
-            ui.pick_engine = (uint8_t)eg_step(proj.trk[sel_trk()].par[TP_ENGINE], e > 0 ? 1 : -1);
+            const int d = e > 0 ? 1 : -1, was = proj.trk[sel_trk()].par[TP_ENGINE];
+            int pe = was, q;
+            while ((q = eg_step(pe, d)) != pe && !mt_engine_ok(sel_trk(), q))   /* MiniTraxFM: past the engines this
+                                                                                  * track may not take */
+                pe = q;
+            ui.pick_engine = (uint8_t)(mt_engine_ok(sel_trk(), q) ? q : was);
             if (ui.pick_engine != proj.trk[sel_trk()].par[TP_ENGINE])
                 action_run(A_ENGINE);
         } else

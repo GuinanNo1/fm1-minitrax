@@ -128,7 +128,7 @@ console.log("backup page: the samples section");
   const js = execFileSync(PY, ["-c", "import sys; sys.path.insert(0, 'tools'); import make_pages; sys.stdout.write(make_pages.both_extras())"],
     { encoding: "utf8", maxBuffer: 1 << 26 });
   const E = new Function(`${js}\nreturn EXTRAS;`)();
-  const std = E.pick("FM-1_10003800"), sd = E.pick("FM-1_16003800");
+  const std = E.pick("FM-1_10003800"), sd = E.pick("FM-1_43003800");
   const smp = (l) => l.find((x) => x.tag === "LSMP"), mark = (l) => l.find((x) => x.tag === "LSD1");
   check("7. one page: the standard build reads and writes its bank, LOOM-8 SD writes a backup's samples to the card",
         !!smp(std).backup && !smp(sd).backup && !!smp(sd).restore && !mark(std).backup && !!mark(sd).backup);

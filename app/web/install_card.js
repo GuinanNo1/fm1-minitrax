@@ -2,14 +2,14 @@
 // The card build's steps around an install (fm1-base's web/installer.html APP; docs/card/PLAN.md). Before: when a
 // standard LOOM-8 is running, its sample bank is read and, if it holds samples, the user is asked whether to copy them
 // to the card. After: once the card build answers, LOOM-8's own sounds (the site's firmware/factory/, made by
-// tools/factory_files.py) go to the card's /FM1/FM-1_16/FACTORY when missing or different, then the user's samples
+// tools/factory_files.py) go to the card's /FM1/FM-1_43/FACTORY when missing or different, then the user's samples
 // (app/web/card_migrate.js), and the Sampler (sampler_app.js); with no m-card in the FM-1, to a USB drive on this computer instead (fm1files.js
 // DriveFiles). tools/make_pages.py inlines app/web/samples/loom_samples.js, base/web/fm1files.js (in a
 // function of its own), app/web/card_migrate.js and this into one expression: ({ before, after }).
 
 const FACTORY_URL = "../../firmware/factory/";
 const SAMPLER_URL = "../../firmware/sampler/";
-const FACTORY_CARD = "/FM1/FM-1_16/FACTORY";
+const FACTORY_CARD = "/FM1/FM-1_43/FACTORY";
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function before(midi, ui) {

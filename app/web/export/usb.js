@@ -43,7 +43,7 @@ async function readFM1(midi, on = {}) {
       try { sections.push({ tag: ex.tag, data: await ex.backup(link, (f) => progress(f)) }); } catch (e) { throw again(e); }
     }
     let sd = null;
-    if (/^FM-1_16/.test(id)) {                   // LOOM-8 SD: its folder on the card (its projects, their samples' tables)
+    if (/^FM-1_43/.test(id)) {                   // LOOM-8 SD: its folder on the card (its projects, their samples' tables)
       status("Reading LOOM-8 SD's folder from the card…");
       progress(0);
       try {

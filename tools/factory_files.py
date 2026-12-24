@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MPL-2.0
 """The card build's factory samples as WAV files (16-bit mono, each at its own rate, as the standard build's factory
-set; app/lcard.c loads them from /FM1/FM-1_16/FACTORY/<name>.wav).
+set; app/lcard.c loads them from /FM1/FM-1_43/FACTORY/<name>.wav).
    tools/factory_files.py DIR"""
 import struct, sys
 from pathlib import Path

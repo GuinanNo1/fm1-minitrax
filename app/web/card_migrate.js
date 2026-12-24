@@ -7,7 +7,7 @@
 //   const r = await bankToCard(card, img, (f) => ...);   // { count, tables }: tables false when the card build already
 //                                                        // has samples in its tables (they are kept; the files written)
 
-const CARD_DIR = "/FM1/FM-1_16";                  // (fm1-base cards CS_DIR: /FM1/ + the card build's id_prefix)
+const CARD_DIR = "/FM1/FM-1_43";                  // (fm1-base cards CS_DIR: /FM1/ + the card build's id_prefix)
 const BANK_DIR = "/samples/LOOM-8 bank";
 const TAB_REC = 256, TAB_PATH = 240, TAB_N = 32;   // (fm1-base lib/cards clib.c: a table's records; LOOM-8's 32 numbers)
 const TABLES = ["CUR", "PROJ1", "PROJ2", "PROJ3"];

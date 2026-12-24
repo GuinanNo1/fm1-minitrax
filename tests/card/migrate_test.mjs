@@ -49,7 +49,7 @@ const r = await M.bankToCard(card, bank);
 check(r.count === items.length && r.tables, `bankToCard: ${r.count} samples, tables written`);
 const dir = await card.ls("/samples/LOOM-8 bank");
 check(dir.length === items.length, `${dir.length} WAVs in /samples/LOOM-8 bank`);
-const tab = await card.read("/FM1/FM-1_16/TAB/PROJ2");
+const tab = await card.read("/FM1/FM-1_43/TAB/PROJ2");
 for (let j = 0; j < items.length; j++) {
   const path = new TextDecoder().decode(tab.slice(j * 256, j * 256 + 240)).replace(/\0.*$/s, "");
   const wav = await card.read(path);

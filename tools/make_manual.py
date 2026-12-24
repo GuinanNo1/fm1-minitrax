@@ -38,6 +38,8 @@ kbd, strong.key { display: inline-block; font: 600 12px/1 "Barlow Semi Condensed
 code { font: 14px ui-monospace, Menlo, monospace; background: var(--panel); padding: 1px 5px; border-radius: 3px; }
 pre { background: var(--panel); padding: 10px 12px; border-radius: 6px; margin: 12px 0; }
 pre code { padding: 0; white-space: pre-wrap; overflow-wrap: anywhere; }   /* a long command wraps on a phone */
+pre.code { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; overflow-x: auto; }
+pre.code code { background: none; padding: 0; }
 table { border-collapse: collapse; width: 100%; font-size: 15px; margin: 12px 0; }
 .wrap { overflow-x: auto; }
 th, td { text-align: left; vertical-align: top; padding: 7px 10px; border-bottom: 1px solid var(--line); }
@@ -275,6 +277,16 @@ def render(md):
     tables = {}
     while i < len(lines):
         ln = lines[i]
+        if ln.startswith("```"):                     # a fenced code block (commands to type), as written
+            flush()
+            j = i + 1
+            code = []
+            while j < len(lines) and not lines[j].startswith("```"):
+                code.append(html.escape(lines[j]))
+                j += 1
+            out.append('<pre class="code"><code>' + "\n".join(code) + "</code></pre>")
+            i = j + 1
+            continue
         if ln.startswith("#"):
             flush()
             n = len(ln) - len(ln.lstrip("#"))

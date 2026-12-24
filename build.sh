@@ -33,7 +33,7 @@ case " $* " in                              # --dev: no Bluetooth, the screen mi
         args=; for x in "$@"; do [ "$x" = --dev ] && x=--no-ble; args="$args $x"; done
         set -- $args;;
 esac
-case " $* " in                              # --card: the card build (tools/card_conf.py: loom-card.fwsc, the SD card)
+case " $* " in                              # --card: the card build (tools/card_conf.py: minitrax-sd.fwsc, the SD card)
     *" --card "*)
         LOOM_CARD=1; export LOOM_CARD
         args=; for x in "$@"; do [ "$x" = --card ] || args="$args $x"; done

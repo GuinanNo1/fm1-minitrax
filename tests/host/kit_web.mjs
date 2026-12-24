@@ -4,14 +4,14 @@
 //   2. a kit made as the page makes it (from Loom: black key 1 the 909 kick, 2 the factory piano, 3 user 2, named), sent as
 //      the page sends it (KIT_PUT), loaded on a kit track from the KIT row: each key what was chosen, at its model's own
 //      knobs, and the keys not chosen as Loom has them
-//   node tests/host/kit_web.mjs HOST     (HOST: app/build/host/loom_host)
+//   node tests/host/kit_web.mjs HOST     (HOST: app/build/host/minitrax_host)
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { keyOf, setModel, setSample, setName, kitNameOf, userIndex, kitFrame } from "../../app/web/samples/kit.js";
 
-const HOST = process.argv[2] || "app/build/host/loom_host";
+const HOST = process.argv[2] || "app/build/host/minitrax_host";
 const dir = mkdtempSync(join(tmpdir(), "loom-kit-"));
 let bad = 0;
 const check = (what, ok) => { console.log(`  ${ok ? "ok  " : "FAIL"} ${what}`); if (!ok) bad++; };
@@ -24,7 +24,7 @@ const host = (script) => {
 // 1.
 host(`wait 100\nkitdata ${join(dir, "kitdata.json")}\n`);
 const fresh = readFileSync(join(dir, "kitdata.json"), "utf8"), D = JSON.parse(fresh);
-check("kitdata.json is this build's (else: loom_host with \"kitdata app/web/samples/kitdata.json\")",
+check("kitdata.json is this build's (else: minitrax_host with \"kitdata app/web/samples/kitdata.json\")",
   fresh === readFileSync("app/web/samples/kitdata.json", "utf8"));
 
 // 2.

@@ -15,7 +15,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const SIM = resolve(process.argv[2] || "app/build/host/loom-card_host");
+const SIM = resolve(process.argv[2] || "app/build/host/minitrax-sd_host");
 const PY = process.argv[3] || process.env.PYTHON || "python3";
 const A11Y = resolve(ROOT, "../fm1-reader/tools/a11y");
 if (!existsSync(join(A11Y, "node_modules/playwright")) || !existsSync(join(A11Y, "node_modules/axe-core"))) {

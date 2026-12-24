@@ -54,7 +54,7 @@ check(`Juno: all ${jb.size} patches as juno_import.py converts them`, jb.size ==
 check(`Prophet: all ${pb.size} programs as prophet_import.py converts them`, pb.size === 200 && pd === 0);
 
 // the presets' bytes: the simulator's tables, and its own preset for the same lines
-const host = "app/build/host/loom_host";
+const host = "app/build/host/minitrax_host";
 writeFileSync(join(dir, "w.xy"), `wait 50\nwebtables ${join(dir, "t.json")}\n`);
 execFileSync(host, [join(dir, "w.xy"), dir], { stdio: "pipe", env: { ...process.env, LOOM_LOAD: "0" } });
 const T = JSON.parse(readFileSync(join(dir, "t.json"), "utf8"));

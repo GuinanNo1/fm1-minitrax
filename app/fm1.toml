@@ -1,10 +1,10 @@
 # LOOM-8's build settings (fm1-base's tools/build.py: ./build.sh)
-name = "loom"                  # the build's files: loom.fwsc, loom-X.Y.fwsc, loom_host (APP_NAME, LOOM-8, is in app.h)
-conf_gen = "../tools/card_conf.py"   # the card build's changes (./build.sh --card: LOOM_CARD=1; none otherwise)
-id_prefix = "FM-1_10"          # package identity: dev FM-1_1000, releases FM-1_10XXYYZZ (every single digit was taken)
-usb_manufacturer = "LOOM-8"
-usb_product = "LOOM-8 FM-1"
-usb_serial = true              # a serial from the chip ID and the USB audio options: Windows sees LOOM-8 as its own device, not one it remembers
+name = "minitrax"                # the build's files: minitrax.fwsc, minitrax-X.Y.fwsc, minitrax_host (APP_NAME is in app.h)
+conf_gen = "../tools/card_conf.py"   # the SD version's changes (./build.sh --card: LOOM_CARD=1; none otherwise)
+id_prefix = "FM-1_13"          # package identity: dev FM-1_1000, releases FM-1_10XXYYZZ (every single digit was taken)
+usb_manufacturer = "MiniTraxFM"
+usb_product = "MiniTraxFM FM-1"
+usb_serial = true              # a serial from the chip ID and the USB audio options: Windows sees it as its own device
 ble = true                     # Bluetooth MIDI with a computer
 ble_stack = "own"              # Optimist's own stack (fm1-base bt/), no JieLi library
 ble_pairing = true
@@ -25,9 +25,9 @@ mirror = false                 # the screen and the panel on a computer over USB
                                # and the strings' ensemble. A development build with it, without Bluetooth (room enough):
                                # FM1B_MIRROR=1 ./build.sh --no-ble (build/loom-usb.fwsc)
 backup = true                  # projects and presets over USB (base/tools/fm1_backup.py); the page adds the samples (app/web/backup/extras.js)
-backup_ext = "loom8"           # the backup page's files: NAME.loom8
+backup_ext = "mtx"             # the backup page's files: NAME.loom8
 backup_holds = "the three projects, the user presets and the samples"
-emu = ["backup"]                # the emulator's Save backup and Load backup (base/web/emu/parts/backup.js): the export page takes its file
+emu = ["backup", "data", "midi"]   # load a converted pack, its data kept, USB MIDI; the emulator's Save backup and Load backup (base/web/emu/parts/backup.js): the export page takes its file
 words = "words.tsv"
 boot_pack = "upkr"             # .ram_text and .data packed with upkr -9 -p 2, unpacked and CRC-checked at boot
 pool_spare = 1520              # the SRAM's margin (fm1-base insists on 8 KB): spent on mirroring (2026-11-05), the 10-channel USB audio (11-06), 64 B to fm1-base 7337375 (11-19), 320 B to the patterns' page lists (format 37) and 8 B to the undo's held pages (2026-12-04), 136 B to MIDI in on time, the held step's title and the drums' own lengths (2026-12-13)

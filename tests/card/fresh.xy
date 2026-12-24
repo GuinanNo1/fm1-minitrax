@@ -13,8 +13,8 @@ param 3 1 5
 wait 500
 expect factory 5 0
 # the installer's copy: the folder, then the file
-fmkdir /FM1/FM-1_16/FACTORY
-fput build/card/fresh/piano.wav /FM1/FM-1_16/FACTORY/piano.wav
+fmkdir /FM1/FM-1_43/FACTORY
+fput build/card/fresh/piano.wav /FM1/FM-1_43/FACTORY/piano.wav
 wait 1600
 param 3 1 6
 wait 300

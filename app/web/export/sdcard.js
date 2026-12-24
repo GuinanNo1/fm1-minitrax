@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // LOOM-8 SD's card for the export page: what a project plays from the FM-1's card, read over USB (fm1-base's
 // web/fm1files.js CardFiles, its streamed read: ~550 KB/s) and handed to the SD build's wasm as files on its card in
-// memory (render.js boot). LOOM-8 SD's own folder (CS_DIR: /FM1/FM-1_16) whole but its packed copies (PACK: the FM-1
+// memory (render.js boot). LOOM-8 SD's own folder (CS_DIR: /FM1/FM-1_43) whole but its packed copies (PACK: the FM-1
 // makes them again); then a project's samples, as its table names them (CS_DIR/TAB/PROJn: base's lib/cards clib.c,
 // records of CLIB_REC bytes, each a whole path), and its instruments (CS_DIR/INST/PROJn: app/lmulti.c, records of
 // MS_PATH bytes, each a .sfz's path) with the samples their regions play (readSfz: app/web/card_samples/sfz.js, as
@@ -10,7 +10,7 @@
 //   cardFolder(card, onPart) -> [{path, data}]; projectNeeds(folder, slot) -> {samples, sfz};
 //   projectCard(card, folder, slot, have, on) -> [{path, data}] (have: a Map of the files read before, kept up to date)
 
-const SD_DIR = "/FM1/FM-1_16";                    // (tools/card_conf.py id_prefix: fm1-base's CS_DIR /FM1/<id_prefix>)
+const SD_DIR = "/FM1/FM-1_43";                    // (tools/card_conf.py id_prefix: fm1-base's CS_DIR /FM1/<id_prefix>)
 const CLIB_REC_B = 256, CLIB_PATH_B = 240, MS_PATH_B = 232;
 
 // each record's path (the zero-ended string at its start) and, at sizeAt, its file's size (u32; null: none kept), the
