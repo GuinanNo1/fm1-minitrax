@@ -198,12 +198,22 @@ static void card_up(void)                           /* the card (or the USB driv
         plat_sd_cache(efx_pool[lent], CARD_CACHE_NB * sizeof efx_pool[0]);
     if (plat_sd_start() == 0)                       /* the card: the slots' files (main loop from here: docs/SD.md) */
     {
-        if (lproj_mount() && boot_none && !ui_dirty()) {   /* the flash held no project (an install of the other build
+        const int m = lproj_mount();
+        if (m == 2 || (m && boot_none && !ui_dirty())) {   /* the flash held no project (an install of the other build
                                                      * erases its data), the card does: the one saved last, as at
-                                                     * power-on, while nothing has been changed since */
+                                                     * power-on, while nothing has been changed since. Or a computer
+                                                     * put a new one in the open slot (lproj.c LP_NEW): that one */
+            const int slot = m == 2 ? proj_slot : project_last_slot(), keep = m == 2 || (proj.rsv[9] & DRIVE_USB);
             engine_transport(0);
             engine_panic();
-            project_load(project_last_slot());
+            if (keep)                               /* (USB PORT and CARD as they are: ui.c do_load_proj) */
+                project_device_get();
+            const int bad = project_load(slot);
+            if (keep) {
+                project_device_put();
+                if (!bad)
+                    project_touch(slot);
+            }
             after_load();
         }
         boot_none = 0;
@@ -830,7 +840,7 @@ void app_card_scanning(uint32_t files, int sorting)
         cv_text((240 - w) / 2, 34, &FONT_S, b, t->dim);
         cv_blit(0, (uint32_t)(88 + r0));
     }
-    ui_redraw();                                    /* (the page whole again once the scan ends) */
+    ui_redraw_all();                                /* (the page whole again once the scan ends) */
 }
 #endif
 

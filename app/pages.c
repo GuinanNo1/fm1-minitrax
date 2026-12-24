@@ -7985,17 +7985,19 @@ static void draw_status(void)
 /* the page's ink: that of the track its header names; the project's own color (theme->aux, as COND, THROW and MOD) on a
  * page of the whole project (Song, GLO's but Mix, whose knobs are the track's): the same on every track (#114) */
 static uint16_t page_ink(void) { return page_proj() ? theme->aux : trk_ink(page_trk(ui.page)); }
+static uint8_t screen_over;                          /* something else was drawn over the screen (ui_redraw_all) */
 static void ink_follow(void)                         /* another track: its ink, every band drawn again */
 {
     int trk = sel_trk();
     const bands_t *b = &BANDS[!loom_type(large_type()) ? 0     /* (gfx_loom.c) */
                               : steps_page(ui.page) && is_seqt(trk) ? 2 : 1];
     theme = THEME_OF_PROJ();
-    if (k_th == theme && k_now == page_ink() && band == b)
+    if (k_th == theme && k_now == page_ink() && band == b && !screen_over)
         return;
-    if (k_th != theme || band != b)                  /* another theme or type: the whole screen, the gaps between the
+    if (k_th != theme || band != b || screen_over)   /* another theme or type: the whole screen, the gaps between the
                                                       * bands too */
         lcd_fill(0, 0, 240, 240, K_BG);
+    screen_over = 0;
     band = b;
     large_on = band != &BANDS[0];
     k_th = theme;

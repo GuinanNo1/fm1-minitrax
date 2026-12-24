@@ -11,6 +11,7 @@ and depth, whatever its length, and plays from the card. A project holds 32 of t
 
   samples/PACK/NN_name.wav       NN the pack's sample slot, from 1
   FM1/FM-1_43/PROJ/SnKk          the projects, written by the firmware's own code (app/lproj.c)
+  FM1/FM-1_43/PROJ/NEW           says the projects are new: the FM-1 takes them over its own copies, once, and deletes it
   FM1/FM-1_43/TAB/PROJn          which file each of project n's sample numbers holds (fm1-base's lib/cards)
 
 Needs the card build's host simulator (./build.sh --card --host) and mtools.
@@ -139,6 +140,8 @@ def main(argv=None):
         for f in os.listdir(os.path.join(out, IDDIR, "TAB")):
             if f not in keep:
                 os.remove(os.path.join(out, IDDIR, "TAB", f))
+        with open(os.path.join(out, IDDIR, "PROJ", "NEW"), "wb") as f:
+            f.write(b"NEW\n")            # (these win over what the FM-1 keeps of the same slots: app/lproj.c LP_NEW)
         shutil.make_archive(out, "zip", out)   # (the same files, for the browser emulator's Load card files)
         if a.wav:                        # (from the files as written, each opened as a player opens it)
             card_image(out, img)

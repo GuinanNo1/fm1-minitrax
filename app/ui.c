@@ -7621,6 +7621,11 @@ void ui_input_only(void)
     sl_tick();
     tk_predict();                                /* (what each key plays next: the tick's) */
 }
+void ui_redraw_all(void)                         /* and the gaps between the bands (the piano roll's page has a wide one) */
+{
+    screen_over = 1;
+    ui_redraw();
+}
 void ui_redraw(void)                             /* every band drawn again at the next frame (their signatures forgotten) */
 {
     for (uint32_t i = 0; i < sizeof ui.sig / sizeof ui.sig[0]; i++)

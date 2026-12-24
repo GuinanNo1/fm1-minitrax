@@ -457,6 +457,7 @@ void ui_frame(void);
 void ui_input_only(void);
 uint32_t ui_input_ms(void);                      /* (plat_ms) when a key or button last changed */
 void ui_redraw(void);
+void ui_redraw_all(void);               /* and the gaps between them (something drawn over the whole screen) */
 int ui_dirty(void);
 int ui_asking(void);                             /* a question is up (the host's expect ask) */
 void ui_say(const char *a, const char *b);
