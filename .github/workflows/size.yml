@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: MPL-2.0
 # Both firmware builds (standard, and --card: the SD card or USB drive one) as a release builds them, on every push to a
 # branch other than main, for their sizes: the image against the app slot, the RAM left (the build's "ok  image ..."
-# lines, also in build/size.txt). Nothing is published or installed.
+# lines, also in build/size.txt). The packages are kept with the run, for a test on an
+# FM-1; nothing is published.
 name: Size check
 
 on:
@@ -44,6 +45,8 @@ jobs:
         mkdir -p build/size
         ./build.sh --card --release 0.1 2>&1 | tee build/size/card.txt
         ./build.sh --release 0.1 2>&1 | tee build/size/build.txt
+        cp app/build/minitrax-sd-0.1.fwsc app/build/minitrax-sd-0.1-res.bin app/build/minitrax-0.1.fwsc \
+          app/build/minitrax-0.1-res.bin build/size/
         { echo "SD:"; grep " ok  *image" build/size/card.txt; echo "standard:"; grep " ok  *image" build/size/build.txt; } > build/size/size.txt
         cat build/size/size.txt
-      packages: build/size/size.txt
+      packages: build/size/*
