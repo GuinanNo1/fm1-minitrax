@@ -38,10 +38,9 @@ for (const file of process.argv.slice(2)) {
       for (let t = 1; t <= 4; t++) fw.run(`param ${t} 48 0`);
       play();
       const drums = first(60);
-      const dry = Number(/carddrysum\D+(\d+)/.exec((() => { try { return fw.run('expect carddrysum 0'); } catch (e) { return e.message; } })())?.[1] ?? -1);
-      const ok = all[0] > 0 && (!r.samples || drums[0] > 0) && loaded === want;
+      const ok = all[0] > 0 && (!r.samples || drums[0] > 0) && loaded === want && !silent;
       if (!ok) bad++;
-      console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}: project ${r.projectBytes} B (${r.share} %), ${r.samples} samples ${(r.sampleBytes / 1e6).toFixed(1)} MB, starts ${r.startSectors}, ${r.bars} bars, heard ${all[0].toFixed(3)} at ${all[1]} s, drums ${drums[0].toFixed(3)} at ${drums[1]} s, dry ${dry}, kits silent ${silent.toString(2)}${loaded === want ? '' : `, loaded ${loaded.toString(2)}`}`);
+      console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}: project ${r.projectBytes} B (${r.share} %), ${r.samples} samples ${(r.sampleBytes / 1e6).toFixed(1)} MB, starts ${r.startSectors}, ${r.bars} bars, heard ${all[0].toFixed(3)} at ${all[1]} s, drums ${drums[0].toFixed(3)} at ${drums[1]} s, kits silent ${silent.toString(2)}${loaded === want ? '' : `, loaded ${loaded.toString(2)}`}`);
     } catch (e) { bad++; console.log(`FAIL ${name}: ${e.message}`); }
   }
 }

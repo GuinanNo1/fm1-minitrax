@@ -13,7 +13,7 @@ const acts = {
   },
   async list({ project, trim }) {
     const rows = await songSamples(pack, pack.projects[project], { trim });
-    return rows.map(({ all, ...r }) => ({ ...r, tracks: [...r.tracks].sort(), frames: all?.length ?? 0,
+    return rows.map(({ all, wav, ...r }) => ({ ...r, tracks: [...r.tracks].sort(), frames: all?.length ?? 0,
       whole: all ? whole(r.length) : false, bank: all ? bankBytes(r.length, r.rate) : 0 }));
   },
   async sample({ slot }) {

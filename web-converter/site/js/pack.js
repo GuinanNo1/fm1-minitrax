@@ -29,16 +29,15 @@ export async function loadPack(buffer, fileName = '') {
     projects.push({
       slot, ncs, name: (p.name || ncs.name || `Project ${slot + 1}`).trim(),
       patches: PATCH_EMBED.map((o) => d.slice(o, o + 340)),
-      sceneHead: d[0x38],
       defaultDrums: [...d.subarray(DEFAULT_DRUMS, DEFAULT_DRUMS + 4)],
     });
   }
   const names = (index.samples ?? []).map((s) => s?.name ?? '');
   const cache = new Map();
-  async function sample(slot) {          // { name, rate, frames } or null (an empty slot)
+  async function sample(slot) {          // { name, wav: the file, rate, frames } or null (an empty slot)
     if (!cache.has(slot)) {
-      const e = index.samples?.[slot], get = e?.url ? zip.get(e.url) : null;
-      cache.set(slot, get ? { slot, name: names[slot] || `sample ${slot + 1}`, ...readWav(await get()) } : null);
+      const e = index.samples?.[slot], get = e?.url ? zip.get(e.url) : null, wav = get ? await get() : null;
+      cache.set(slot, wav ? { slot, name: names[slot] || `sample ${slot + 1}`, wav: new Uint8Array(wav), ...readWav(wav) } : null);
     }
     return cache.get(slot);
   }

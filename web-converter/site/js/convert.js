@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // A Circuit Tracks project as MiniTraxFM host commands (app/host.c: mtclear, param, mtpat, mtstep, mtkit ...), which
 // the firmware itself then runs and saves (firmware.js). The rules are tools/ct2mtx/ct2mtx.py's; test/parity.mjs
-// compares the commands. The page differs from it on purpose in one place (songParts): which scenes count as saved.
+// compares the commands.
 import { TP, DP, tpDrum, VM, DM_SAMPLE, PM_CHOKE1, SC_MULTIPLY, TS, LIMIT, pyRound } from './consts.js';
 import { toKnit, patchName } from './knit.js';
 
@@ -13,17 +13,16 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const tempoOf = (ncs) => clamp(ncs.tempo, 40, 240);
 
 /** the parts of the song in playing order: { chains: 8 x [start, end], mutes: bits, scene: number or null } */
-export function songParts(project, { legacyScenes = false } = {}) {
+export function songParts(project) {
   const { ncs } = project;
-  const saved = (i) => (legacyScenes ? (i ? ncs.scenes[i - 1].flags : project.sceneHead) : ncs.scenes[i].flags) !== 0;
-  const stored = ncs.scenes.map((_, i) => i).filter(saved);
+  const stored = ncs.scenes.map((_, i) => i).filter((i) => ncs.scenes[i].flags !== 0);
   if (!stored.length) return [{ chains: ncs.patternChains.map((c) => [c.start, c.end]), mutes: 0, scene: null }];
   const a = Math.min(ncs.sceneChain.start, ncs.sceneChain.end), b = Math.max(ncs.sceneChain.start, ncs.sceneChain.end);
   let order = stored.filter((i) => i >= a && i <= b);
   if (!order.length) order = stored.slice(0, 1);
   return order.map((i) => ({
     chains: ncs.scenes[i].trackChains.map((c) => [c.start, c.end]), scene: i,
-    mutes: !legacyScenes && ncs.muteRecall === 1 ? ncs.scenes[i].mask : 0,
+    mutes: ncs.muteRecall === 1 ? ncs.scenes[i].mask : 0,
   }));
 }
 
@@ -128,7 +127,7 @@ function drumEvents(seq, scale, keyOf, stats, n) {
   return evs;
 }
 
-function buildLayout(project, keyMaps, stats, warn, opts) {
+function buildLayout(project, keyMaps, stats, warn) {
   const { ncs } = project, root = ncs.scaleRoot % 12;
   const pats = TRACKS.map(() => []), seen = TRACKS.map(() => new Map()), scenes = [], song = [];
   const pattern = (t, length, scale, evs) => {
@@ -156,7 +155,7 @@ function buildLayout(project, keyMaps, stats, warn, opts) {
   };
   const events = (t, seq, scale, n) => (t < 4 ? synthEvents(seq, scale, root, stats, Math.max(1, n))
     : drumEvents(seq, scale, (c) => keyMaps[t - 4].get(c) ?? 0, stats, Math.max(1, n)));
-  song: for (const part of songParts(project, opts)) {
+  song: for (const part of songParts(project)) {
     const seqs = part.chains.map((c, t) => chainSequence(ncs, t, c, warn));
     const span = Math.max(...seqs.map(([s, r]) => s.length * SIXTEENTHS[r]));
     if (seqs.every(([s]) => s.length <= LIMIT.STEPS)) {
@@ -187,8 +186,8 @@ function buildLayout(project, keyMaps, stats, warn, opts) {
 /** the samples a project plays: [{ slot, hits, tracks, heard }], most played first. heard: the longest any hit
  *  sounds in seconds (a drum track plays one hit at a time, so its next hit cuts it), or null for all of it.
  *  inSong: some part of the song plays it, or would with its track unmuted (the others are never converted) */
-export function usedSamples(project, opts) {
-  const { ncs } = project, use = new Map(), ms16 = 60000 / tempoOf(ncs) / 4, parts = songParts(project, opts);
+export function usedSamples(project) {
+  const { ncs } = project, use = new Map(), ms16 = 60000 / tempoOf(ncs) / 4, parts = songParts(project);
   const row = (slot) => { if (!use.has(slot)) use.set(slot, { slot, hits: 0, tracks: new Set(), heard: 0, sounded: false, inSong: false }); return use.get(slot); };
   for (let d = 0; d < 4; d++) {
     const def = project.defaultDrums[d];
@@ -226,13 +225,15 @@ export function usedSamples(project, opts) {
   return [...use.values()].map((r) => ({ ...r, heard: r.sounded ? r.heard : null })).sort((a, b) => b.hits - a.hits);
 }
 
+/** a mixer level as a track's LEVEL, whose gain is (v / 100) cubed: the gain level / 100, as the drums' are taken */
+const fader = (level) => clamp(pyRound(100 * (Math.max(0, level) / 100) ** (1 / 3)), 0, 127);
 const dbVolume = (gain) => clamp(pyRound(76 + 20 * Math.log10(Math.max(gain, 1e-4)) * 127 / 50), 0, 127);
 const word = (s) => s.trim().replace(/\s+/g, '_').replace(/[^\x21-\x7e]/g, '').slice(0, 11) || 'song';
 
 /** the commands that make the project the firmware's open one.
  *  sampleAt: pack slot -> the sample's place in the project (0 ..), absent when it is left out
  *  sampleBase: the firmware's sample number for place 0; peak(place): its gain back, when the stored one is normalised */
-export function projectScript(project, { sampleAt, sampleBase, peak = () => 1, sampleName = () => '', legacyScenes = false }) {
+export function projectScript(project, { sampleAt, sampleBase, peak = () => 1, sampleName = () => '' }) {
   const { ncs } = project, fx = ncs.fx, warnings = [], out = [];
   const warn = (text, strong = false) => { if (!warnings.some((w) => w.text === text)) warnings.push({ text, strong }); };
   const stats = { notesDropped: 0, timingMerged: 0, hitsMerged: 0, hitsEarly: 0, hitsSilent: 0, rollsApprox: 0 };
@@ -255,7 +256,7 @@ export function projectScript(project, { sampleAt, sampleBase, peak = () => 1, s
   const send = (list, i) => (fx.fxBypass ? 0 : list[i]);
   for (let t = 0; t < 4; t++) {
     const i = [0, 1, 6, 7][t];           // (the Circuit's send order: S1 S2 D1 D2 D3 D4 M1 M2)
-    out.push(`param ${t + 1} ${TP.LEVEL} ${clamp(ncs.mixerLevels[t], 0, 127)}`, `param ${t + 1} ${TP.PAN} ${clamp(ncs.mixerPans[t], 0, 127)}`,
+    out.push(`param ${t + 1} ${TP.LEVEL} ${fader(ncs.mixerLevels[t])}`, `param ${t + 1} ${TP.PAN} ${clamp(ncs.mixerPans[t], 0, 127)}`,
       `param ${t + 1} ${TP.SEND1} ${send(fx.delaySends, i)}`, `param ${t + 1} ${TP.SEND2} ${send(fx.reverbSends, i)}`);
   }
   const keyMaps = [];
@@ -287,7 +288,7 @@ export function projectScript(project, { sampleAt, sampleBase, peak = () => 1, s
     });
     if (keys.length) out.push(`mtname ${t} ${(sampleName(def) || TRACKS[4 + d].toLowerCase()).replaceAll(' ', '_').slice(0, 11)}`);
   }
-  const lay = buildLayout(project, keyMaps, stats, warn, { legacyScenes });
+  const lay = buildLayout(project, keyMaps, stats, warn);
   const swing = clamp(pyRound((ncs.swing - 50) * 3.3), -99, 99);
   lay.pats.forEach((list, t) => list.forEach(({ length, scale, steps }, i) => {
     const at = `${t + 1} ${i + 1}`;

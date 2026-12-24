@@ -1,9 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0 */
-/* The firmware for the converter page: fm1-base's browser build (base/web/emu/emu_web.c, unchanged) and three things more,
+/* The firmware for the converter page: fm1-base's browser build (base/web/emu/emu_web.c, unchanged) and two things more,
  * so the page converts a song with the firmware's own code and plays it in the same instance:
- *   conv_cmd     one line of a host script (app/host.c's commands: mtclear, param, mtpat, cardload, projsave ...)
- *   conv_take    a sample file into a slot, noted in the open project's table (cardload alone leaves it out, and the
- *                project saved then opens with its drums silent)
+ *   conv_cmd     one line of a host script (app/host.c's commands: mtclear, param, mtpat, cardname, projsave ...)
  *   conv_file    a file of the card in memory, to read back what the firmware wrote on it
  * What the commands print goes out through WASI's fd_write, which the page collects. Built by build.sh here. */
 #include "emu_web.c"
@@ -35,25 +33,6 @@ CONV int conv_cmd(void)
     ring_r = ring_w;                               /* (the sound made meanwhile is not for the page) */
     return r;
 }
-
-/* the file at path (whole, /samples/...) into slot j (from 0): 0, or CS_E_* / CSE_E_* (cards.h: -8 no room for its
- * start). Its table entry as clib_take writes it for a sample picked on the FM-1 */
-CONV int conv_take(int j, const char *path)
-{
-    static clib_rec_t r;
-    FILINFO fi;
-    if (j < 0 || j >= CS_NTAB || strlen(path) >= CLIB_PATH || f_stat(path, &fi) != FR_OK)
-        return CS_E_IO;
-    const int rc = cse_load(j, path, 0);
-    if (rc)
-        return rc;
-    memset(&r, 0, sizeof r);
-    strcpy(r.path, path);
-    r.size = (uint32_t)fi.fsize;
-    r.date = (uint32_t)fi.fdate << 16 | fi.ftime;
-    return tab(CLIB_CUR, j, &r, 1) ? CS_E_IO : 0;
-}
-CONV int conv_free_sectors(void) { return cse_free_sectors(); }   /* (4 KB each, for the samples' starts) */
 
 /* what plays: the slots that hold a sample (bits), and the drum tracks left silent (bits: engine.c NDL kits at once) */
 CONV uint32_t conv_loaded(void)

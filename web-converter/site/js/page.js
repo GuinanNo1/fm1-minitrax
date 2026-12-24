@@ -114,7 +114,6 @@ function showSamples() {
 
 function showNotes(r) {
   const n = [], add = (text, strong = false) => n.push(el('li', { className: strong ? 'strong' : '', textContent: text })), s = r.stats;
-  if (r.drumTracks === 4) add('This test firmware plays three drum tracks at once, so Drum 4 is silent for now.', true);
   for (const w of r.warnings) add(w.text, w.strong);
   if (r.over.length) add(`A song can use 32 samples. Left out: ${r.over.join(', ')}.`, true);
   if (r.missing.length) add(`Missing from the pack: ${r.missing.join(', ')}.`, true);

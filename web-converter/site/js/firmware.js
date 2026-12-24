@@ -60,15 +60,6 @@ export class Firmware {
     return this.text.trim();
   }
 
-  /** the sample file into a slot (from 0), noted in the open project's table */
-  take(slot, path) {
-    const n = this.str(path), rc = this.ex.conv_take(slot, n);
-    this.ex.web_free(n);
-    if (rc) throw new Error(rc === -8 ? `The FM-1's memory for the starts of samples is full at ${path.split('/').pop()}` : `${path} could not be loaded (${rc})`);
-  }
-
-  freeSectors() { return this.ex.conv_free_sectors(); }
-
   file(path) {
     const n = this.str(path), p = this.ex.conv_file(n);
     this.ex.web_free(n);

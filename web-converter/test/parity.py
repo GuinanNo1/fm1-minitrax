@@ -14,6 +14,7 @@ for path in sys.argv[2:]:
         C._names.clear()
         lines = C.project_script(pr, 0, {s: i for i, s in enumerate(slots)}, [1.0] * len(slots), C.Report(),
                                  dict.fromkeys(("notes_dropped", "timing_merged", "hits_merged", "hits_early", "hits_silent", "rolls_approx"), 0))
+        C.song_part_chains = lambda _: [chains for chains, _ in C.song_part_scenes(pr)]   # (audible_seconds hands it pr.ncs, at 21b6904)
         heard = C.audible_seconds([pr])
         out.append({"pack": path, "slot": pr.slot, "name": pr.name, "lines": lines, "heard": {str(k): v for k, v in heard.items()}})
 json.dump(out, sys.stdout)
