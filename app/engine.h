@@ -124,7 +124,6 @@ extern volatile int8_t eng_hit_trk;                      /* the kit whose hits f
 extern volatile uint8_t eng_midi_hit[NTRK];              /* a note on gone out on track t's channel (255, eased out) */
 extern volatile uint8_t eng_ghost[NTRK];                 /* a muted track's step that would have played: its velocity
                                                           * (the loudest since the UI took it, and set it to 0) */
-void engine_trk_notes(int trk, uint32_t m[4]);         /* the card build: the keys track trk sounds (bit n: note n) */
 extern volatile uint8_t eng_voices, eng_voices_max;      /* sounding, and the guard's cap */
 extern volatile uint16_t eng_quiet;                      /* blocks in a row the output stayed under -60 dB (to 65535) */
 extern volatile uint32_t eng_guard_count;
@@ -138,7 +137,6 @@ extern volatile uint8_t eng_scene_now, eng_scene_cue;
 extern int16_t eng_scope[SCOPE_N];                       /* the last output samples, for the screen */
 extern volatile uint32_t eng_scope_w;
 int engine_core2_state(void);
-int engine_tulle_grains(int trk, int32_t *pos, uint8_t *lvl, int max);   /* tulle's grains sounding (synth.h) */
 /* a track's own slice points (dsp/sample.h cuts_t, pattern.h LANE_CUTS; the main loop's; any trk: past the tracks,
  * none). pts: the points in effect at custom with sample s (n 0: even cuts), what the voices play: *from (or 0) CUTS_*.
  * get: the ones stored, whether or not s could use them (v[0] 0: none). room: they can be stored, a lane theirs or free.

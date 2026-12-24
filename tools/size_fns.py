@@ -73,23 +73,22 @@ COLD = {
     "dsp/synth.c": ["tp_text_i", "tp_text_par", "tp_info_par", "tp_text", "slot_picture", "slot_info", "tp_slot_of",
                     "synth_note_off", "synth_duck_trigger", "synth_all_off",
                     "sound_default", "synth_init", "eknob_init", "synth_prepare",
-                    "hz_text", "ms_text", "organ_bars", "synth_cut",
+                    "hz_text", "ms_text", "synth_cut",
                     # (2026-11-23: the engines' set-up, when a knob or the pitch moves, a chunk's at most; the
                     # character's coefficients, the buses' and inserts' per block)
-                    "eng_prep", "wt_prep", "rayon_prep", "organ_prep", "knit_prep", "tl_prep", "lc_prep", "tt_prep",
-                    "smp_prep", "slc_prep", "cn_prep", "vo_prep", "eng_init", "knit_init",
+                    "eng_prep", "wt_prep", "knit_prep",
+                    "smp_prep", "slc_prep", "eng_init", "knit_init",
                     "bus_prepare", "ins_alloc", "synth_slots_mark", "synth_slot_wait",
                     # (the pages' pictures, the presets' loading; tp_info: a knob's range, from synth_prepare a track's
                     # LFO's destination once a block)
-                    "wt_value", "tartan_voices", "tp_info", "preset_sound", "preset_first",
+                    "wt_value", "tp_info", "preset_sound", "preset_first",
                     # (the engine's questions once a block: a kit's slots, a split's readiness; the pages' slice, grains)
                     "synth_kit_slots", "synth_split_ready", "synth_slice_now", "synth_slice_at", "slc_newest",
-                    "synth_tulle_grains",
                     # (2026-11-27: the mod envelopes' set-up, once a block a track, and their targets' questions)
                     "me_prepare", "me_coef", "menv_target_ok", "menv_target_par", "menv_targets", "menv_def",
                     "menv_defaults",
                     # (once a block: MOD VIEW's values, the shared LFO's chunks; tartan's intervals, once a note)
-                    "mod_publish", "glfo_prepare", "tt_iv",
+                    "mod_publish", "glfo_prepare",
                     # (once a note/steal/block/knob lookup: never per-sample; synth_note_on keeps its -O2 .ram clone)
                     "voice_steal", "voice_start", "dknob_of", "synth_bus_reset", "slc_find",
                     # (voice_chunk rare/change-only helpers: pitch/prep refresh on moved!=0, env exp on knob move)
@@ -150,7 +149,7 @@ COLD = {
 }
 # Optional build-variant (e.g. FM1B_SD card-only) non-per-sample functions marked cold when present
 COLD_OPT = {
-    "dsp/synth.c": ["ms_prep", "cs_rings", "cs_ring_steal", "cs_start_from", "synth_cs_rings", "synth_slots_ring"],
+    "dsp/synth.c": ["cs_rings", "cs_ring_steal", "cs_start_from", "synth_cs_rings", "synth_slots_ring"],
     "dsp/sample.c": ["smp_card_put"],
 }
 # Per-chunk functions compiled at -Os (optsize + nooutline, NOT minsize): keeps tiny hot helpers

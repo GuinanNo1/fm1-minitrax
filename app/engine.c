@@ -176,10 +176,6 @@ int engine_slice_at(int trk, synth_slice_t *q)
     return trk >= 0 && trk < NTRK && synth_slice_at(SY, trk, q);
 }
 int engine_slot_room(int trk, int q) { return !synth_slot_wait(SY, trk * 2 + q); }
-int engine_tulle_grains(int trk, int32_t *pos, uint8_t *lvl, int max)
-{
-    return trk >= 0 && trk < NTRK ? synth_tulle_grains(SY, trk, pos, lvl, max) : 0;
-}
 void engine_sound_new(int trk) { synth_sound_new(trk); }
 int engine_core2_state(void)
 {
@@ -2063,8 +2059,6 @@ static void render_sub(uint32_t n, uint32_t at)
 #if TRK_TAP
     tap_set(n, at);                                       /* the USB audio input's tracks: this stretch's sinks */
 #endif
-    synth_conductor(seq.brain_key, BRAIN_SCALE[seq.brain_scale % NBS], seq.brain_chord);   /* (tartan's in key and
-                                                           * conductor chords) */
     {
         uint32_t dm = 0;                                  /* the synth tracks in the drums group (seq: a slice track's) */
         for (t = 0; t < NTRK; t++)
@@ -2718,5 +2712,4 @@ int engine_fits(int trk, int q, int need)
     return efx_fit(&m, need) >= 0;
 }
 #if FM1B_SD
-void engine_trk_notes(int trk, uint32_t m[4]) { synth_trk_notes(SY, trk, m); }   /* (the multi page's keyboard) */
 #endif

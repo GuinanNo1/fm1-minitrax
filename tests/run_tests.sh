@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: MPL-2.0
-# LOOM-8's tests: the units' own (the synth, the Braids engines, the drumline, the FX, the sequencer, the effects' knobs
+# LOOM-8's tests: the units' own (the synth, the drumline, the FX, the sequencer, the effects' knobs
 # turned while they play: tests/host/*_test.sh; the DSP's
 # fingerprints when a reference was saved: tests/host/dsp_hash.sh save), the user sample bank's tool, the update path
 # against LOOM-8's package (./build.sh first), the whole app in fm1-base's simulator (tests/scenarios/*.xy: UI,
@@ -57,7 +57,7 @@ def x(n): return [int(12000 * math.sin(i * 0.11) * (1 + (i >> 14 & 3)) / 4) for 
 open('build/gen/cuts_sizes.bin', 'wb').write(s.user_bank([('n100', x(100), 53, None, 1, 22050), ('n200', x(200), 53, None, 1, 22050),
     ('n300', x(300), 60, None, 1, 22050), ('sea sunrises', x(240000), 60, None, 4, 4000, 0, [k * 5900 + (k & 1) * 700 for k in range(11)])]))"
 # the units' own tests, written beside them (their WAVs in build/host/)
-for t in cuts live synth braids drumline fx seq record miditime factory slew mixmute res sfz; do   # (cstream: fm1-base's cards-stream since 2026-12-07)
+for t in cuts live synth drumline fx seq record miditime factory slew mixmute res; do   # (cstream: fm1-base's cards-stream since 2026-12-07)
     run "$t" sh "tests/host/${t}_test.sh"
 done
 # a track's slice points edited while two threads render them, under sanitizers

@@ -8,7 +8,6 @@
  * project's table (PROJ1..3) and the presets' and kits' kept samples. Part of the app's unity build (app.c). */
 
 void app_blit_gap(void);                          /* (app.c: the streams refilled, a long job's pauses) */
-#include "lmulti.c"                               /* the multisample engine's instruments and regions */
 
 /* the bank's windows: the start store's flash */
 #define LC_WIN2 0xB3000u                         /* (and from the app area's end to the resource region: the code's
@@ -29,10 +28,6 @@ void app_card_slot(int j)
     const cs_chunks_t *c = cse_chunks(j);
     smp_t t;
     uint32_t f0;
-    if (j >= MS_J0) {                             /* (a multisample's region) */
-        ms_card_slot(j);
-        return;
-    }
     if (!e) {
         f0 = plat_lock();
         smp_card_put(j, 0);
@@ -59,8 +54,8 @@ void app_card_slot(int j)
     plat_unlock(f0);
 }
 
-_Static_assert(CS_NTAB == SMP_NUSER && CS_NFIX == SMP_NFROWS + MS_NREG,
-               "the card's numbers: the user slots, the factory rows, the multisamples' regions");
+_Static_assert(CS_NTAB == SMP_NUSER && CS_NFIX == SMP_NFROWS,
+               "the card's numbers: the user slots, the factory rows");
 int smp_card_loading(int i) { return cse_loading(i); }   /* (sample.c smp_name: "loading", not "no sample") */
 static int lc_num(int v) { return v < smp_factory() ? CS_NTAB + v : v - smp_factory(); }   /* a sample value's number */
 static int lc_val(int j) { return j >= CS_NTAB ? j - CS_NTAB : smp_factory() + j; }      /* ... and back */
@@ -77,7 +72,6 @@ int app_card_soon(void) { return seq.playing || aud.on; }   /* (AUDITION's file:
 /* the numbers the project uses: its tracks' sample knobs and their locks */
 void app_card_used(uint32_t *m)
 {
-    ms_card_used(m);
     for (int t = 0; t < NTRK; t++)
         for (int p = 0; p < NTP; p++)
             if (tp_info_par(p, proj.trk[t].par)->kind == PK_SAMPLE)
@@ -335,10 +329,7 @@ static void lcard_fixed_tick(void)
         clib_scan();                              /* (the folder's list, made again if it changed) */
         lc_tried = 0;
         lc_scan();
-        ms_scan();                                /* (the .sfz files' list again) */
     }
-    ms_tick(plat_ms() - lc_seen < 250u);          /* (a region's load begun as soon as the last one ended, but when
-                                                   * the factory rows' look is due: theirs first) */
     if (plat_ms() - lc_seen < 250u)
         return;
     lc_seen = plat_ms();
@@ -355,7 +346,6 @@ static const char *proj_tab(int slot)
 /* the project in proj (slot: its table, from 0; -1 a new one: the numbers as they are) made the numbers' */
 void lcard_project(int slot)
 {
-    ms_project(slot);                             /* (its instruments' regions first: in use for clib_open) */
     clib_open(slot >= 0 ? proj_tab(slot) : 0);
     lc_scan();
     lcard_fixed();
@@ -364,7 +354,6 @@ void lcard_project(int slot)
 void lcard_saved(int slot)
 {
     clib_save(proj_tab(slot));
-    ms_saved(slot);
 }
 /* the card read at boot: no tables yet, the slots as they were made every project's (each one's table a copy); then
  * the project open's */
@@ -372,7 +361,6 @@ void lcard_boot(void)
 {
     lc_tried = 0;
     lc_scan();
-    ms_scan();
     if (clib_boot())                              /* (slots 1..3 only: 4..16 came later, each made its table at
                                                    * its first save) */
         for (int s = 0; s < NPLACE; s++)
@@ -380,9 +368,6 @@ void lcard_boot(void)
                 clib_save(proj_tab(s));
     if (proj_slot < NPROJ)
         lcard_project(proj_slot);
-    else
-        ms_project(-1);                           /* (a project not saved to a slot: its instruments made all the same,
-                                                   * the regions' flash past their share given back) */
 }
 
 /* ---- the sample knob: the factory samples, then the list's files ---- */

@@ -4125,64 +4125,7 @@ static void hear_tick(void)
  * shown while the knob turns and taken into one of the project's slots once it rests (card_pick_tick) */
 #define CARD_PICK_MS 800u                         /* (a take holds the streams up ~0.6 s: only where the knob
                                                     * really stops, not each file it passes) */
-static struct { uint8_t on, trk, inst; uint16_t p; uint32_t pos, t; char name[SMP_NAME]; } cpick;
-/* the multisample engine's instrument knob: the .sfz files in the folder of the one it plays (none: the browser's last
- * folder, else the list's first), by name, then none below the first; the file shown while the knob turns, taken
- * (read, its regions loaded) once it rests. Any folder through SEL's browser */
-static int inst_dir_is(uint32_t pos, const char *dir)   /* list place pos (from 1) in folder dir ("" or "a/b/") */
-{
-    char d[FB_NAME * 2];
-    return pos >= 1u && pos <= ms_count() && !ms_dir_of(pos - 1u, d, sizeof d) && s_eq(d, dir);
-}
-static void inst_turn(int trk, int p, int32_t e)
-{
-    int32_t pos = (int32_t)(cpick.on && cpick.inst && cpick.trk == trk && cpick.p == p ? cpick.pos
-                                                                                      : ms_pos(proj.trk[trk].par[p]));
-    char dir[FB_NAME * 2];
-    if (pos > 0 && ms_dir_of((uint32_t)pos - 1u, dir, sizeof dir))
-        dir[0] = 0;
-    for (const int32_t s = e < 0 ? -1 : 1; e; e -= s) {
-        if (pos == 0) {                            /* (none: the first in the browser's last folder, or the list's) */
-            if (s < 0)
-                break;
-            uint32_t rp[8];
-            uint8_t rf[8];
-            const int n = cfb.sfz && cfb.dir[0] ? ms_rows(cfb.dir, rp, rf, 8) : 0;
-            pos = 1;
-            for (int r = 0; r < n; r++)
-                if (!rf[r]) {
-                    pos = (int32_t)rp[r] + 1;
-                    break;
-                }
-            if (pos > (int32_t)ms_count())
-                pos = 0;
-            if (pos && ms_dir_of((uint32_t)pos - 1u, dir, sizeof dir))
-                dir[0] = 0;
-            continue;
-        }
-        int32_t q = pos + s;                       /* (the next file of this folder: its subfolders' files skipped) */
-        for (int k = 0; k < 256 && q >= 1 && q <= (int32_t)ms_count() && !inst_dir_is((uint32_t)q, dir); k++)
-            q += s;
-        if (q >= 1 && q <= (int32_t)ms_count() && inst_dir_is((uint32_t)q, dir))
-            pos = q;
-        else if (s < 0)
-            pos = 0;                               /* (below the folder's first: none) */
-        else
-            break;
-    }
-    cpick.on = 0;
-    if (pos == 0) {
-        set_tp(trk, p, 0);
-        return;
-    }
-    if (ms_list_name((uint32_t)pos - 1u, cpick.name))
-        return;
-    cpick.on = cpick.inst = 1;
-    cpick.trk = (uint8_t)trk;
-    cpick.p = (uint16_t)p;
-    cpick.pos = (uint32_t)pos;
-    cpick.t = plat_ms();
-}
+static struct { uint8_t on, trk; uint16_t p; uint32_t pos, t; char name[SMP_NAME]; } cpick;
 static void card_turn(int trk, int p, int32_t e)
 {
     const int32_t n = smp_factory() + (int32_t)clib_count();
@@ -4206,7 +4149,6 @@ static void card_turn(int trk, int p, int32_t e)
     if (clib_name((uint32_t)pos - smp_factory(), cpick.name))
         return;
     cpick.on = 1;
-    cpick.inst = 0;
     cpick.trk = (uint8_t)trk;
     cpick.p = (uint16_t)p;
     cpick.pos = (uint32_t)pos;
@@ -4235,12 +4177,7 @@ static void fb_open(int trk, int p)
     cfb.trk = (uint8_t)trk;
     cfb.p = (uint16_t)p;
     cfb.dir[0] = 0;
-    cfb.sfz = tp_info_par(p, proj.trk[trk].par)->kind == PK_INST;   /* (an instrument knob: the .sfz files) */
-    if (cfb.sfz) {                                 /* (the instrument in use: its folder open, it picked) */
-        const uint32_t q = ms_pos(proj.trk[trk].par[p]);
-        if (q && !ms_dir_of(q - 1u, cfb.dir, sizeof cfb.dir))
-            at = (int32_t)q - 1;
-    } else {                                       /* (the file in use: its folder open, it picked) */
+    {                                              /* (the file in use: its folder open, it picked) */
         const int v = proj.trk[trk].par[p];
         const int i = v >= smp_factory() ? clib_pos(v - smp_factory()) : -1;
         if (i >= 0 && !clib_get((uint32_t)i, &r)) {
@@ -4263,20 +4200,17 @@ static void fb_open(int trk, int p)
         fb_load();
     }
     if (!cfb.n) {
-        if (cfb.sfz)
-            say_no_bb(S_NO_INSTRUMENTS, S_PUT_SFZ_FILES_IN_SAMPLES_ON_THE_CARD);
-        else
-            say_no_bb(S_NO_SAMPLES, S_PUT_WAVS_IN_SAMPLES_ON_THE_CARD);
+        say_no_bb(S_NO_SAMPLES, S_PUT_WAVS_IN_SAMPLES_ON_THE_CARD);
         return;
     }
     fb_pick_pos(at < 0 ? 0xFFFFFFFFu : (uint32_t)at);
     cfb_page = ui.page;
     cfb.on = 1;
 }
-static void fb_hear(void)                          /* the row picked, if it is a sample (an instrument: many files) */
+static void fb_hear(void)                          /* the row picked, if it is a sample */
 {
     hear_stop();
-    if (!cfb.sfz && cfb.sel >= cfb.up && cfb.sel < cfb.n && !cfb.fold[cfb.sel])
+    if (cfb.sel >= cfb.up && cfb.sel < cfb.n && !cfb.fold[cfb.sel])
         hear_soon(cfb.pos[cfb.sel] + (uint32_t)smp_factory(), 0);
 }
 static void fb_move(int d)
@@ -4344,16 +4278,6 @@ static void fb_enter(void)
         fb_hear();                                 /* (its first file, if the folder starts with one) */
         return;
     }
-    if (cfb.sfz) {                                 /* an instrument: read, its regions loaded in the background */
-        const int v = ms_take(cfb.pos[r], cfb.trk);
-        if (v < 0)
-            say_no_bs(v == -12 ? S_NO_INSTRUMENT_LEFT : v == -20 ? S_NO_REGIONS_LEFT : S_CAN_T_READ, cfb.full);
-        else
-            set_tp(cfb.trk, cfb.p, v);
-        cfb.usev = -1;                             /* (the row in use looked up again: a new file often keeps the
-                                                    * instrument's value) */
-        return;
-    }
     {                                              /* a file: taken for the knob (loaded in the background) */
         const int v = lcard_take(cfb.pos[r]);
         if (v < 0)
@@ -4368,7 +4292,6 @@ static void fb_done(void)                          /* the browser shut: the list
     cfb.on = 0;
     hear_stop();
     clib_rows_done();
-    ms_list_done();
 }
 static void fb_back(void)
 {
@@ -4383,14 +4306,6 @@ static void card_pick_tick(void)
     if (!cpick.on || plat_ms() - cpick.t < CARD_PICK_MS)
         return;
     cpick.on = 0;
-    if (cpick.inst) {                              /* (an instrument: its .sfz read, its regions loading) */
-        const int v = ms_take(cpick.pos - 1u, cpick.trk);
-        if (v < 0)
-            say_no_bs(v == -12 ? S_NO_INSTRUMENT_LEFT : v == -20 ? S_NO_REGIONS_LEFT : S_CAN_T_READ, cpick.name);
-        else
-            set_tp(cpick.trk, cpick.p, v);
-        return;
-    }
     const int v = lcard_take(cpick.pos - smp_factory());
     if (v < 0)
         say_no_bs(v == -12 ? S_NO_SLOT_LEFT : v == -8 ? S_FLASH_FULL : S_CAN_T_READ, cpick.name);
@@ -4587,8 +4502,8 @@ static void knob_do(int k, int32_t e)
 #if LOOM_CARD
     if (!is_aux(trk)) {
         const int kd = tp_info_par(p, proj.trk[trk].par)->kind;
-        if (kd == PK_SAMPLE || kd == PK_INST) {
-            (kd == PK_SAMPLE ? card_turn : inst_turn)(trk, p, e);
+        if (kd == PK_SAMPLE) {
+            card_turn(trk, p, e);
             return;
         }
     }
@@ -4811,10 +4726,6 @@ static int eg_step(int e, int d)
     while (i < NENGINE - 1 && EG_ORDER[i] != e)
         i++;
     i = clampi(i + d, 0, NENGINE - 1);
-#if !LOOM_CARD
-    if (EG_ORDER[i] == EG_MULTI)                 /* (multi: the card build's) */
-        i = clampi(i + (d < 0 ? -1 : 1), 0, NENGINE - 1);
-#endif
     return EG_ORDER[i];
 }
 static void list_open(void)
@@ -6793,8 +6704,7 @@ static void list_sel(void)
     if (lst.row[lst.sel].kind == LK_KNOB) {          /* a sample knob's row: the card's files to pick from */
         const int pg = lst.row[lst.sel].id >> 2, k = lst.row[lst.sel].id & 3, trk = sel_trk();
         const int p = tp_page_param(pg, k, trk);
-        if (p >= 0 && !is_aux(trk) && (tp_info_par(p, proj.trk[trk].par)->kind == PK_SAMPLE ||
-                                       tp_info_par(p, proj.trk[trk].par)->kind == PK_INST)) {
+        if (p >= 0 && !is_aux(trk) && tp_info_par(p, proj.trk[trk].par)->kind == PK_SAMPLE) {
             fb_open(trk, p);
             return;
         }

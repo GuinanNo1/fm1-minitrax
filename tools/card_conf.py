@@ -40,10 +40,7 @@ if os.environ.get("LOOM_CARD") == "1":
     print("card_samples = true")
     print("card_lower_rates = true")
     # the factory rows as files on the card (CS_DIR/FACTORY, tools/factory_files.py): numbers 32.. (app/lcard.c)
-    # then the multisample engine's regions, lean (only
-    # their start in flash: app/lmulti.c, synth.h MS_NREG)
-    print("card_fixed = %d" % (17 + 48))
-    print("card_lean = 48")
+    print("card_fixed = 17")
     # the card's files over USB (fm1-base device/files.c): the installer writes the factory files with it
     print("card_files = true")
     print("mapps = true")                       # RECORD SAMPLE: the sampler m-app and back (fm1-base lib/mapp.h)

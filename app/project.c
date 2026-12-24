@@ -415,7 +415,7 @@ void project_random_sounds(uint32_t seed)
         rl = ROLES[t - 1];
         for (k = 0; k < NPRESETS; k++) {                 /* reservoir: one of the matching presets, evenly */
             int eg = PRESETS[k].engine, role = PRESETS[k].role;
-            if (eg == EG_SAMPLE || eg == EG_SLICE || eg == EG_TULLE || eg == EG_DRUMLINE ||
+            if (eg == EG_SAMPLE || eg == EG_SLICE || eg == EG_DRUMLINE ||
                 (role != rl[0] && role != rl[1] && role != rl[2]))
                 continue;
             n++;

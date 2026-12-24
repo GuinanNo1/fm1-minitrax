@@ -44,82 +44,10 @@
 enum { EG_KNIT, EG_RAYON, EG_JACQUARD, EG_BELLOWS, EG_CANE, EG_VOILE, EG_SAMPLE, EG_SLICE, EG_DRUMLINE, EG_MIDI,
        EG_ACID, EG_TULLE, EG_LACE, EG_TARTAN, EG_MULTI, NENGINE };                           /* (saved by number: PROJ_FORMAT 10 renumbered them; a new one
                                                       * goes last) */
-/* EG_MULTI (the card build, 2026-12-08): a multisample, an SFZ file on the card (app/lmulti.c, app/sfz.c). E1 the
- * instrument (the project's MS_NINST, 1.., 0 none: its file's name; the knob goes through the card's .sfz files), E2
- * velocity (0: the note's, else this one: which layer plays), E3 tune (+-50 cents about 64), E4 mod (the file's
- * amplitude_oncc1, pitch_oncc1, cutoff_oncc1: as CC 1 at this value). Each note plays the region its key and velocity
- * fall in (none: the nearest by key), at the region's root and tune, with its loop; each region a card number of its
- * own (MS_NREG of them, lean: fm1-base cards CS_NLEAN), streamed as the sample engine's card samples */
-#define MS_VOICES 10                                 /* a multi track's notes at once (others: NVOICE_TRK) */
-#define MS_NINST 8                                   /* instruments a project */
-#ifndef MS_NREG
-#define MS_NREG 48                                   /* regions loaded at once, all instruments (card numbers; 40 until
-                                                      * 2026-12-10, the code's spare sectors to the start cache) */
-#endif
-typedef struct {
-    const void *e;                                   /* its entry (fm1-base cards cs_ent_t), 0: silent (not loaded) */
-    uint8_t inst;                                    /* its instrument, 1..MS_NINST; 0: a free region */
-    uint8_t lokey, hikey, lovel, hivel, root;
-    uint8_t loop;                                    /* sfz.h SFZ_LOOP_* */
-    int8_t vol;                                      /* dB */
-    int16_t cents;                                   /* tune and transpose */
-    uint16_t offs;                                   /* frames into its sample it starts (offset; its start in flash
-                                                      * from there: fm1-base cse_load_bg_from) */
-    uint32_t ls, le;                                 /* the file's loop said in the .sfz (le 0xFFFFFFFF: the WAV's) */
-    uint8_t seq_len, seq_pos;                        /* a round robin: its turn of seq_len (1, 1: none) */
-    uint8_t rel;                                     /* 1: played when the key is let go (trigger=release) */
-    uint8_t rsv;
-} ms_reg_t;
-#define MS_REL_TAG 0x80000000u                       /* a release region's note (its tag; the seq's never have it) */
-typedef struct { int16_t amp, cc1_amp, cc1_pitch, cc1_cut, veltrack; uint16_t rr; } ms_inst_t;   /* (rr: its notes so far, the
-                                                     * round robins' turn) */   /* amplitude (%), the mod's (%,
-                                                     * cents), amp_veltrack (%: how much velocity moves the level) */
-extern ms_reg_t synth_ms[MS_NREG];                   /* the render's; the main loop writes them under plat_lock */
-extern ms_inst_t synth_ms_inst[MS_NINST];
-const char *ms_inst_name(int v);                     /* instrument v's name (app/lmulti.c; "-" none) */
-/* EG_TULLE (2026-11-23): grains of a sample of the bank. Its Engine page the playhead: E1 the sample, E2 position (where
- * in it), E3 spray (each grain's position jittered, and its start in time: regular at 0, random at the top), E4 scan
- * (the position moving on its own: 0 frozen); its Sub page (TP_X1..X4) the grains: size (a grain's length, 10 .. 500
- * ms), density (grains a second, 2 .. 60), pitch (each grain detuned at random, up to an octave), width (the grains
- * across the stereo field). At most CN_SLOTS of its voices (cane's slots: a cap), their grains from one pool of
- * TL_POOL, each with its own decode window */
-#define TL_POOL (8 * CN_SLOTS)                      /* each core takes grains from its own half (synth.c tl_spawn) */
-#define TL_VOICE_MAX 16                              /* a note's grains at most (its voice on one core: the FM-1's budget;
-                                                    * 8 until 2026-12-20, each note's own eighth of the pool) */
-/* EG_LACE (2026-11-23): a modal resonator: LC_MODES tuned two-pole resonators, struck, blown or bowed. Its Engine page
- * E1 the material (the modes' ratios and how long each rings: NLACE of them), E2 bright (the higher modes' share), E3
- * damp (how fast they die; the higher sooner), E4 position (where it is struck: a comb on the modes); its Exciter page
- * (TP_X1..X4) the exciter (LX_*), stretch (the modes' spacing, about 64), spread (the modes across the stereo field),
- * hardness (the mallet's, the noise's color, the bow's pressure). At most CN_SLOTS of its voices (cane's slots: their
- * resonators' state in lc_mem) */
-#define NLACE 9
-#define LC_MODES 12
-enum { LX_MALLET, LX_NOISE, LX_BOW, NLX };
-/* EG_TARTAN (2026-11-23): Chordism (schwung-chordism, the user's, MIT) as an engine: each note a chord of four
- * oscillators, each its own wave, level and place in the stereo field. Its Engine page E1 the chord (TT_NCHORD types),
- * E2 spread (the intervals scaled, 64 as the type has them), E3 rotation (the inversions, 0..3), E4 detune (each voice
- * on, up to 50 cents); its Sub page (TP_X1..X4) the waves (TT_NWAVES sets of four), shape, width, FM (voice 1 on the
- * others' phase); its Morph page (TP_KSYNC..TP_KSUB, knit's Mod page's bytes) morph (the voices' levels, Chordism's
- * sixteen), its amount, pan morph (their places, its sixteen), sway (each voice's shape swept, a quarter cycle on: Chordism's
- * shape LFO) */
-#define TT_NCHORD 18                         /* Chordism's 16, then "in key" (thirds stacked in the conductor's scale on
-                                              * the note) and "conductor" (its chord now, voiced from the note up) */
-#define TT_INKEY 16
-#define TT_COND 17
-#define TT_NWAVES 12
-/* the conductor, for tartan's "in key" and "conductor" (the engine's, each block): its key (0..11), its scale (a
- * 12-bit mask from the key), its chord now (up to four MIDI notes in a word's bytes, 0 none: seq.h brain_chord) */
-void synth_conductor(int key, uint16_t scale_mask, uint32_t chord);
-void tartan_voices(const uint8_t *par, float *semis, float *lvl, float *pan);   /* its chord's voices (the picture) */
-/* the Braids engines (dsp/braids.h, after Mutable Instruments Braids, MIT): E1 the model, E2 Braids' timbre, E3 its
- * color, E4 cane's damp, voile's breath. cane: pluck, bow, reed, flute, bell, drum, at most CN_SLOTS of its voices
- * (each a slot of CN_LEN int16 for its lines); voile: vosim, vowel, choir, whisper */
-#define NCANE 6
-#define NVOILE 4
-#define CN_SLOTS 5                                   /* (4 until 2026-11-27: three lace tracks stole a note a step) */
-#define CN_LEN 1536
-static inline int eg_synth(int e) { return e >= 0 && e < NENGINE && e != EG_DRUMLINE && e != EG_MIDI && e != EG_ACID; }   /* a voice
-                                                                                                         * engine */
+/* (MiniTraxFM: LOOM-8's rayon, bellows, cane, voile, tulle, lace, tartan and multi left out, with acid; their numbers
+ * kept, eg_synth() refuses them: a track set to one plays knit) */
+static inline int eg_synth(int e) { return e == EG_KNIT || e == EG_JACQUARD || e == EG_SAMPLE || e == EG_SLICE; }   /* a voice engine
+                                                                                                    * (MiniTraxFM's) */
 enum { SM_ONESHOT, SM_LOOP, SM_REVERSE, SM_PINGPONG, NSM };   /* the sample engine's modes (TP_E4) */
 #define SL_CUSTOM 4                                  /* TP_E2: the sample's own points (none: SL_NONE even slices) */
 #define SL_NCOUNT 5                                  /* the slice engine's choices: 4 << TP_E2, then custom */
@@ -261,7 +189,6 @@ enum { KS_SINE, KS_SQUARE, KS_LOW_SQUARE, KS_LOW_PULSE, NKS };
  * leads); layer (4 -> 3, a second pair added: a bell over a body). (No organ: bellows is the organ) */
 enum { RO_OFF, RO_STACK, RO_LAYER, NRO };
 #define RO_NRATIO 24
-extern const float RO_RATIO[RO_NRATIO];            /* op 3's ratios (op 4 at op 3's frequency) */
 static inline int o2w_shaped(int w) { return w >= O2W_SAW && w <= O2W_PULSE; }   /* the shape knob counts */
 /* the random player's octave range: how many octaves below (TP_P4, "oct down") and above (TP_RUP, "oct up") the
  * step's own a note may land, each 0..3 (0 and 0: the step's own octave only) */
@@ -399,9 +326,6 @@ void sound_default(uint8_t *par, int engine);       /* par[NTP] for a fresh trac
  * ring-modulated (its peak at 1); tilt the response in dB / 6 from 50 Hz (u 0) to 20 kHz (u 1). The mix is in it; mix:
  * -1 the slot's, else this one (0: the dry curve) */
 float slot_picture(const uint8_t *par, int q, int mix, float u);
-/* the Engine page's picture of the organ: the six drawbars' levels (16' 8' 4' 2 2/3' 2' 1 1/3', 0..1, the loudest 1) that
- * stops and pedal set (organ_prep's registration) */
-void organ_bars(const uint8_t *par, float bars[6]);
 /* jacquard's table t (0..8) at scan 0..1 and phase 0..1, -1..1, as a voice reads it (the engine's picture) */
 float wt_value(int t, float scan, float ph);
 /* its nine tables, read in place from the resource region: synth_wt_len bytes, set by the app; 0 while they are missing
@@ -594,9 +518,6 @@ extern const uint8_t *synth_cuts[NTRK + 1];           /* each track's own slice 
                                                     * none (the last always: no track's). Changed, and what they point at, only
                                                     * while no render runs on either core (cuts.c); a voice reads them as it
                                                     * starts a slice */
-/* tulle's grains sounding on a track (the picture): each one's place in the sample and its level now (its window times
- * the voice's envelope, 0..255), at most max; how many */
-int synth_tulle_grains(const synth_t *s, int trk, int32_t *pos, uint8_t *lvl, int max);
 void synth_limit(synth_t *s, int max_voices);                  /* the overload guard: fewer voices */
 int synth_lock_value(const synth_t *s, int trk, int param);   /* a lock's value now, -1 none (the UI's dot) */
 /* MOD VIEW (pages.c): the modulation inside one track's newest sounding voice, for the screen. The UI names the
@@ -622,7 +543,6 @@ extern volatile uint16_t synth_notes_cut[4];               /* notes cut for a ne
 #ifndef CS_CARD_BUDGET
 #define CS_CARD_BUDGET 14                            /* the card voices that may stream at once, in channels (synth.c) */
 #endif
-void synth_trk_notes(const synth_t *s, int trk, uint32_t m[4]);   /* the card build's: the keys track trk sounds */
 float synth_card_load(void);
 extern volatile float synth_card_budget;             /* the card build: the budget now, in channels: CS_CARD_BUDGET, less
                                                       * while streams run dry (app.c card_budget_tick) */                         /* the card build: the card's load in channels (of CS_CARD_BUDGET) */                            /* notes that took a sounding voice by the load check */
