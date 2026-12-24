@@ -39,41 +39,6 @@
 #define SEQ_FS 44100u
 enum { SEQ_CLK_INTERNAL, SEQ_CLK_SEND, SEQ_CLK_RECEIVE, SEQ_NCLK };
 enum { SEQ_METRO_OFF, SEQ_METRO_REC, SEQ_METRO_ON, SEQ_METRO_COUNT, SEQ_NMETRO };
-/* throws (punch-in FX): twelve, the same in both octaves. White keys 1..7 of an octave: mute, stutter (a
- * two-sixteenth loop), repeat (a four-sixteenth loop), echo (a fading loop), build, floor, jumble (fills); its
- * black keys 1..5: warble (a vibrato; on drums a high-pass too), pan (an auto-pan), octave (drums up, melodic
- * down), chop (short notes), ring (long notes and tails). The bit order is stored in throw steps: keep it. Bits 0..11 = the lower octave (percussive tracks: the kit and
- * slice tracks), 16..27 = the upper
- * (melodic tracks). On the FM-1 the lower octave is keys F3..E4, the upper F4..E5 (F5, F#5, G5 idle). */
-#define NPUNCH_FX 32
-#define NPUNCH 12
-enum { PX_MUTE, PX_STUTTER, PX_REPEAT, PX_ECHO, PX_BUILD, PX_FLOOR, PX_JUMBLE, PX_WARBLE, PX_PAN, PX_OCTAVE,
-       PX_CHOP, PX_RING };
-#define PX_MEL 16                     /* + PX_* = the melodic octave's bit */
-#define PX_VALID(fx) ((fx) >= 0 && (fx) < NPUNCH_FX && ((fx) & 15) < NPUNCH)   /* a real bit: 0..11, 16..27 */
-extern const char *const PUNCH_NAME[NPUNCH];          /* "mute", "stutter", ... */
-/* a key number 0..26 (F3 = 0) to its punch bit, -1 for the idle keys; and back */
-int punch_of_key(int key);
-int punch_key_of(int fx);
-/* What each effect does here (the engine does warble and pan from the masks):
- *   mute      the group's (or the track's) steps and keys do not sound (mute wins over everything)
- *   stutter   the step playing at the punch-in and the next ones over two sixteenths repeat while held
- *   repeat    the same over a beat (four sixteenths)
- *   echo      stutter's span, its velocity falling to 70 % every pass
- *   build     drums: snares in eighths over the first half of the bar, sixteenths over the second;
- *             synths: the pattern's own notes (every distinct note it holds, sorted) climbing in sixteenths
- *   floor     drums: a kick on every beat and hats in sixteenths; synths: the notes alternating low / high
- *   jumble    drums: a random one of sounds 1..3 on three sixteenths in four; synths: a random pattern note
- *             on three sixteenths in four. The fills replace the track's own steps while held, and
- *             play on the bar's sixteenths whatever the track's scale (an empty synth pattern is silent).
- *             A slice track plays the drums' fills on its own slices: seq.c fill_slices
- *   octave    drums an octave up (pitch_semi 12 on the drum call; a slice track: the engine's pitch), synths an
- *             octave down (the note)
- *   chop      drums: short_gate on the drum call; synths: the gate is 25 % of the step
- *   ring      drums: long_tail on the drum call; synths: the gate is 200 % of the step
- * The PUNCH track's steps hold an effect as note[0] = 1 + its bit: 1..12 the percussive octave, 17..28 the
- * melodic one (the UI writes the same); a step's length is how long it holds. Live recording writes held
- * punch keys there (seq_punch_key with rec on while playing), per-track ones included. */
 
 /* brain scales (the key's), 12-bit masks in BRAIN_SCALE[] */
 enum { BS_MAJOR, BS_MINOR, BS_DORIAN, BS_MIXO, BS_LYDIAN, BS_PHRYGIAN, BS_HARM_MINOR, BS_PENTA, BS_PENTA_MIN,
@@ -92,7 +57,6 @@ typedef struct {
     void (*drum)(void *ctx, int trk, int sound, int vel, int pitch_semi, int short_gate, int long_tail);
     void (*lock)(void *ctx, int trk, int param, int val);          /* LOCK_NONE = back to the knob */
     void (*bend)(void *ctx, int trk, int cents);                   /* the bend component, each chunk */
-    void (*punch)(void *ctx, uint32_t drum_mask, uint32_t mel_mask);   /* the live FX state changed */
     void (*midi)(void *ctx, uint8_t status, uint8_t d1, uint8_t d2);
     void (*step)(void *ctx, int trk, int step);                    /* UI playheads */
     void (*scene)(void *ctx, int scene);                           /* a scene started */
@@ -114,7 +78,7 @@ typedef struct {
     uint32_t off_at;                  /* samples left, Q8 (counted down; due under SEQ_DUE: seq.c) */
     uint32_t tag;
     uint8_t used;
-    uint8_t kind;                     /* OFF_NOTE: sink note_off; OFF_PUNCH: clear a punch_seq bit;
+    uint8_t kind;                     /* OFF_NOTE: sink note_off; (OFF_PUNCH: the throws, left out);
                                        * OFF_DRUM: sink drum_off (note = the sound + 1) */
     uint8_t note;                     /* the MIDI note echoed, 0 none */
 } seq_off_t;
@@ -152,25 +116,16 @@ typedef struct {                      /* one track's runtime (interrupt only) */
     uint16_t off_mask;                /* bit i: off[i].used (the scans skip a track with none) */
     uint8_t last_note[SN];            /* the notes sounding (step mode: one step at a time) */
     uint8_t act[NSC];                 /* the step's components in force: act[SC_x] = value + 1, 0 = absent */
-    uint8_t loop_on;                  /* a punch loop runs: steps loop_from .. loop_from + loop_span - 1 */
-    uint8_t loop_from, loop_span;
-    volatile uint8_t perc;            /* Play 2's GROUP (the UI's): 0 the engine's (a slice track drums, the rest
-                                       * melodic), 1 drums, 2 melodic: seq_is_perc (the throws, fills, the filter) */
-    uint16_t skip_pos;                /* the step the skips are for, 0xFFFF none */
-    uint16_t loop_pass, loop_grid_pass;   /* at the punch-in: the pass count, and the grid's pass (loop_release) */
-    uint16_t echo_gain;               /* the loop's velocity, Q8 (echo: x 0.7 a pass) */
     uint8_t stall_kind;               /* SC_PULSE or SC_HOLD while stall > 0 */
+    volatile uint8_t perc;            /* Play 2's GROUP (the UI's): 0 the engine's (a slice track drums, the rest
+                                       * melodic), 1 drums, 2 melodic: seq_is_perc (the master filter's groups) */
+    uint16_t skip_pos;                /* the step the skips are for, 0xFFFF none */
     uint8_t stall_p;                  /* the trick's step (a pulse plays it again) */
     volatile uint8_t bq_go, bq_f, bq_e;   /* a bar jump / loop queued for the next bar line: go to step bq_go (0xFF none), the loop bq_f .. bq_e (0 = all) */
     uint8_t nlast;                    /* notes in last_note[] */
     uint8_t last_step;                /* the step last_note[] came from */
     uint8_t last_vel, last_glide;     /* for retriggers (ratchets) */
     uint8_t ext_ticks;                /* external clock: ticks into this step */
-    uint8_t fill_on;                  /* a punch fill runs: the pattern's steps are silent */
-    uint8_t fill_i;                   /* the fill's note counter */
-    uint8_t fill_kind;                /* 1 build, 2 floor, 3 jumble: the counter restarts when it changes */
-    uint8_t nfill;                    /* synth fills: the pattern's distinct notes, sorted */
-    uint8_t fill_notes[16];
     uint8_t skip_note[SN];            /* notes live recording put on step skip_pos just before it plays (the key already sounded them):
                                        * that step does not sound them again */
     uint16_t skip_kit;                /* a kit's sounds (bit k: sound k + 1), the same */
@@ -272,10 +227,6 @@ typedef struct {
     uint32_t brain_phys[4];           /* the brain's keys down (bit note): the lowest is the chord's root */
     volatile uint32_t brain_chord;    /* the active chord: up to SN (4) MIDI notes in its bytes, ascending, 0 = none.
                                        * One aligned word, so the interrupt reads it whole (see pattern.h) */
-    /* punch-in */
-    uint32_t punch_keys;              /* bits NPUNCH_FX: held keys (set from the key ring, in the interrupt) */
-    uint8_t punch_tgt[NPUNCH_FX];     /* each held key's target: 0xFF = its octave's group, else one track */
-    uint32_t punch_seq;               /* from the punch track's steps */
     /* runtime */
     seq_trk_t t[NSEQT];
     kit_rt_t krt[NTRK][NDRUM];        /* the kit tracks' sounds' tricks (seq.c kit_step) */
@@ -316,8 +267,6 @@ typedef struct {
     uint8_t metro_beat;
     /* added runtime */
     volatile uint16_t kmute[NKITM];   /* the scene's kit sounds muted, per kit track (pattern.h scene_t) */
-    volatile uint8_t loop_free;       /* a loop throw let go: the track goes on from where the loop left it (0: back in
-                                       * time, where it would be had it never looped) */
     volatile uint8_t crop_dirty;      /* a queued loop was applied to a pattern: the main loop marks the project unsaved */
     volatile uint8_t pcue[NSEQT];     /* a pattern cued per track, 0xFF none */
     volatile uint8_t req_scene;       /* seq_set_scene: apply now, 0xFF none */
@@ -343,7 +292,6 @@ typedef struct {
     uint8_t cl_left;                  /* the loop's bar lines to come before it jumps back */
     uint8_t ext_six;                  /* external clock: ticks into the sixteenth */
     uint8_t brain_seen[4];            /* the BRAIN track's E1..E4 last read */
-    uint32_t punch_sent_d, punch_sent_m;
     uint8_t rec_note[8], rec_dest[8], rec_step[8];   /* live record: key, track * NPATT + pattern, step at note-on */
     volatile uint8_t rec_replace;     /* live record replaces: the steps the playhead passes on rec_target are
                                        * cleared, unless written in this pass (the UI's MODE) */
@@ -431,17 +379,8 @@ void seq_maestro_record(seq_t *s, int trk, const uint8_t *notes, int n);   /* th
 /* a key on the BRAIN track: the lowest key held is the chord's root, its pitch class against the key's tonic
  * (in the octave of middle C) sets the degree; the link track plays the key as pressed, in parallel */
 void seq_brain_key(seq_t *s, int note, int on);
+int seq_is_perc(const seq_t *s, int trk);   /* a kit, or a synth track in the drums group (seq_trk_t perc) */
 int seq_brain_root(const seq_t *s);   /* the note the degree stands for: the key that sets it */
-/* a punch-in key: fx = the bit (0..11 the percussive octave, 16..27 the melodic one); target_trk -1 = every
- * track of that octave's group, t = that track only (the bit is moved to the track's own octave). With rec on
- * while playing the key is recorded into the PUNCH track's pattern. The latch (PUNCH track E1) is the UI's:
- * it sends on / off as the latched state changes */
-void seq_punch_key(seq_t *s, int fx, int on, int target_trk);
-int punch_group_of(const seq_t *s, int trk);        /* 0 percussive (a kit, or a synth track in the drums group), 1 melodic */
-int seq_is_perc(const seq_t *s, int trk);           /* a kit, or a synth track in the drums group (seq_trk_t perc) */
-uint32_t seq_punch_mask(const seq_t *s, int trk);   /* the 12 PX_* bits in force on track trk now (held keys aimed at
-                                                     * it or its group, and the sequenced ones); the engine's per-track
-                                                     * view, finer than the two masks the punch sink gets */
 
 /* the MOD track. A lane plays from its first value: at a step with a value a step lane sets it, a glide lane sets it
  * and ramps to the lane's next value (in this pass) over the steps between; past the last value it holds; before the

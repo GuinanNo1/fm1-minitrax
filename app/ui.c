@@ -3,7 +3,7 @@
  * Part of the unity build, after pages.c; the host simulator includes it too. The gestures are the OP-XY
  * notebook's, with HOME as shift and a held step as "what is on it":
  *
- *   HOME   Arrange (again: Song); held: HOME + key = punch-in fx, + step + white key = a component (black
+ *   HOME   Arrange (again: Song); held: HOME + step + white key = a component (black
  *          key = its value), + REC undo, + PLAY redo, + SELECT tempo, + K1 fine tempo, + PRESETS scene,
  *          + white key on Arrange = the scene at the end of track 1's pattern, + black key on Mix = mute
  *   SEQ    Steps (page 2 Bar)      EDIT Engine (Play; a drum key's pages)   ENV Envelope (filter envelope)
@@ -1160,19 +1160,11 @@ static void step_toggle(int i)
         step_fresh_if_empty(st);
         step_say(s, kit_has(st, ui.dsound + 1));
     } else if (step_empty(st)) {
-        uint8_t one = 0, two[2];
-        if (trk == AUX_PUNCH) {
-            if (!ui.rem_fx) {
-                say_no_bb(S_NO_EFFECT_YET, S_CHOOSE_ONE_ON_EDIT_FIRST);
-                return;
-            }
-            one = ui.rem_fx;
-        } else if (pl_type(trk) == PL_RAND)
+        uint8_t one = 0;
+        if (pl_type(trk) == PL_RAND)
             one = ui.nrem ? ui.rem[0] : 60;      /* (a random slot's note only sets its register: the pitch is drawn) */
-        two[0] = one;
-        two[1] = (uint8_t)(((one - 1) ^ PX_MEL) + 1);   /* (the throw at both groups: white 16 on Throws) */
         if (one)
-            step_set_notes(st, two, trk == AUX_PUNCH && ui.px_mode & PXB_ON ? 2 : 1, 100);
+            step_set_notes(st, &one, 1, 100);
         else
             step_set_notes(st, ui.rem, ui.nrem ? ui.nrem : 1, 100);
         step_say(s, 1);
@@ -1196,8 +1188,6 @@ static void step_length_to(int j)
         return;
     if (step_empty(st)) {                        /* an empty one: added, from here to there */
         step_toggle(ui.held_first);
-        if (step_empty(st))
-            return;                              /* (THROW with no effect yet: said) */
     }
     undo_keep();
     st->len = (uint8_t)step_len_code((e - s + 1) * 4);
@@ -2035,56 +2025,6 @@ static void chord_del(int note)
             return;
         }
 }
-/* the throws on the keys (Throws, the THROW track): the lower octave the drums', the upper the melodic tracks'. White
- * 16 throws at both: held, for the throws under the hand (one held already gets the other group too); tapped, until it
- * is tapped again. ui.px_held: the keys down, as their throws' bits */
-static uint32_t px_both(uint32_t m) { return ui.px_mode & (PXB_ON | PXB_HELD) ? m | (m & 0xFFFu) << 16 | m >> 16 : m; }
-static void punch_sync(uint32_t was)             /* the keys' throws from WAS to what is held now (a latched one stays) */
-{
-    const uint32_t now = px_both(ui.px_held), d = (was ^ now) & ~ui.punch_latched;
-    for (int fx = 0; fx < 32; fx++)
-        if (d >> fx & 1u)
-            engine_punch(fx, now >> fx & 1u, -1);
-}
-static void punch_key(int k, int on)
-{
-    const int fx = punch_of_key(k);
-    const uint32_t was = px_both(ui.px_held);
-    if (k == PXB_KEY) {
-        if (on) {
-            ui.px_mode = (uint8_t)((ui.px_mode & PXB_ON) | PXB_HELD | (ui.px_held ? PXB_USED : 0));
-            ui.px_ms = plat_ms();
-        } else {
-            if (!(ui.px_mode & PXB_USED) && plat_ms() - ui.px_ms < 400u) {
-                ui.px_mode ^= PXB_ON;
-                say("BOTH GROUPS", ui.px_mode & PXB_ON ? "on" : "off");
-            }
-            ui.px_mode &= PXB_ON;
-        }
-        punch_sync(was);
-        return;
-    }
-    if (fx < 0)
-        return;
-    if (!on) {
-        ui.px_held &= ~(1u << fx);
-        punch_sync(was);
-        return;
-    }
-    ui.rem_fx = (uint8_t)(fx + 1);
-    ui.px_mode |= ui.px_mode & PXB_HELD ? PXB_USED : 0;
-    if (proj.trk[AUX_PUNCH].par[TP_E1]) {            /* latch: a press starts it, the next ends it (both groups': one of
-                                                      * them off yet, both on) */
-        const uint32_t m = px_both(1u << fx), off = (ui.punch_latched & m) == m;
-        for (int i = 0; i < 32; i++)
-            if (m >> i & 1u && (ui.punch_latched >> i & 1u) == off)
-                engine_punch(i, !off, -1);
-        ui.punch_latched = off ? ui.punch_latched & ~m : ui.punch_latched | m;
-        return;
-    }
-    ui.px_held |= 1u << fx;
-    punch_sync(was);
-}
 /* a song slot inserted at (added) or deleted from AT while the song plays: the slot playing keeps playing (a deleted
  * one: the slot now in its place comes at the bar line, for all its bars; bar_end stays put while song_rep > 1) */
 static void song_edited(int at, int added)
@@ -2169,7 +2109,7 @@ static int scene_hold(int w)
 }
 static void track_select(int t)
 {
-    const int was_mod = mod_sel(), was_thr = proj.trk_sel == AUX_PUNCH, on_edit = page_group(ui.page) == G_EDIT;
+    const int was_mod = mod_sel();
     if (t != AUX_MOD)
         t = (t % NALLTRK + NALLTRK) % NALLTRK;
     if (t == proj.trk_sel)
@@ -2199,17 +2139,13 @@ static void track_select(int t)
         if (was_mod && ui.page == P_MOD)         /* off the MOD track: the page it was reached from (#54: LFO, past
                                                   * MOD with ALGORITHM, came out on Steps) */
             ui.page = ui.mod_from > P_SONG && ui.mod_from != P_MOD ? ui.mod_from : P_STEPS;
-        if ((ui.page == P_THROWS || ui.page == P_NOFX) && ui.alg_from)   /* the last track had no such page: the one turned from (#129) */
+        if (ui.page == P_NOFX && ui.alg_from)   /* the last track had no such page: the one turned from (#129) */
             ui.page = ui.alg_from;
-        else if (was_thr && ui.page == P_THROWS && ui.thr_edit)   /* off the THROW track: EDIT's pages again */
-            ui.page = P_ENGINE;
         ui.alg_from = 0;
-        if (t == AUX_PUNCH)
-            ui.thr_edit = (uint8_t)on_edit;
         g = page_group(ui.page);
         if (grp_index(ui.page) < 0) {
             const uint8_t pg = (uint8_t)grp_page(g, 0);
-            if (pg == P_THROWS || pg == P_NOFX)
+            if (pg == P_NOFX)
                 ui.alg_from = ui.page;
             ui.page = pg;
         }
@@ -2231,7 +2167,7 @@ static void track_select(int t)
         ui.dsound = 0;
 }
 /* ALGORITHM (and PRESETS on Mix) through the tracks the page has: Mix its strips (T1-T8, FX I, FX II), every other
- * page the tracks that play (T1-T8, the conductor, the throws) */
+ * page the tracks that play (T1-T8, the conductor) */
 static void track_step(int e)
 {
     static const uint8_t SEQT[8] = {0, 1, 2, 3, 4, 5, 6, 7};   /* MiniTraxFM: the eight tracks, nothing else */
@@ -2282,21 +2218,6 @@ static void keyboard_down(int k)
         chord_remember(key_note(k));
         if (srec)
             step_rec_key(key_note(k));
-        return;
-    }
-    if (trk == AUX_PUNCH) {
-        ui.kmode[k] = KM_PUNCH;
-        punch_key(k, 1);
-        if (srec) {                              /* (both groups': the other's too, on the step the keys write; white 16
-                                                  * pressed after them, theirs) */
-            const uint32_t m = px_both(k == PXB_KEY ? ui.px_held : punch_of_key(k) >= 0 ? 1u << punch_of_key(k) : 0);
-            int down = ui.srec_down + (k != PXB_KEY);
-            for (int i = 0; i < 32; i++)
-                if (m >> i & 1u)
-                    step_rec_key(i + 1);
-            if (m)
-                ui.srec_down = (uint8_t)down;    /* (the keys down, not the throws) */
-        }
         return;
     }
     if (is_aux(trk))
@@ -2698,12 +2619,6 @@ static void key_down(int k)
                                                   * job of their own) */
         return;
     }
-    if (p == P_THROWS && trk != AUX_PUNCH) {     /* the throws' page: the keys fire them (punch_key; the THROW track's
-                                                  * keys, below, write steps too) */
-        ui.kmode[k] = KM_PUNCH;
-        punch_key(k, 1);
-        return;
-    }
     if (p >= P_MASTER) {                         /* (the master pages, Setup: the keys play) */
         keyboard_down(k);
         return;
@@ -2750,7 +2665,7 @@ static int key_plays(int k, int *tr, int *nt)
             return 0;
         if (p == P_GLFO && ((w >= 0 && w < NDRUM + 1) || (b >= 0 && b < NTRK)))
             return 0;
-        if (p == P_ARRANGE || p == P_SONG || p == P_MOD || p == P_THROWS)
+        if (p == P_ARRANGE || p == P_SONG || p == P_MOD)
             return 0;
         if (steps_page(p) && is_seqt(trk) && free_keys()) {
             /* (free play: keyboard_down's) */
@@ -2851,11 +2766,6 @@ static void key_up(int k)
         ui.touched = -1;
         break;
     }
-    case KM_PUNCH:
-        punch_key(k, 0);
-        if (ui.rec_armed && !playing() && trk == AUX_PUNCH && !home_held() && k != PXB_KEY)
-            step_rec_key_up();
-        break;
     case KM_BRAIN:
         engine_brain_key(ui.knote[k], 0);
         chord_del(ui.knote[k]);
@@ -2917,16 +2827,14 @@ static void page_button(int b)
                                                        * again) */
         track_select(ui.last_inst);
     if (is_aux(sel_trk()) && (b == B_ENV || b == B_LFO))
-        track_select(ui.last_inst);              /* (the conductor, the throws have no such page: the track
+        track_select(ui.last_inst);              /* (the conductor has no such page: the track
                                                   * played last, as Mix's FX strips do) */
     if (b == B_ENV && is_midi(sel_trk()))
         say_no_bb(S_NO_ENVELOPE, S_ON_A_MIDI_TRACK);
     for (uint32_t i = 0; i < NPAGE_BTN; i++)
         if (PAGE_BTN[i].btn == b) {
             const int on = page_group(ui.page) == (int)i, last = ui.pg_last[i & 7u];
-            ui.alg_from = 0;                         /* (Throws, if it comes, by hand: ALGORITHM stays on it) */
-            if (sel_trk() == AUX_PUNCH)
-                ui.thr_edit = b == B_EDIT;
+            ui.alg_from = 0;                         /* (P_NOFX, if it comes, by hand: ALGORITHM stays on it) */
             if (b != B_HOME && !on && last && page_group(last) == (int)i && grp_index(last) >= 0) {
                 ui.page = (uint8_t)last;             /* the button's page last turned to, if the track has it; on one of
                                                       * its pages, its first. HOME: always Arrange, then Song */
@@ -3203,13 +3111,13 @@ static void pattern_pick(int trk, int p)
     ui.bar = 0;
     mark_dirty();
 }
-/* the pattern's notes N semitones up or down: a kit's (its sounds) and THROW's (effects) not, and nothing when a note
+/* the pattern's notes N semitones up or down: a kit's (its sounds) not, and nothing when a note
  * would leave MIDI's range. 1: moved. ms: the undo's run (0: a stage of its own) */
 static int pattern_shift(int t, int n, uint32_t ms)
 {
     int pt = cur_pat(t);
     tpat_t *tp;
-    if (!is_seqt(t) || is_drum(t) || t == AUX_PUNCH) {
+    if (!is_seqt(t) || is_drum(t)) {
         say_no_bb(n % 12 ? S_NO_TRANSPOSE : S_NO_OCTAVES, is_drum(t) ? S_ON_A_KIT : S_ON_THIS_TRACK);
         return 0;
     }
@@ -3565,8 +3473,6 @@ static void aux_knob(int trk, int k, int32_t e)
         return;
     if (trk == AUX_BRAIN)
         hi = p == TP_E2 ? 11 : p == TP_E3 ? NBS - 1 : p == TP_BSNAP ? 1 : 8;   /* key, scale, snap; link and FOLLOW: off, T1-T8 */
-    else if (trk == AUX_PUNCH)
-        hi = 1;
     set_tp(trk, p, clampi(par[p] + e, 0, hi));
 }
 /* ---------------------------------------------------------- the MOD track --- */
@@ -4268,10 +4174,10 @@ static __attribute__((noinline)) int knob_reset(int k)
                                          : is_fx(st) ? tp_info_par(TP_LEVEL, par)->def : 127;   /* (100 %, as a
                                                                   * new track's: insert 1 went to 79 %, #112) */
         slot_put(sp, j, v);
-    } else if (pg == P_MASTER || pg == P_MFILT || pg == P_MASTER3 || (pg == P_THROWS && k > 0)) {
+    } else if (pg == P_MASTER || pg == P_MFILT || pg == P_MASTER3) {
         const int m = mst_m(pg, k);
         master_to(m, project_master_def(m));
-    } else if (pg == P_SENDS || (pg >= P_ENGINE && pg <= P_MIX && pg != P_THROWS &&
+    } else if (pg == P_SENDS || (pg >= P_ENGINE && pg <= P_MIX &&
                                  (!is_aux(trk) || pg == P_MIX))) {   /* a track's parameter (as knob_do finds it) */
         if (pg == P_SENDS)
             trk = inst_trk();
@@ -4352,12 +4258,6 @@ static void knob_do(int k, int32_t e)
     case P_STATUS:  debug_knob(k, e); return;
     case P_GLFO:    glfo_knob(k, e); return;
     case P_VOICES:  return;
-    case P_THROWS:
-        if (k == 0)
-            set_tp(AUX_PUNCH, TP_E1, clampi(proj.trk[AUX_PUNCH].par[TP_E1] + (e > 0 ? 1 : -1), 0, 1));
-        else
-            master_knob(k, e);
-        return;
     default:
         break;
     }
@@ -4486,8 +4386,6 @@ static void presets(int32_t e)
             set_tp(trk, q, (par[q] + d + n) % n);
             say_bs(S_FILTER, tp_info_par(q, par)->names[par[q] % n]);
         }
-        break;
-    case P_THROWS:
         break;
     case P_MOD: {                                /* the lane picked: its next shape (round: step, linear, ease in,
                                                   * ease out, smooth) */
@@ -4749,8 +4647,6 @@ static void list_change_do(int32_t e)
                 proj.rsv[b->rsv] |= b->bit;
             else
                 proj.rsv[b->rsv] &= (uint8_t)~b->bit;
-            if (id == A_LOOP_FREE)
-                seq.loop_free = (uint8_t)((proj.rsv[2] & LOOP_FREE) != 0);
             mark_dirty();
             if (id == A_AUTOSAVE && !playing() && proj_slot < NPROJ)
                 save_project(proj_slot);
@@ -6571,7 +6467,7 @@ static void save_key(int k)
     int w = ui.knote[k];
     if (w > 15)
         return;
-    if (ui.page >= P_ENGINE && ui.page <= P_PLAYERS3 && ui.page != P_THROWS && !is_aux(sel_trk())) {
+    if (ui.page >= P_ENGINE && ui.page <= P_PLAYERS3 && !is_aux(sel_trk())) {
         act_save_preset(w);
         return;
     }
@@ -6953,22 +6849,6 @@ static void leds(void)
                     k |= 1u << BLACK_K[i];
                 else if (st == MIX_ON)
                     mid |= 1u << BLACK_K[i];
-            }
-        }
-        if (!glo_mutes() && (ui.page == P_THROWS || trk == AUX_PUNCH)) {   /* the throws in effect */
-            for (i = 0; i < 24; i++) {
-                int fx = punch_of_key((int)i);
-                if (fx >= 0 && (fx < PX_MEL ? (eng_punch_drum >> fx & 1u) : (eng_punch_mel >> (fx - PX_MEL) & 1u)))
-                    k |= 1u << i;
-                else if (fx >= 0 && !steps_page(ui.page))   /* (a key that throws: the glow) */
-                    dim |= 1u << i;
-            }
-            if (!steps_page(ui.page)) {          /* (the top key: both groups; lit while held, blinking while tapped on;
-                                                  * on Steps it is step 16) */
-                if (ui.px_mode & PXB_HELD || (ui.px_mode && (plat_ms() / 250u & 1u)))
-                    k |= 1u << PXB_KEY;
-                else
-                    dim |= 1u << PXB_KEY;
             }
         }
     }
@@ -7731,11 +7611,6 @@ static void speak_dump(void)
             sp_text(comp_val_text(c, (int)SK_VAL(3u, (uint32_t)m), vt));
             sp_print("MSG", sp_buf);
         }
-    for (int i = 0; i < NPUNCH; i++) {
-        sp_n = 0;
-        sp_text(PUNCH_NAME[i]);
-        sp_print("MSG", sp_buf);
-    }
     sp_front(1);
     sp_print("WHERE", sp_buf);
     lst.open = keep_lst;

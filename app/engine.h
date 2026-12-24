@@ -67,7 +67,6 @@ void engine_key(int trk, int note, int on, int vel);     /* a key through the se
 int engine_key_heard(int note);                          /* the note that key's last press played (through the conductor), -1
                                                           * not played yet: the main loop can be ahead of the render */
 void engine_keys_off(int trk);
-void engine_punch(int fx, int on, int target_trk);
 void engine_brain_key(int note, int on);
 void engine_master(int p, int val);
 int engine_fx_room(int slot);                            /* the send's memory holds its effect (fx.h fx_room) */
@@ -95,10 +94,7 @@ void engine_scene(int scene, int when);                  /* a scene: now (seq_se
 
 /* drum tracks (engine drumline): the Filter page's five values reach drumline_filter(). With TP_FTYPE
  * FT_DYNAMIC the knobs mean low cut = TP_CUT, compression = TP_RES, drive = TP_FENV, hi cut = TP_KTRK; any
- * other type turns the dynamic filter off. The warble throw (PX_WARBLE) on a drum track forces the dynamic
- * filter on with its low cut raised (PUNCH_HP), the other three as the knobs (or neutral when the track's
- * type is not dynamic), and sets perf_t.hp for the synth's sake. */
-#define PUNCH_HP 90
+ * other type turns the dynamic filter off. */
 
 /* MIDI's channels (from 0): each track on its own (TP_CHAN, tp_midi_ch: T1 on 0 ... T8 on 7 unless set); FX I and
  * FX II on 8 and 9, the master and the scenes on 10, while no track is set to them; any other channel no track is
@@ -129,7 +125,6 @@ extern volatile uint16_t eng_quiet;                      /* blocks in a row the 
 extern volatile uint32_t eng_guard_count;
 extern volatile uint8_t eng_usb_stereo;            /* Setup's USB AUDIO stereo: tracks 1..8 not sent (no taps) */
 extern volatile uint16_t eng_heals;                      /* NaNs caught in the mix: the states cleared */
-extern volatile uint32_t eng_punch_drum, eng_punch_mel;  /* the FX in effect */
 extern volatile float eng_pump_db;                       /* the master's pump: its duck now, dB (the Master out page) */
 extern volatile float eng_clip;                          /* the master's CLIP: how deep into its knee now, 0..1 (Master EQ) */
 extern volatile uint8_t eng_scene_now, eng_scene_cue;
