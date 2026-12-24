@@ -19,6 +19,6 @@ expect dirty 1
 reboot
 wait 400
 tap GLO
-turn SELECT 8
+turn SELECT 6
 wait 100
 shot aoff_after_reboot.png

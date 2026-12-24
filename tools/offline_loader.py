@@ -5,6 +5,7 @@
 
     python3 tools/offline_loader.py OUT.html
 """
+import re
 import sys
 from pathlib import Path
 
@@ -16,10 +17,54 @@ web = M.SRC / "app" / "web"
 extras = ("const EXTRAS = (() => {\n" +
           M.strip_module((web / "samples" / "loom_samples.js").read_text(encoding="utf-8")) + "\n" +
           (web / "backup" / "extras.js").read_text(encoding="utf-8") + "})();")
-note = ("<b>A converted song</b> (a <code>.mtx</code> file) loads with Restore. Press <b>SEL</b> on the FM-1 when it asks; the "
-        "samples follow, so leave it connected until this page says it is done. It is for MiniTraxFM standard, not the SD version.")
 conf = M.base_site.read_conf(M.SRC / "app" / "fm1.toml")
-page = M.base_site.tool_pages(M.SRC / "app", conf, {"NAME": M.NAME, "EXTRAS_JS": extras, "EXTRA": "\n  <li>" + note + "</li>",
-                                                  "TERMINAL": "The songs are made from Circuit Tracks packs by the converter (tools/ct2mtx)."})["backup/index.html"]
+page = M.base_site.tool_pages(M.SRC / "app", conf, {"NAME": M.NAME, "EXTRAS_JS": extras, "EXTRA": "", "TERMINAL": ""})["backup/index.html"]
+
+
+def sub(old, new):
+    global page
+    if old not in page:
+        sys.exit(f"offline_loader: base/web/backup/index.html no longer has {old!r}")
+    page = page.replace(old, new)
+
+
+# the page's words: a song loaded, where the site's page has a backup restored
+sub(f"<title>Backup · {M.NAME}</title>", f"<title>Load a song · {M.NAME}</title>")
+sub(f"<h1>Back up {M.NAME}</h1>", f"<h1>Load a song onto {M.NAME}</h1>")
+page, n = re.subn(r'<p class="lede">.*?</p>', '<p class="lede">Put a converted song (a <b>.mtx</b> file) on an FM-1 that runs MiniTraxFM '
+                  'standard. It is not for the SD version. Connect the FM-1 with a USB cable and use Chrome or Edge.</p>', page, count=1, flags=re.S)
+load = re.search(r'<section class="card" aria-labelledby="rh">.*?</section>\n', page, re.S)
+save = re.search(r'<section class="card" aria-labelledby="bh">.*?</section>\n\n?', page, re.S)
+if not (n and load and save):
+    sys.exit("offline_loader: base/web/backup/index.html has changed")
+new = re.sub(r"<p>This puts a backup back.*?</p>", "<p>The song <b>replaces the projects, presets and samples</b> on the FM-1. Stop "
+             "MiniTraxFM first. When its screen asks <b>RESTORE FROM USB?</b>, press <kbd>SEL</kbd> to load the song, or "
+             "<kbd>HOME</kbd> to keep what you have. Leave the FM-1 connected until this page says Done, then press "
+             "<kbd>PLAY</kbd>.</p>", load.group(), count=1, flags=re.S)
+page = page.replace(load.group(), "").replace(save.group(), new + "\n" + save.group())
+sub('<h2 id="rh">Restore</h2>', '<h2 id="rh">Load a song</h2>')
+sub("Choose a backup&hellip;", "Choose a song&hellip;")
+sub('type="button" disabled>Restore</button>', 'type="button" disabled>Load song</button>')
+sub('<h2 id="bh">Back up</h2>', '<h2 id="bh">Save what is on the FM-1 (optional)</h2>')
+sub('type="button">Back up</button>', 'type="button">Save to a file</button>')
+sub("  <li>A backup doesn't hold the button calibration: it belongs to the FM-1.</li>\n", "")
+sub("either what was there or\n    the backup, never a mix.", "either what was there or\n    the song, never a mix.")
+sub("Ready to restore. Stop ${esc(FW.name)} first, then press Restore.", "Ready. Stop ${esc(FW.name)} first, then press Load song.")
+sub("Sending the backup", "Sending the song")
+sub("Press <kbd>SEL</kbd> to restore, or", "Press <kbd>SEL</kbd> to load the song, or")
+sub("`Restored. Now sending", "`The song is on. Now sending")
+sub("restored the backup and", "loaded the song and")
+sub("restored the backup, but not", "loaded the song, but not")
+sub("Restore again to send them.", "Press Load song again to send them.")
+sub("Not restored.", "Not loaded.")
+sub("then press Restore again.", "then press Load song again.")
+sub("Press Restore again,", "Press Load song again,")
+sub("Press Back up or Restore again.", "Press Load song again.")
+sub("Choose a ${esc(FW.name)} backup (.${esc(FW.ext)}) instead.", "Choose a converted song (.${esc(FW.ext)}) instead.")
+sub("Press Back up again", "Press Save to a file again")
+sub("This file is not a ${NAME} backup.", "This file is not a song for ${NAME} standard.")
+sub("This backup is", "This file is")
+sub("in this backup are damaged", "in this file are damaged")
+page = re.sub(r"\n  <li></li>", "", page)
 Path(sys.argv[1]).write_text(page, encoding="utf-8")
 print(f"{sys.argv[1]}: {len(page)} bytes")

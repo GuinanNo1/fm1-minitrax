@@ -179,8 +179,8 @@ Count the white keys 1 to 16 from the left, and the black keys 1 to 11. "Hold **
 | play a sample | On a drum track, press **EDIT**, press a black key and turn the sample knob. |
 | load a pack's samples | Convert the pack and load it ([Getting a pack on](#getting-a-pack-on)): its samples come with it. |
 | change the filter | Press **ENV** and turn **SELECT** to Filter. **PRESETS** changes the filter type. |
-| give a sound some character | Press **FX** for the Character page. **PRESETS** changes the type (drive, fold, crush, ring, tilt, tape, sampler), and the knobs set its amount, tone and mix. |
-| use the effects | Press **FX** and turn **SELECT** to Sends, the track's sends. Keep turning to reach FX I and FX II, where **PRESETS** picks the effect. |
+| give a sound some character | Press **FX** and turn **SELECT** to Insert 1, the seventh page. **PRESETS** changes the type (drive, fold, crush, ring, tilt, tape, sampler), and the knobs set its amount, tone and mix. |
+| use the effects | Press **FX**: a knob a track, how much of it goes to the reverb. Turn **SELECT** for the drums, then for the delay. **PRESETS** steps through the Circuit Tracks' 8 reverbs or 16 delays. Keep turning to reach Reverb and Delay, with their own knobs. |
 | play | Press **PLAY**: every track starts from step 1. On Steps or Bar, hold **SEQ** and press **PLAY** to start from the bar on screen. |
 | record live | Hold **REC** and press **PLAY**. Recording starts from step 1 straight away (after the count-in, if you set one). With COUNT on "on note", nothing moves until you play: your first note lands on step 1. |
 | record while playing | While it plays, hold **REC** and play: it records for as long as you hold **REC**. Hold **REC** and press **PLAY** to keep recording on. |
@@ -217,7 +217,7 @@ Count the white keys 1 to 16 from the left, and the black keys 1 to 11. "Hold **
 | **SEQ** | Opens Steps; page 2 is Bar. Hold it on Steps and the keys play the track and set what a step writes (**PRESETS** sets the track's sound, and **OCT** moves the whole pattern an octave). Hold it on Bar and black keys 1 to 4 jump to a bar or loop bars. Hold it on Steps or Bar and press **PLAY** to start from the bar on screen. |
 | **EDIT** | Opens Engine. Page 2 is Play and page 3 is Play 2 (the octave). The knit and rayon engines have a page 4, Sub, with the engine's second set of knobs. A sample track in a loop mode has its Loop page second. On a drum track, page 2 holds the key's random, pan and volume, and page 3 its sends. On the conductor, the pages are its key, the routing and Follow. |
 | **ENV** | Opens Envelope (on a drum track: lag, attack, random, length), then Filter, then the filter's envelope. |
-| **FX** | Opens Character, the track's own effect. Next come Sends, the track's sends to FX I and FX II, and then FX I and FX II, the two effects. |
+| **FX** | Opens the sends, a knob a track: the synths' to the reverb, then the drums', the synths' to the delay, and the drums'. Next come Reverb and Delay, the two effects, and then the track's own two, Insert 1 and Insert 2. |
 | **LFO** | Opens LFO. Page 2 has the type's fourth and fifth knobs. |
 | **ARP** | Opens Players. With the arp, page 2 has its second set of knobs and page 3 is hold. |
 | **GLO** | Opens the mixer (four pages). Turn **SELECT** for Master EQ, Master color, Master out, LFO (the shared LFO) and Setup. |
@@ -996,7 +996,9 @@ under **SEQ**.
   You can also throw from any track. The last page of **FX**, Throws, has the same keys and the latch.
 
 - **FX I** and **FX II** are a send effect each: chorus, delay, lofi, phaser or reverb, each with four knobs. To
-  reach them from any track, press **FX** and turn **SELECT**. **PRESETS** picks the effect. The **SEL** list has
+  reach them from any track, press **FX** and turn **SELECT**. In MiniTraxFM, FX I is the delay and FX II the reverb.
+  **PRESETS** steps through the Circuit Tracks' reverbs and delays, and the **SEL** list picks another effect. A drum
+  track's send knob moves all its keys together; **EDIT**'s Sends page has each key's own. The **SEL** list also has
   its high-pass and low-pass and, on FX I, the send into FX II. On a delay, it also has **PING WIDTH**, which sets
   how far apart the echoes bounce. At 127, as in a new project, they go hard left and right. At 0, they sit in the
   center. In a new project, the high-passes keep the lows dry: the echoes start at about 130 Hz and the reverb at
@@ -1362,10 +1364,10 @@ user preset.
 | ENV, drum track, SELECT | Filter | the key's cutoff | reso | env | drive | black: the key; PRESETS: the type |
 | ENV, drum track, SELECT twice | Kit env | lag | attack | random | length | play |
 | ENV, drum track, SELECT 3 times | Kit filter | low cut | comp | drive | hi cut | play; PRESETS: on or off |
-| FX | Character | type | amount | tone | mix | play; PRESETS: the type |
-| FX, SELECT | Sends | fx I | fx II | pan | level | play |
-| FX, SELECT twice | FX I, FX II | the effect's four | | | | play; PRESETS: the effect (and the reverb's mode) |
-| FX, SELECT four times | Throws | latch | | | | low: drum throws, high: melodic throws |
+| FX | Reverb send | SYN1, then DRUM1 | SYN2, DRUM2 | MIDI1, DRUM3 | MIDI2, DRUM4 | play; PRESETS: the reverb |
+| FX, SELECT twice | Delay send | SYN1, then DRUM1 | SYN2, DRUM2 | MIDI1, DRUM3 | MIDI2, DRUM4 | play; PRESETS: the delay |
+| FX, SELECT four times | Reverb, Delay | the effect's four | | | | play; PRESETS: the reverb or the delay |
+| FX, SELECT six times | Insert 1, Insert 2 | the effect's three | | | mix | play; PRESETS: the effect |
 | LFO | LFO | type | the type's three | | | play |
 | LFO, SELECT | LFO 2 | the type's fourth and fifth | | | | play |
 | ARP | Players | player | its first | its second | its third | play, through the player (random: Players 2 has its randomization, Players 3 the octaves down and up) |

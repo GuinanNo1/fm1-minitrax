@@ -41,9 +41,11 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(REPO, "tools"))
 import ctpack  # noqa: E402
+import fxmap  # noqa: E402
 import knitmap  # noqa: E402
 import pool  # noqa: E402
-from consts import TP, DP, tp_drum, DM_SAMPLE, PM_CHOKE1, SC_MULTIPLY, NSTEP, NPATT, NSCENE, NSONG, NDRUM, SN, \
+from consts import TP, DP, tp_drum, DM_SAMPLE, PM_CHOKE1, SC_MULTIPLY, AUX_FX1, AUX_FX2, \
+    RV_LUSH_S, NSTEP, NPATT, NSCENE, NSONG, NDRUM, SN, \
     NSMP_FACT_HOST, TS_HALF, TS_1, TS_2, TS_4, VM  # noqa: E402
 import sampleio as sio  # noqa: E402
 import loom_samples as ls  # noqa: E402
@@ -630,6 +632,12 @@ def sound_lines(pr, slot_to, peaks, key_maps, rep):
         out += [f"param {t + 1} {TP.LEVEL} {fader(lv * gains[t])}", f"param {t + 1} {TP.PAN} {max(0, min(127, pn))}",
                 f"param {t + 1} {TP.SEND1} {fx.delay_sends[send_ix[t]] if not fx.fx_bypass else 0}",
                 f"param {t + 1} {TP.SEND2} {fx.reverb_sends[send_ix[t]] if not fx.fx_bypass else 0}"]
+    # the project's reverb (FX II) and delay (FX I): the values it stores, as near as MiniTraxFM's come
+    size, decay, damp = fxmap.reverb(fx.reverb_type, fx.reverb_decay, fx.reverb_damping)
+    dly = fxmap.delay(fx.delay_time, fx.delay_sync, fx.delay_feedback, fx.delay_width, max(40, min(240, ncs.timing.tempo)))
+    out += [f"param {t + 1} {p} {v}" for t, ps in (
+        (AUX_FX2, ((TP.S1X1, RV_LUSH_S), (TP.CAMT, size), (TP.CTONE, decay), (TP.S1X2, damp))),
+        (AUX_FX1, ((TP.CAMT, dly[0]), (TP.CTONE, dly[1]), (TP.S1X1, dly[2]), (TP.S1X2, dly[3])))) for p, v in ps]
     # drum 1-4: key 1 the track's sample, keys 2.. the flips its steps pick
     for d in range(4):
         t = 4 + d
@@ -667,8 +675,10 @@ def sound_lines(pr, slot_to, peaks, key_maps, rep):
                     f"param {t + 1} {tp_drum(k, DP.VOLUME)} {vol}",
                     f"param {t + 1} {tp_drum(k, DP.PAN)} {max(0, min(127, cfg.pan))}",
                     f"param {t + 1} {tp_drum(k, DP.DECAY)} {max(1, min(127, cfg.decay))}",
-                    f"param {t + 1} {tp_drum(k, DP.MODE)} {PM_CHOKE1}",
-                    f"param {t + 1} {tp_drum(k, DP.SEND1)} {fx.delay_sends[2 + d] if not fx.fx_bypass else 0}",
+                    f"param {t + 1} {tp_drum(k, DP.MODE)} {PM_CHOKE1}"]
+        # its sends on every key, the ones without a sample too: FX's page shows the key with the most
+        for k in range(NDRUM):
+            out += [f"param {t + 1} {tp_drum(k, DP.SEND1)} {fx.delay_sends[2 + d] if not fx.fx_bypass else 0}",
                     f"param {t + 1} {tp_drum(k, DP.SEND2)} {fx.reverb_sends[2 + d] if not fx.fx_bypass else 0}"]
         if keys:
             nm = (pr_sample_name(d, default, slot_to) or TRACK_NAMES[t]).replace(" ", "_")[:11]

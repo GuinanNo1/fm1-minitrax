@@ -28,6 +28,7 @@ replaced or left out, every patch and what was approximated), and with `--wav` a
 | a chain | one pattern when its patterns fit 64 steps; a longer one is laid out in 4-bar blocks |
 | scenes and the scene chain | scenes (up to 32) and the song (up to 64 parts). PLAY plays the song from any page; every part starts all tracks from step 1, as a Circuit scene does |
 | tempo, swing, mixer levels, pans, reverb and delay sends | tempo, the swing groove, track levels and pans, the FX II (reverb) and FX I (delay) sends |
+| the reverb's and the delay's settings | the nearest lush S reverb and synced delay (`fxmap.py`, from what a Circuit Tracks was measured to do) |
 | 64 projects | the three MiniTraxFM slots: `--projects` picks them, else the first three with notes |
 
 ## Checking a conversion
