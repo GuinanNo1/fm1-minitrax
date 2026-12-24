@@ -5714,7 +5714,7 @@ static void draw_roll(int trk)
         if (pc == 0) {
             cv_rect(PR_X - 4, y + rh - 1, 16 * PR_CW + 4, 1, K_DIM);
             note_name(n, t);
-            text_r(PR_X - 6, y + rh - 12, &FONT_XS, t, K_TEXT);
+            text_r(PR_X - 6, y + rh - 12 < PR_Y ? PR_Y : y + rh - 12, &FONT_XS, t, K_TEXT);   /* (clear of the head) */
         }
     }
     roll_cols(trk, tp, PR_Y, rows * rh);
