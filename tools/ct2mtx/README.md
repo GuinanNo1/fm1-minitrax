@@ -65,3 +65,15 @@ hit (one hit a step: the early one plays up to 1/3 step early; the report counts
   Namir Sayed-Ahmad Baraza (MIT), unchanged.
 - The pack format notes come from [RosettaGM](https://github.com/GuinanNo1/RosettaGM)'s
   `circuitgm/docs/circuit-tracks-file-formats.md` and circuit-tracks-tools' `docs/ncs-format.md`.
+
+## The card build: ct2card.py
+
+`ct2card.py PACK.circuittrackspack` makes the files for an m-card or a USB drive (MiniTraxFM SD): up to 16 projects, with
+every sample they play whole, at its own rate and length. The notes, patterns, song and sounds are ct2mtx's.
+
+    ./build.sh --card --host
+    python3 tools/ct2mtx/ct2card.py "My Pack.circuittrackspack" --wav
+
+It needs mtools. Copy the folders `samples` and `FM1` from the output to the card, or load the `.zip` beside it in the
+browser emulator (`./build.sh --card --web`, Load card files). `verify.py PACK --card --song` plays the files from a
+pretend card and checks every note, that every sample loaded, that all four drum tracks have a kit, and that the card kept up.
