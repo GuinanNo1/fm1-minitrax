@@ -245,7 +245,6 @@ static __attribute__((noinline)) void tp_keep_names(int trk, const uint8_t *qs, 
 static void set_tp(int trk, int p, int v)
 {
     uint8_t *par = proj.trk[trk].par;
-    int was_rand;
     if (p < 0 || p >= NTP)
         return;
     if (ui.mod_learn && cc_hand)                 /* the MOD track's LEARN: this knob */
@@ -267,16 +266,23 @@ static void set_tp(int trk, int p, int v)
         return;
     }
     undo_sound(trk);
-    was_rand = !is_aux(trk) && !is_drum(trk) && par[TP_PLAYER] % NPL == PL_RAND;
     if (p == TP_LTYPE && !is_aux(trk)) {         /* another LFO type: keep knobs with the same name, default the rest */
         static const uint8_t LQ[5] = {TP_LSPEED, TP_LAMT, TP_LDEST, TP_LX, TP_LX2};
         tp_keep_names(trk, LQ, 5, p, v, 1);
         mark_dirty();
         return;
     }
-    if (p == TP_PLAYER && !is_aux(trk) && !is_drum(trk))   /* another player: keep matching-name knobs */
-        tp_keep_names(trk, 0, 8, p, v, 0);
     par[p] = (uint8_t)v;
+    if (p == TP_LDEST && !is_aux(trk) && par[TP_LX] > tp_info_par(TP_LX, par)->hi) {   /* another module: a control
+                                                  * past its last (the synth's extras, #52) from its first */
+        par[TP_LX] = 0;
+        engine_set(trk, TP_LX, 0);
+    }
+    if (p == TP_O2WAVE && !is_aux(trk) && o2w_shaped(v)) {          /* knit's osc 2: its shape where the wave sits */
+        static const uint8_t AT[3] = {0, 64, 127};                   /* (saw, square, pulse) */
+        par[TP_O2SHAPE] = AT[v - O2W_SAW];
+        engine_set(trk, TP_O2SHAPE, par[TP_O2SHAPE]);
+    }
     if (is_drum(trk) && tp_is_dkey(p) && (p - TP_DRUM0) % DP_N == DP_MODEL) {   /* another model on a key: its
                                                                                 * own knobs from its defaults */
         int key = (p - TP_DRUM0) / DP_N;
@@ -301,27 +307,6 @@ static void set_tp(int trk, int p, int v)
         }
     } else
         engine_set(trk, p, v);
-    if (p == TP_PLAYER && !is_aux(trk) && !is_drum(trk) && v == PL_RAND) {
-        static const uint8_t SD[8] = {64, 32, 32, 0, 0, 16, 0, 0};   /* note, pitch, rhythm, oct down, time, length, vel, gate */
-        for (int i = 0; i < 8; i++) {                                /* a new random track makes a phrase at once */
-            par[TP_P1 + i] = SD[i];
-            engine_set(trk, TP_P1 + i, SD[i]);
-        }
-        par[TP_RUP] = 0;                                             /* (oct up) */
-        engine_set(trk, TP_RUP, 0);
-    }
-    if (p == TP_LDEST && !is_aux(trk) && par[TP_LX] > tp_info_par(TP_LX, par)->hi) {   /* another module: a control
-                                                  * past its last (the synth's extras, #52) from its first */
-        par[TP_LX] = 0;
-        engine_set(trk, TP_LX, 0);
-    }
-    if (p == TP_O2WAVE && !is_aux(trk) && o2w_shaped(v)) {          /* knit's osc 2: its shape where the wave sits */
-        static const uint8_t AT[3] = {0, 64, 127};                   /* (saw, square, pulse) */
-        par[TP_O2SHAPE] = AT[v - O2W_SAW];
-        engine_set(trk, TP_O2SHAPE, par[TP_O2SHAPE]);
-    }
-    if (was_rand && (is_drum(trk) || par[TP_PLAYER] % NPL != PL_RAND))
-        lane_pool_free(pats.lane, trk);              /* (another player, or an engine without one) */
     if (is_aux(trk))
         apply_aux(trk);
     if (p == TP_BRAIN)
@@ -1160,13 +1145,7 @@ static void step_toggle(int i)
         step_fresh_if_empty(st);
         step_say(s, kit_has(st, ui.dsound + 1));
     } else if (step_empty(st)) {
-        uint8_t one = 0;
-        if (pl_type(trk) == PL_RAND)
-            one = ui.nrem ? ui.rem[0] : 60;      /* (a random slot's note only sets its register: the pitch is drawn) */
-        if (one)
-            step_set_notes(st, &one, 1, 100);
-        else
-            step_set_notes(st, ui.rem, ui.nrem ? ui.nrem : 1, 100);
+        step_set_notes(st, ui.rem, ui.nrem ? ui.nrem : 1, 100);
         step_say(s, 1);
     } else {
         memset(st, 0, sizeof *st);
@@ -1511,7 +1490,7 @@ static int step_add(int trk, int pt, int s, const step_t *a, const lane_t *L, in
     if (!is_drum(trk)) {
         if (step_empty(b))
             *b = *a;
-        else if (pl_type(trk) != PL_RAND)            /* (a random slot's note only sets its register) */
+        else
             for (int i = 0; i < SN && a->note[i]; i++) {
                 int j = 0;
                 while (j < SN && b->note[j] && b->note[j] != a->note[i])
@@ -1758,13 +1737,7 @@ static void lock_knob(int k, int32_t e)
     const tp_info_t *in;
     if (p < 0)
         return;
-    {                                            /* (a held step's Players pages: the step's player's ranges) */
-        static uint8_t pp[NTP];
-        memcpy(pp, proj.trk[trk].par, NTP);
-        if (pl_lock_page())
-            pp[TP_PLAYER] = (uint8_t)pl_type(trk);
-        in = tp_info_par(p, pp);
-    }
+    in = tp_info_par(p, proj.trk[trk].par);
     undo_keep();
     ln = lfind(trk, pt, p, step_shown(0));   /* (the steps held: the bar shown's, one page) */
     if (ln < 0)
@@ -1985,19 +1958,6 @@ static void step_chord_key_up(void)
         ui.chord_down--;
 }
 
-/* the random pool picker's key: a pitch class of the current pattern's pool (pattern.h LANE_POOL) */
-static void pool_toggle(int trk, int pat, int pc)
-{
-    uint16_t m;
-    if (!is_seqt(trk) || is_drum(trk))
-        return;
-    m = lane_pool_get(pats.lane, trk, pat) ^ (uint16_t)(1u << pc);
-    undo_pat(trk, pat, UNDO_RUN_MS);
-    if (lane_pool_set(pats.lane, trk, pat, m) < 0)
-        say_no_bb(S_NO_LANE_LEFT, S_CLEAR_LOCKS_FIRST);
-    else
-        mark_dirty();
-}
 
 /* ------------------------------------------------------------- keys --- */
 static void chord_add(int note)
@@ -2538,10 +2498,7 @@ static void key_down(int k)
             ui.kmode[k] = KM_STEPCHORD;
             ui.knote[k] = (uint8_t)note;
             engine_key(trk, note, 1, 127);
-            if (ui.chord_pool)
-                pool_toggle(trk, ui.chord_pat % NPATT, note % 12);
-            else
-                step_chord_key(note);
+            step_chord_key(note);
             return;
         }
         if (b >= 0 && is_drum(trk) && !ui.held && (ui.btn >> B_SEQ & 1u) && !ui.rec_armed && !seq.rec && !seq.rec_wait) {
@@ -2721,8 +2678,7 @@ static void key_up(int k)
         break;
     case KM_STEPCHORD:
         engine_key(trk, ui.knote[k], 0, 0);
-        if (!ui.chord_pool)
-            step_chord_key_up();
+        step_chord_key_up();
         break;
     case KM_STEP: {
         int w = ordinal(WHITE_K, 16, k);
@@ -2821,7 +2777,7 @@ static void page_button(int b)
         say_bb(S_FREE_PLAY, ui.freeplay ? S_ON_2 : S_OFF);
         return;
     }
-    if (mod_sel() && (b == B_ENV || b == B_FX || b == B_LFO || b == B_ARP))
+    if (mod_sel() && (b == B_ENV || b == B_FX || b == B_LFO))
         track_select(ui.last_inst);              /* (as the conductor's: the track played last) */
     if (b != B_GLO && is_fx(sel_trk()) && !mod_sel())   /* (FX I and FX II are Mix's strips: elsewhere the instrument
                                                        * again) */
@@ -4276,14 +4232,6 @@ static void knob_do(int k, int32_t e)
         }
         return;
     }
-    if (ui.page == P_PLAYERS3 && k == 1 && pl_type(trk) == PL_ARP) {   /* the arp's KEYS: notes or chords */
-        if ((e > 0) != arp_chords(trk)) {
-            proj.trk[trk].rsv[3] ^= ARP_CHORDS;
-            say_bb(S_KEYS, e > 0 ? S_CHORDS : S_NOTES_2);
-            mark_dirty();
-        }
-        return;
-    }
     p = tp_page_param(ui.page, k, trk);
     if (p < 0)
         return;
@@ -4399,10 +4347,10 @@ static void presets(int32_t e)
     default:
         if (is_fx(trk))
             slot_effect(fx_pg(trk), 0, d);
-        else if (is_drum(trk) && ui.page >= P_ENGINE && ui.page <= P_PLAYERS3)
+        else if (is_drum(trk) && ui.page >= P_ENGINE && ui.page <= P_LFO2)
             kit_step(trk, d);                    /* (a kit: the next kit, as the other engines' presets, #102; the
                                                   * black keys pick its sound) */
-        else if (!is_aux(trk) && ui.page >= P_ENGINE && ui.page <= P_PLAYERS3)
+        else if (!is_aux(trk) && ui.page >= P_ENGINE && ui.page <= P_LFO2)
             preset_step(trk, d);
         break;
     }
@@ -6467,7 +6415,7 @@ static void save_key(int k)
     int w = ui.knote[k];
     if (w > 15)
         return;
-    if (ui.page >= P_ENGINE && ui.page <= P_PLAYERS3 && !is_aux(sel_trk())) {
+    if (ui.page >= P_ENGINE && ui.page <= P_LFO2 && !is_aux(sel_trk())) {
         act_save_preset(w);
         return;
     }
@@ -6545,13 +6493,10 @@ static void input(void)
                     ui.chord_held = ui.held;
                     ui.chord_bar = ui.bar;
                     ui.chord_pat = (uint8_t)cur_pat(sel_trk());
-                    ui.chord_pool = (uint8_t)(pl_type(sel_trk()) == PL_RAND);
                 }
                 ui.chordmode = (uint8_t)!ui.chordmode;
-                if (!ui.chordmode)
-                    ui.chord_pool = 0;
                 ui.chord_down = 0;
-                say_bb(ui.chord_pool ? S_POOL : S_CHORD_2, ui.chordmode ? S_ON_2 : S_OFF);
+                say_bb(S_CHORD_2, ui.chordmode ? S_ON_2 : S_OFF);
                 ui.held_used = 1;
                 ui.touched = -1;
                 ui.btn_used |= m;
@@ -6612,22 +6557,8 @@ static void input(void)
         ui.act_t = plat_ms();
     if (ui.ask)
         return;
-    if ((e = ev[EN_SELECT]) != 0 && !lst.open && (ui.trickpg || (pl_lock_page() && !is_drum(sel_trk())))) {
-        /* held steps' ARP: tricks, their chances, then the steps' Players pages (locks: the player and its knobs), the
-         * ones with knobs for the step's player; a kit's: tricks and chances */
-        static const uint8_t RING[5] = {0, 0, P_PLAYERS + 1, P_PLAYERS2 + 1, P_PLAYERS3 + 1};
-        const int nr = is_drum(sel_trk()) ? 2 : 5;
-        int i = ui.trickpg ? ui.trickpg - 1 : ui.lockpg - 1 - P_PLAYERS + 2;
-        for (int n = 0; n < nr; n++) {
-            i = ((i + (e > 0 ? 1 : -1)) % nr + nr) % nr;
-            if (i < 2)
-                break;
-            ui.lockpg = RING[i];                 /* (pl_type: the step's player decides which have knobs) */
-            if (tp_page_param(RING[i] - 1, 0, sel_trk()) >= 0)
-                break;
-        }
-        ui.lockpg = RING[i];
-        ui.trickpg = (uint8_t)(i < 2 ? i + 1 : 0);
+    if ((e = ev[EN_SELECT]) != 0 && !lst.open && ui.trickpg) {   /* held steps' ARP: tricks, their chances */
+        ui.trickpg = ui.trickpg == 1 ? 2 : 1;
         ui.touched = -1;
         e = 0;
     }
@@ -7700,12 +7631,9 @@ void ui_frame(void)
     bt_poll();
     if (ui.freeplay && (ui.page != P_STEPS || !is_seqt(sel_trk()) || is_aux(sel_trk())))
         ui.freeplay = 0;                         /* (free play lives on Steps: any way off it ends it) */
-    if (ui.chordmode && (ui.page != P_STEPS || !is_seqt(sel_trk()) || is_drum(sel_trk()) ||
-                         (pl_type(sel_trk()) == PL_RAND) != ui.chord_pool)) {
+    if (ui.chordmode && (ui.page != P_STEPS || !is_seqt(sel_trk()) || is_drum(sel_trk())))
         ui.chordmode = 0;                        /* (chord mode lives on a melodic track's Steps page only: any way off
                                                   * it, SELECT to Bar, an engine turned kit, ends it) */
-        ui.chord_pool = 0;
-    }
     if (playing() != ui.playing) {
         ui.playing = (uint8_t)playing();
         if (!ui.playing)
@@ -7734,9 +7662,8 @@ void ui_frame(void)
         ui.bar = ui.bar_want = (uint8_t)(eng_step[sel_trk()] / 16);
         ui.bar_cut = 0xFF;
     }
-    for (int t = 0; t < NTRK; t++) {             /* each synth track's group and its arp's KEYS */
+    for (int t = 0; t < NTRK; t++) {             /* each synth track's group */
         seq.t[t].perc = (uint8_t)(proj.trk[t].rsv[3] >> GRP_SHIFT & 3u);
-        seq.player[t].arp_chords = (uint8_t)arp_chords(t);
     }
     if (pat_no_room) {                           /* a step written with no page free (pattern.c pat_stw): it went nowhere */
         pat_no_room = 0;

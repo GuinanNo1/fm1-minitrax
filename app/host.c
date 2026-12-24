@@ -602,7 +602,7 @@ static int keys_held(void)
     for (int t = 0; t < NTRK; t++) {
         const player_t *pl = &seq.player[t];
         v[1] += pl->nphys + __builtin_popcount(pl->drums_down);
-        v[2] += pl->nsounding + pl->nheld + (pl->arp_note != 0);
+        v[2] += pl->nheld;
         for (int i = 0; i < 4; i++) {
             v[3] += __builtin_popcount(pl->sent[i]);
             v[4] += __builtin_popcount(pl->phys[i]);

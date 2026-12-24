@@ -114,38 +114,38 @@ COLD = {
                       "mod_lane_drop", "mod_lane_retarget"],   # (the pages', a pool's)   # (the UI's edits, a recording's lanes, a step's weave)
     "seq/seq.c": ["fire_notes", "key_in", "seq_init", "bar_end", "do_start", "emit_drum", "rec_key_off",
                   "rec_key_on", "restart", "track_reset", "seq_rec_pos", "deg_to_note", "seq_cue_pattern",
-                  "arp_stop", "keys_all_off", "seq_bar_go", "scene_read", "jump_set", "arp_fire", "kit_group",
-                  "apply_locks", "kit_emit", "step_note", "brain_note", "next_pos", "roll_fire", "step_roll_fire",
-                  "kit_lanes", "chord_at", "groove_vel", "rand_wrap", "midi_on",
-                  "brain_chord_of_root", "fire_off", "add_off", "sounding_off",
-                  "brain_set_near_notes", "lane_masks_make", "kit_rec_fresh", "tracks_go", "brain_shift", "arp_off",
+                  "keys_all_off", "seq_bar_go", "scene_read", "jump_set", "kit_group",
+                  "apply_locks", "kit_emit", "step_note", "brain_note", "next_pos",
+                  "kit_lanes", "groove_vel", "midi_on",
+                  "brain_chord_of_root", "fire_off", "add_off",
+                  "brain_set_near_notes", "lane_masks_make", "kit_rec_fresh", "tracks_go", "brain_shift",
                   "bar_len_update",
                   # (the LEDs', the pages', PLAY's, the recording's)
                   "seq_brain_root", "seq_start_at", "seq_cue_left", "seq_rec",
                   # (2026-11-26: a step's, a sixteenth's, a ratchet's, a stop's, an external clock's tick: inlined into
                   # seq_advance they were its 13 KB)
-                  "fire_step", "six_tick", "fire_sub", "step_arp_end", "stop_now", "ext_ticks",
+                  "fire_step", "six_tick", "fire_sub", "stop_now", "ext_ticks",
                   # (and seq_advance's bookkeeping once a block, most of it a look and out: the keys' queue, the
                   # throws, the players' and FOLLOW's settings, a track's grid, its bend, the locks' ramps)
-                  "keys_play", "players_follow_par", "brain_follow_par", "resync", "bend_tick",
+                  "keys_play", "brain_follow_par", "resync", "bend_tick",
                   "locks_tick",
                   # (2026-11-26: the MOD track's, a sixteenth's at most: its steps, a scene's lanes, a knob let go)
                   "mod_tick", "mod_step", "mod_read", "mod_let_go", "mod_hands", "mod_now", "mod_under", "mod_active",
                   "seq_mod_hand",
                   # (2026-11-27, flash for the mod envelopes: a step's, a note's, a key's, a stop's, as the rest)
-                  "rand_notes", "rand_pool", "step_strum", "strum_learn", "maestro_play", "brain_key_in",
+                  "brain_key_in",
                   "rec_count_in", "do_stop", "ext_tempo", "mod_plan", "resolve_set", "tonal",
                   "kit_step", "step_off",
                   # (2026-12-13: a key's in a chord, a clock tick's; and for their room a take's first key's, a start's,
                   # an aux track's step's, a step recorded, a note snapped to the chord)
-                  "arp_again", "seq_ext_from", "rec_step1", "rec_go", "origins_zero", "kit_rt_clear", "fire_aux", "midi_flush",
+                  "seq_ext_from", "rec_step1", "rec_go", "origins_zero", "kit_rt_clear", "fire_aux", "midi_flush",
                   "chord_snap", "skip_add", "seq_step_add_notes", "seq_step_rec",
                   # (and what runs a few times a block, never a sample)
                   "seq_until_event", "seq_advance",
                   # (2026-12-13: a drum's own length: a step's)
                   "drum_at", "grid_go", "lock_step",
                   "riser_plan", "pedal_set", "cond_plays",
-                  "cl_plan", "seq_keys_live", "arp_line", "note_to_deg"],
+                  "cl_plan", "seq_keys_live", "note_to_deg"],
 }
 # Optional build-variant (e.g. FM1B_SD card-only) non-per-sample functions marked cold when present
 COLD_OPT = {
