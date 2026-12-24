@@ -3,6 +3,7 @@
 wait 300
 track 2
 tap FX
+turn SELECT 6
 wait 300
 turn PRESET 10
 wait 300

@@ -16,6 +16,7 @@ class TP:
     LEVEL, PAN, BRAIN, CHAN = 48, 49, 50, 51
     DRUM0, O2FINE = 52, 316
     S2TYPE, S2K1, S2K2, S2K3 = range(329, 333)   # the track's second effect slot: its effect (EF), knobs,
+    S1K3, S1X1, S1X2 = 334, 335, 336              # the first slot's extras (an effect track's: CTYPE.. its slot 1)
     S2MIX, S2X1 = 339, 340                       # mix (0 dry .. 127 wet) and first extra
 
 
@@ -58,6 +59,8 @@ SC_MULTIPLY = 3
 TS_HALF, TS_1, TS_2, TS_3, TS_4 = range(5)
 # (NSTEP: the converter's blocks; the firmware's patterns go to 256 steps since LOOM-8 0.40)
 NSTEP, NPATT, NSCENE, NSONG, NDRUM, SN = 64, 8, 32, 64, 11, 4
+AUX_FX1, AUX_FX2 = 10, 11                # the delay's and the reverb's tracks
+RV_LUSH_S = 12
 NSMP_FACT_HOST = 17                      # the host simulator's built-in factory rows (user 1 follows them)
 
 _CHECK = {"TP_ENGINE": TP.ENGINE, "TP_E4": TP.E4, "TP_A": TP.A, "TP_FR": TP.FR, "TP_CUT": TP.CUT, "TP_FTYPE": TP.FTYPE,
@@ -66,7 +69,8 @@ _CHECK = {"TP_ENGINE": TP.ENGINE, "TP_E4": TP.E4, "TP_A": TP.A, "TP_FR": TP.FR, 
           "TP_BRAIN": TP.BRAIN, "TP_DRUM0": TP.DRUM0, "DP_N": DP.N, "TP_O2FINE": TP.O2FINE, "DP_VOLUME": DP.VOLUME,
           "DP_MODE": DP.MODE, "DP_DECAY": DP.DECAY, "DP_SEND1": DP.SEND1, "DP_SEND2": DP.SEND2, "DM_SAMPLE": DM_SAMPLE,
           "PM_CHOKE1": PM_CHOKE1, "FT_LP12": FT.LP12, "FT_HP12": FT.HP12, "FT_BP12": FT.BP12, "LT_WOBBLE": LT.WOBBLE,
-          "TP_S2TYPE": TP.S2TYPE, "TP_S2K3": TP.S2K3, "TP_S2MIX": TP.S2MIX, "TP_S2X1": TP.S2X1, "EF_PHASER": EF.PHASER,
+          "TP_S2TYPE": TP.S2TYPE, "TP_S2K3": TP.S2K3, "TP_S2MIX": TP.S2MIX, "TP_S2X1": TP.S2X1, "TP_S1X1": TP.S1X1, "TP_S1X2": TP.S1X2, "RV_LUSH_S": RV_LUSH_S,
+          "AUX_FX1": AUX_FX1, "AUX_FX2": AUX_FX2, "EF_PHASER": EF.PHASER,
           "EF_CHORUS": EF.CHORUS, "LD_FILTER": LD.FILTER, "SC_MULTIPLY": SC_MULTIPLY, "TS_4": TS_4, "NSCENE": NSCENE,
           "NSONG": NSONG, "SMP_NFACT": NSMP_FACT_HOST}
 

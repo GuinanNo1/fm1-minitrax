@@ -4,6 +4,7 @@ wait 300
 expect trk 1
 expect par1.ctype 0
 tap FX
+turn SELECT 6
 expect page Insert_1
 turn PRESET 1
 expect par1.ctype 1

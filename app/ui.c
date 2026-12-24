@@ -2140,6 +2140,7 @@ static void track_step(int e)
         ui.mod_lane = (uint8_t)(d > 0 ? 0 : NMODL - 1);   /* (its first lane from below, its last from above) */
     track_select(L[i]);
     ui.mix_pg = (uint8_t)((ui.mix_pg & 2) | (sel_trk() % NTRK) / 4);   /* (the mixer's knobs on the four it is one of) */
+    ui.fxs_pg = (uint8_t)((ui.fxs_pg & 2) | (sel_trk() % NTRK) / 4);   /* (and the sends') */
 }
 static void solo_end(void)
 {
@@ -2756,6 +2757,8 @@ static void page_button(int b)
                 ui.page = (uint8_t)(b == B_HOME && ui.page == P_ARRANGE ? P_SONG : grp_page((int)i, 0));
                 if (ui.page == P_MIX)
                     ui.mix_pg = 0;
+                if (ui.page == P_FXS)
+                    ui.fxs_pg = 0;
                 if (on)
                     ui.pg_last[i & 7u] = ui.page;
             }
@@ -2783,6 +2786,8 @@ static void page_turn(int d)
     ui.page = (uint8_t)grp_page(g, i);
     if (ui.page == P_MIX)
         ui.mix_pg = (uint8_t)(i & 3);            /* (the mixer's four pages come first) */
+    if (ui.page == P_FXS)
+        ui.fxs_pg = (uint8_t)(i & 3);            /* (as the sends' four on FX) */
     if (g < 8)
         ui.pg_last[g] = ui.page;
     ui.touched = -1;
@@ -3289,6 +3294,36 @@ static __attribute__((noinline)) void slot_effect(int pg, int ef, int d)
         s_cat(e, EFX[ef].name);
         say_bs(S_EFFECT, t);
     }
+}
+/* MiniTraxFM: the next of the Circuit's presets for FX II's reverb or FX I's delay (pages.c FX_RVP, FX_DLP), from the first
+ * or the last when a knob has been turned since; the ends stop it. Another effect there (SEL): the catalog's next */
+static void fx_preset(int pg, int d)
+{
+    const int trk = pg == P_FX1 ? AUX_FX1 : AUX_FX2, ef = fx_ef(trk), rv = ef == EF_REVERB, n = rv ? NRVP : NDLP;
+    const uint8_t was = cc_hand;
+    int i = fx_preset_at(trk);
+    char t[24], *e;
+    if (!rv && ef != EF_DELAY) {
+        slot_effect(pg, 0, d);
+        return;
+    }
+    i = i < 0 ? (d > 0 ? 0 : n - 1) : clampi(i + (d > 0 ? 1 : -1), 0, n - 1);
+    if (rv && !slot_fits(pg, EF_REVERB, RV_LUSH_S)) {
+        say_no_bs(S_NO_MEMORY_2, FX_RVP_NAME[i]);
+        return;
+    }
+    cc_hand = 1;                                 /* (by hand: their CCs out, as a knob's) */
+    if (rv)
+        slot_put(pg, SL_X1, RV_LUSH_S);
+    for (int j = 0; j < (rv ? 3 : 4); j++)
+        slot_put(pg, rv ? FX_RVJ[j] : FX_DLJ[j], rv ? FX_RVP[i][j] : FX_DLP[i][j]);
+    cc_hand = was;
+    e = s_cat(num_s((uint32_t)i + 1u, t), " ");  /* "4 large room", "7 1/8" */
+    if (rv)
+        s_cat(e, FX_RVP_NAME[i]);
+    else
+        dl_name(e, fx_delay_div(FX_DLP[i][0]), 0);
+    say(rv ? "REVERB" : "DELAY", t);
 }
 /* a slot page's value j turned by e: in its range; a list's (juno's mode, the reverb's type), a synced rate's and the
  * delay's time (a division of the tempo, 13 d + 6: fx.h) a step a click; the reverb's type at its defaults */
@@ -4074,6 +4109,21 @@ static int tp_turn(int trk, int p, int k, int32_t e)
  * pan its centre), an effect's knob the effect's own, its mix the slot's when picked (a send's return its level's),
  * a master value a new project's (the filters: off). 0: not such a knob (Arrange's KNOB 1, the tempo's tenths; Song,
  * the steps, Setup, the lists ...): the knob as without HOME */
+static void fxs_turn(int t, int32_t e)               /* FX's sends: track t's to the effect shown by e, a kit's on every key */
+{
+    const int f2 = !(ui.fxs_pg & 2);
+    if (is_drum(t))
+        for (int d = 0; d < DL_NSOUND; d++) {
+            const int p = TP_DRUM(d, DP_SEND1 + f2);
+            set_tp(t, p, proj.trk[t].par[p] + (int)e);
+        }
+    else {
+        const int p = TP_SEND1 + f2;
+        set_tp(t, p, proj.trk[t].par[p] + (int)e);
+        if (seq.rec && playing() && !is_aux(sel_trk()))
+            seq_rec_knob(&seq, t, p, proj.trk[t].par[p]);
+    }
+}
 static __attribute__((noinline)) int knob_reset(int k)
 {
     int trk = sel_trk(), pg = ui.page, p;
@@ -4096,6 +4146,8 @@ static __attribute__((noinline)) int knob_reset(int k)
     } else if (pg == P_MASTER || pg == P_MFILT || pg == P_MASTER3) {
         const int m = mst_m(pg, k);
         master_to(m, project_master_def(m));
+    } else if (pg == P_FXS) {
+        fxs_turn(fxs_trk(k), -127);
     } else if (pg == P_SENDS || (pg >= P_ENGINE && pg <= P_MIX &&
                                  (!is_aux(trk) || pg == P_MIX))) {   /* a track's parameter (as knob_do finds it) */
         if (pg == P_SENDS)
@@ -4179,6 +4231,7 @@ static void knob_do(int k, int32_t e)
     case P_STATUS:  debug_knob(k, e); return;
     case P_GLFO:    glfo_knob(k, e); return;
     case P_VOICES:  return;
+    case P_FXS:     fxs_turn(fxs_trk(k), e); return;
     default:
         break;
     }
@@ -4284,7 +4337,13 @@ static void presets(int32_t e)
         break;
     case P_MIX:                                  /* (nothing: ALGORITHM alone picks a track) */
         break;
-    case P_FX1: case P_FX2: case P_MASTER2: case P_CHARACTER: case P_INSERT:   /* a slot's effect: the catalog in
+    case P_FXS:                                  /* MiniTraxFM: the Circuit's reverbs or delays */
+        fx_preset(ui.fxs_pg & 2 ? P_FX1 : P_FX2, d);
+        break;
+    case P_FX1: case P_FX2:
+        fx_preset(ui.page, d);
+        break;
+    case P_MASTER2: case P_CHARACTER: case P_INSERT:   /* a slot's effect: the catalog in
                                                   * its groups, the next at its defaults */
         slot_effect(ui.page, 0, d);
         break;
@@ -6084,7 +6143,7 @@ static void action_run(int a)
     }
     case A_GO_FX1: case A_GO_FX2:                /* Sends: FX I's or FX II's page, GLO's */
         lst.open = 0;
-        ui.page = ui.pg_last[G_GLO] = (uint8_t)(a == A_GO_FX1 ? P_FX1 : P_FX2);
+        ui.page = ui.pg_last[G_FX] = (uint8_t)(a == A_GO_FX1 ? P_FX1 : P_FX2);
         ui.touched = -1;
         break;
     case A_MOD_LEARN: case A_MOD_TLEARN:          /* the next knob turned by hand: a new lane's target, or the

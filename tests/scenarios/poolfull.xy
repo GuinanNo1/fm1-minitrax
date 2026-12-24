@@ -14,6 +14,7 @@ expect fxroom2 1
 spin ALGO 1
 expect trk 2
 tap FX
+turn SELECT 6
 expect page Insert_1
 # PRESETS stops at the catalog's ends (no wrapping round): from off, down, it stays off; from the reverb (the last,
 # its plate, 12), up, it stays; down the catalog: rumble (2), then past the delay to autowah
@@ -62,6 +63,7 @@ wait 100
 param 11 ctype 0
 wait 100
 tap FX
+turn SELECT 6
 expect page Insert_1
 tap SEL
 row delay
@@ -84,7 +86,7 @@ expect room3.2 0
 spin ALGO 1
 expect trk 3
 tap FX
-turn SELECT 1
+turn SELECT 7
 expect page Insert_2
 wait 40
 shot pool_not_playing.png

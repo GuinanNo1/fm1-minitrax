@@ -1,0 +1,68 @@
+# MiniTraxFM's FX: a knob a track, its send to the reverb, then to the delay; a kit's on all its keys; PRESETS the
+# Circuit's reverbs and delays; then the two effects
+wait 300
+tap FX
+wait 100
+expect page Reverb_send
+expect par1.send2 0
+turn K1 10
+wait 50
+expect par1.send2 10
+turn SELECT 1
+turn K1 7
+wait 50
+expect par5.d1.send2 7
+expect par5.d11.send2 19
+expect par5.d1.send1 0
+turn SELECT 1
+wait 50
+expect page Delay_send
+turn K2 5
+wait 50
+expect par2.send1 5
+turn SELECT 1
+turn K4 3
+wait 50
+expect par8.d4.send1 3
+shot mt_fx_delay.png
+# PRESETS: the first delay, then the seventh
+turn PRESET 1
+turn PRESET 1
+turn PRESET 1
+turn PRESET 1
+turn PRESET 1
+turn PRESET 1
+turn PRESET 1
+wait 50
+shot mt_fx_delay7.png
+turn SELECT 1
+wait 50
+expect page Reverb
+turn PRESET 1
+turn PRESET 1
+turn PRESET 1
+turn PRESET 1
+wait 1500
+shot mt_fx_reverb.png
+turn SELECT 1
+wait 50
+expect page Delay
+shot mt_fx_delaypage.png
+turn SELECT 1
+wait 50
+expect page Insert_1
+turn SELECT 2
+wait 50
+expect page Reverb_send
+shot mt_fx.png
+# ALGORITHM: the knobs on the four the track is one of
+turn ALGO 4
+wait 50
+turn K1 1
+wait 50
+expect par5.d1.send2 8
+# GLO's pages have the two effects no more
+tap GLO
+turn SELECT 4
+wait 50
+expect page Master_EQ
