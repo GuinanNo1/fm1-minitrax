@@ -26,7 +26,6 @@ RAM_FAR = {
         "fm1_cpu1_wait", "meter", "midi_due", "mst_finish", "plat_bta_job_pending", "plat_cpu2_busy",
         "plat_cpu2_run", "plat_cpu2_wait", "plat_sysex_send", "plat_usb_ch", "render_block",
         "ua_clear_app"],
-    'dsp/bass303.c': ["run_decim"],
     'dsp/drumline.c': ["control", "drumline_render", "drumline_render_kick", "volume_lin"],
     'dsp/efx.c': ["efx_delay_blocks", "efx_delay_len", "efx_lfo_hz", "efx_mark", "efx_need", "efx_slot_run", "efx_slot_want",
         "in_exp2"],
