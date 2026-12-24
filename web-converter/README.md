@@ -7,7 +7,7 @@ The page turns the song into the host commands `tools/ct2mtx` writes; the firmwa
 - `firmware/build.sh CHECKOUT`: makes `site/firmware.wasm` from a checkout of the card firmware (its submodules there, emsdk 6.0.10 on PATH).
 - `test/parity.mjs REPO PACK ...`: the commands against `tools/ct2mtx`.
 - `test/songs.mjs PACK ...`: every song converted, reopened from its files alone and played.
-- `test/firstrun.mjs PACK`: songs put on a stick for an FM-1 that already has projects of its own (`PROJ/NEW`).
+- `test/firstrun.mjs PACK`: songs put on a stick for an FM-1 that already has projects of its own (`PROJ/NEWn`).
 - `test/page.mjs PACK SHOTS_DIR [SONG]`: the page in a browser.
 
 Packs are not in the repository: they belong to whoever made them.

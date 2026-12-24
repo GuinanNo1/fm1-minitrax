@@ -3,6 +3,7 @@
 import { Player } from './player.js';
 import { writeZip } from './vendor/zip.js';
 import { TRACKS } from './convert.js';
+import { isMarker } from './job.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -194,10 +195,10 @@ $('saveall').onclick = () => saving(async () => {
   const all = new Map(), failed = [], list = pack.projects.slice(0, SLOTS);
   for (const [i, p] of list.entries()) {
     say('savestate', `Converting ${p.name} (${i + 1} of ${list.length})…`);
-    try { for (const f of (await ask('convert', { project: i, choice: i === song ? choice : {}, trim: $('trim').checked, slot: i + 1 })).files) { all.delete(f.path); all.set(f.path, f); } } catch (e) { failed.push(`${p.name} (${e.message})`); }
+    try { for (const f of (await ask('convert', { project: i, choice: i === song ? choice : {}, trim: $('trim').checked, slot: i + 1 })).files) all.set(f.path, f); } catch (e) { failed.push(`${p.name} (${e.message})`); }
   }
   if (!all.size) throw new Error(failed.join(', '));
-  const size = await save([...all.values()], `${plain(pack.name)}.zip`);
+  const size = await save([...all.values()].sort((a, b) => isMarker(a) - isMarker(b)), `${plain(pack.name)}.zip`);
   say('savestate', `Saved ${count(list.length - failed.length, 'song')} in slots 1 to ${list.length}, ${kb(size)}.${failed.length ? ` Not converted: ${failed.join(', ')}.` : ''}`, failed.length > 0);
 });
 

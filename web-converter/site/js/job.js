@@ -11,9 +11,10 @@ export const CARD_DIR = '/FM1/FM-1_43';     // (a placeholder in the firmware to
 // sectors of 4 KB: a sample up to 48 KB whole while there is room, of the others the first 30 ms. ROOM: the two flash
 // windows every build has (27 + 23 sectors); what is left after the code comes on top, and changes from build to build.
 const SECTOR = 4096, ROOM = 50, WHOLE = 48 * 1024, HEAD = 576;
-// Beside the projects: a computer has just put them there, so the FM-1 opens them over its own copies of the same slots,
-// once, and deletes the file (app/lproj.c LP_NEW). The last file to write
-export const NEW = { path: `${CARD_DIR}/PROJ/NEW`, data: new TextEncoder().encode('NEW\n') };
+// Beside a project: a computer has just put it there, so the FM-1 opens it over its own copy of that slot, once, and
+// deletes the file (app/lproj.c lp_newer). Written after the projects
+export const marker = (slot) => ({ path: `${CARD_DIR}/PROJ/NEW${slot}`, data: new TextEncoder().encode('NEW\n') });
+export const isMarker = (f) => f.path.startsWith(`${CARD_DIR}/PROJ/NEW`);
 const SAMPLE_BASE = 17;                  // the firmware's number for a project's first sample (after its factory rows)
 
 export const whole = (frames) => frames * 2 <= WHOLE;
@@ -76,7 +77,7 @@ export async function convertSong(pack, project, wasm, { choice, trim, slot = 1 
   const said = fw.run(`projsave ${slot} ${safe(project.name, 11)}`);
   fw.run('wait 1500');
   const mine = new RegExp(`^${CARD_DIR}/(PROJ/S${slot}K[^/]*|TAB/PROJ${slot})$`, 'i');
-  const files = [...fw.files('/FM1').filter((f) => mine.test(f.path)), ...samples, NEW];
+  const files = [...fw.files('/FM1').filter((f) => mine.test(f.path)), ...samples, marker(slot)];
   const song = files.filter((f) => f.path.startsWith(`${CARD_DIR}/PROJ/S`));
   if (!song.length) throw new Error(`The firmware did not save the song (${said || 'it gave no reason'}).`);
   return { files, report: {
