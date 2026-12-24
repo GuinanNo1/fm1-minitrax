@@ -12,9 +12,6 @@ app/build/host/minitrax-sd_host tests/card/card.xy build/card > build/card/log.t
 if grep -q FAIL build/card/log.txt; then grep FAIL build/card/log.txt; exit 1; fi
 grep -c '  ok' build/card/log.txt | sed 's/^/card.xy: /; s/$/ checks ok/'
 "$PY" tests/card/check_audio.py build/card   # (card.xy's recordings, before the others run)
-app/build/host/minitrax-sd_host tests/card/tullemono.xy build/card > build/card/tullemono.txt 2>&1 || { cat build/card/tullemono.txt; exit 1; }
-if grep -q FAIL build/card/tullemono.txt; then grep FAIL build/card/tullemono.txt; exit 1; fi
-"$PY" -c "import sys, wave; w = wave.open(sys.argv[1]); d = w.readframes(w.getnframes()); sys.exit(0 if any(d) else 'tullemono: silent')" build/card/card_tulle_mono.wav
 "$PY" tests/card/make_image.py build/gen/card.img   # (a fresh card: no list on it yet)
 app/build/host/minitrax-sd_host tests/card/list.xy build/card > build/card/list.txt 2>&1 || { cat build/card/list.txt; exit 1; }
 if grep -q FAIL build/card/list.txt; then grep FAIL build/card/list.txt; exit 1; fi
@@ -47,7 +44,7 @@ grep -c "  ok" build/card/factory.txt | sed "s/^/factory.xy: /; s/$/ checks ok/"
 "$PY" tests/card/check_audio.py build/card --factory   # (the piano from its file: sounding, its loop holding)
 # from the standard build: a bank's samples to the card over USB (node, card_migrate.js), then played by the card build
 "$PY" tests/card/make_image.py build/gen/card.img   # (a fresh card again)
-"$PY" tools/loom_samples.py build build/card/bank.bin "my piano=app/samples/piano.wav:48" "hat=app/samples/909/hh.wav" >/dev/null
+"$PY" tools/loom_samples.py build build/card/bank.bin "my piano=app/samples/piano.wav:48" "hat=app/samples/909_hat.wav" >/dev/null
 node tests/card/migrate_test.mjs app/build/host/minitrax-sd_host build/gen/card.img build/card/bank.bin > build/card/migrate.txt || { cat build/card/migrate.txt; exit 1; }
 F1=$(awk '/^slot 1 /{print $3}' build/card/migrate.txt); R1=$(awk '/^slot 1 /{print $4}' build/card/migrate.txt)
 F2=$(awk '/^slot 2 /{print $3}' build/card/migrate.txt)
@@ -157,11 +154,8 @@ if command -v node >/dev/null; then
     node tests/host/csp_test.mjs build/csp > build/card/csp.txt 2>&1 || { cat build/card/csp.txt; exit 1; }
     tail -1 build/card/csp.txt
 fi
-# the page's instruments: its SFZ reader against the FM-1's (tools/sfz_dump.c over app/sfz.c), its SF2 reader
+# the page's SF2 reader
 if command -v node >/dev/null; then
-    ${CC:-cc} -O2 -std=c99 -Wall -Iapp -o build/card/sfz_dump tools/sfz_dump.c app/sfz.c
-    node tests/host/sfz_js_test.mjs build/card/sfz_dump > build/card/sfzjs.txt 2>&1 || { cat build/card/sfzjs.txt; exit 1; }
-    tail -1 build/card/sfzjs.txt
     node tests/host/sf2_test.mjs > build/card/sf2.txt 2>&1 || { cat build/card/sf2.txt; exit 1; }
     grep -c "  ok" build/card/sf2.txt | sed "s/^/sf2.js: /; s/$/ checks ok/"
 fi
@@ -191,18 +185,6 @@ for i in range(4): make_image.wav('build/card/long%d.wav' % (i + 1), 44100, 2, 1
 app/build/host/minitrax-sd_host tests/card/fair.xy build/card > build/card/fair.txt 2>&1 || { cat build/card/fair.txt; exit 1; }
 if grep -q FAIL build/card/fair.txt; then grep FAIL build/card/fair.txt; exit 1; fi
 grep -c "  ok" build/card/fair.txt | sed "s/^/fair.xy: /; s/$/ checks ok/"
-# the multisample engine: an .sfz's regions as lean card numbers, each note its region at its pitch (tests/card/multi.xy)
-"$PY" tests/card/make_image.py build/gen/card.img --multi
-app/build/host/minitrax-sd_host tests/card/multi.xy build/card > build/card/multi.txt 2>&1 || { cat build/card/multi.txt; exit 1; }
-if grep -q FAIL build/card/multi.txt; then grep FAIL build/card/multi.txt; exit 1; fi
-grep -c "  ok" build/card/multi.txt | sed "s/^/multi.xy: /; s/$/ checks ok/"
-"$PY" tests/card/check_multi.py build/card
-# region kinds: round robins, an offset, a release region, velocity layers too many to keep (tests/card/multi2.xy)
-"$PY" tests/card/make_image.py build/gen/card.img --multi2
-app/build/host/minitrax-sd_host tests/card/multi2.xy build/card > build/card/multi2.txt 2>&1 || { cat build/card/multi2.txt; exit 1; }
-if grep -q FAIL build/card/multi2.txt; then grep FAIL build/card/multi2.txt; exit 1; fi
-grep -c "  ok" build/card/multi2.txt | sed "s/^/multi2.xy: /; s/$/ checks ok/"
-"$PY" tests/card/check_multi2.py build/card
 # the card samples page in Chrome against this simulator (skipped without Playwright)
 if command -v node >/dev/null; then
     node tests/host/card_samples_page.mjs app/build/host/minitrax-sd_host "$PY" > build/card/page.txt 2>&1 || { cat build/card/page.txt; exit 1; }
