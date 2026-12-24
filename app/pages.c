@@ -5692,7 +5692,7 @@ static void draw_roll(int trk)
             }
         }
     }
-    cv_blit(0, MAIN_Y);
+    main_blit();
 }
 /* SEQ's second page, Pattern settings: the pattern's four bars, a row each, its steps with notes lit, the loop it
  * plays (START .. END) bright and the rest dim, the playhead */
@@ -5721,14 +5721,17 @@ static void draw_patset(int trk)
         if (s == from || s == to - 1)                /* the loop's ends marked under them */
             cv_rect(x, y + MY(20) + 1, 12, 2, K_TEXT);
     }
-    cv_blit(0, MAIN_Y);
+    main_blit();
 }
 /* a drum key's name: its sample's (the pack's), else the kit's default */
 static const char *dkey_name(int trk, int k)
 {
     const uint8_t *par = proj.trk[trk].par;
-    if (par[TP_DRUM(k, DP_MODEL)] == DM_SAMPLE && smp_get(par[TP_DRUM(k, DP_K1)]))
-        return smp_name(par[TP_DRUM(k, DP_K1)]);
+    if (par[TP_DRUM(k, DP_MODEL)] == DM_SAMPLE && smp_get(par[TP_DRUM(k, DP_K1)])) {
+        const char *n = smp_name(par[TP_DRUM(k, DP_K1)]);
+        const int num = n[0] >= '0' && n[0] <= '9' && n[1] >= '0' && n[1] <= '9' && n[2] == '_' && n[3];
+        return n + (num ? 3 : 0);                    /* (a converted pack's files: its sample's number first) */
+    }
     return DL_SOUND_NAME[k % DL_NSOUND];
 }
 /* a drum track: a row for each key the pattern plays (and the key shown), its hits by velocity */
@@ -5798,7 +5801,7 @@ static void draw_dgrid(int trk)
             }
         }
     }
-    cv_blit(0, MAIN_Y);
+    main_blit();
 }
 static __attribute__((noinline)) void draw_steps_as(void);
 static void draw_steps(void)                         /* large type: the cells in today's faces (eight across) */
