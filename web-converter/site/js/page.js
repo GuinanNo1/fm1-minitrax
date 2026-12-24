@@ -194,7 +194,7 @@ $('saveall').onclick = () => saving(async () => {
   const all = new Map(), failed = [], list = pack.projects.slice(0, SLOTS);
   for (const [i, p] of list.entries()) {
     say('savestate', `Converting ${p.name} (${i + 1} of ${list.length})…`);
-    try { for (const f of (await ask('convert', { project: i, choice: i === song ? choice : {}, trim: $('trim').checked, slot: i + 1 })).files) all.set(f.path, f); } catch (e) { failed.push(`${p.name} (${e.message})`); }
+    try { for (const f of (await ask('convert', { project: i, choice: i === song ? choice : {}, trim: $('trim').checked, slot: i + 1 })).files) { all.delete(f.path); all.set(f.path, f); } } catch (e) { failed.push(`${p.name} (${e.message})`); }
   }
   if (!all.size) throw new Error(failed.join(', '));
   const size = await save([...all.values()], `${plain(pack.name)}.zip`);

@@ -3,7 +3,7 @@
 // samples and the commands, and it saves the song in its own format. Runs in a worker, or in node for the tests.
 
 export class Firmware {
-  static async start(wasm, { cardMB = 64, files = [] } = {}) {
+  static async start(wasm, { cardMB = 64, files = [], store = [] } = {}) {
     const f = new Firmware();
     f.text = '';
     const mem = () => new DataView(f.ex.memory.buffer);
@@ -29,6 +29,7 @@ export class Firmware {
     const rc = f.ex.web_card_new(cardMB * 2048);
     if (rc) throw new Error(`the pretend card could not be made (${rc})`);
     for (const x of files) f.put(x.path, x.data);
+    for (const [i, d] of store.entries()) if (d) { new Uint8Array(f.ex.memory.buffer, f.ex.web_store(i), d.length).set(d); f.ex.web_store_set_len(i, d.length); }
     f.ex.web_master(4096);
     f.ex.web_boot();
     return f;
@@ -58,6 +59,14 @@ export class Firmware {
     if (!this.ex.conv_cmd()) throw new Error(`the firmware does not know "${line}"`);
     if (/^\s*FAIL/m.test(this.text)) throw new Error(this.text.trim());
     return this.text.trim();
+  }
+
+  /** what its own flash keeps, for another start (the store given to it) */
+  store() {
+    return Array.from({ length: this.ex.web_nobj() }, (_, i) => {
+      const n = this.ex.web_store_len(i);
+      return n < 0 ? null : new Uint8Array(this.ex.memory.buffer, this.ex.web_store(i), n).slice();
+    });
   }
 
   file(path) {
