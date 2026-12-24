@@ -20,8 +20,7 @@ for (const path of packs) {
     const n = Math.max(got.length, r.lines.length);
     let diff = 0, first = '';
     for (let i = 0; i < n; i++) if (got[i] !== r.lines[i]) { if (!diff++) first = `line ${i}: page "${got[i]}", ct2mtx "${r.lines[i]}"`; }
-    // (audible_seconds counts muted hits too: only songs without scene mutes compare)
-    const heard = pr.ncs.muteRecall === 1 ? 0 : used.filter((u) => u.sounded && Math.abs((u.heard ?? -1) - (r.heard[u.slot] ?? -1)) > 1e-6).length;
+    const heard = used.filter((u) => u.sounded && Math.abs((u.heard ?? -1) - (r.heard[u.slot] ?? -1)) > 1e-6).length;
     console.log(`${diff || heard ? 'DIFF' : 'same'}  ${path.split('/').pop()} ${pr.slot + 1} "${pr.name}": ${got.length} commands${diff ? `, ${diff} differ; ${first}` : ''}${heard ? `, ${heard} heard lengths differ` : ''}${pr.ncs.muteRecall === 1 ? '  (recalls mutes)' : ''}`);
     bad += diff || heard ? 1 : 0;
   }
