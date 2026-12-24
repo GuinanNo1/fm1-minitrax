@@ -22,6 +22,7 @@ replaced or left out, every patch and what was approximated), and with `--wav` a
 | samples | only the samples the converted projects play. 22050 Hz, 4-bit ADPCM: 214 KB, about 19 s in all, at most 32 samples. `--max-len` (default 1.5 s) leaves longer ones out |
 | a sample heard only in part | cut where it is never heard past (a drum track's next hit cuts it): no loss, more room |
 | `--fill` | after the short samples, longer ones too while the bank has room, most played first |
+| `--repeat "NAME=BARS:LETTERS"` | a long sample that repeats itself: its parts kept once and hit again. `"Vocal=2:AAAB"` is a two-bar line three times, then the fourth turn's own |
 | a sample left out | replaced by a synthesised alternate of the same kind (kick, snare, clap, hat, open hat, tom, rim, cowbell, shaker, cymbal) guessed from its name (`pool.py`), unless `--no-alt`. Loops, vocals, arps and the like are never given one: their hits are silent |
 | patterns (32 steps, 6 notes) | MiniTraxFM patterns (64 steps, 4 notes: of a bigger chord the lowest and highest are kept, then the loudest). Gate, micro-step delay, velocity and probability carry over. A drum roll becomes the multiply trick |
 | a chain | one pattern when its patterns fit 64 steps; a longer one is laid out in 4-bar blocks |

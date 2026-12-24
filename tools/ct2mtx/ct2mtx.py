@@ -413,6 +413,50 @@ def audible_seconds(projects):
     return longest
 
 
+def repeat_samples(pack, projects, specs, rep):
+    """--repeat NAME=BARS[:LETTERS]: a long sample that says the same thing every BARS bars kept as its parts, each hit
+    again in its turn, so the bank holds a phrase once. LETTERS: the part each turn plays (AAAB: the first three turns
+    the first part, the fourth the second letter's own, the turn it first stands at); all A when left out. Its hits
+    alone are followed (a part's hit on a step that holds another is left out: that one cuts the sample anyway)"""
+    for spec in specs:
+        name, _, how = spec.rpartition("=")
+        bars, _, letters = how.partition(":")
+        slot = next((i for i, n in enumerate(pack.sample_names) if n == name), None)
+        s = pack.sample(slot) if slot is not None else None
+        if s is None or not bars.replace(".", "", 1).isdigit():
+            sys.exit(f"ct2mtx: --repeat {spec}: no sample {name!r} in the pack, or no number of bars")
+        tempo = max(40, min(240, projects[0].ncs.timing.tempo))
+        n = int(round(float(bars) * 240.0 / tempo * s.rate))
+        turns = int(math.ceil(len(s.frames) / float(n) - 0.05))
+        letters = (letters or "A" * turns)[:turns]
+        part = {}
+        for i, c in enumerate(letters):
+            if c not in part:
+                fr, fade = list(s.frames[i * n:(i + 1) * n]), int(0.005 * s.rate)
+                for j in range(min(fade, len(fr))):
+                    fr[len(fr) - 1 - j] *= j / float(fade)
+                part[c] = len(pack.sample_names)
+                pack.sample_names.append(f"{name[:8]} {i + 1}")
+                pack._samples[part[c]] = ctpack.Sample(slot=part[c], name=name, rate=s.rate, frames=fr)
+        for pr in projects:
+            for d in range(4):
+                for pat in circuit_track_patterns(pr.ncs, 4 + d):
+                    k16 = SYNC_16THS.get(pat.settings.sync_rate, 1.0)
+                    step = float(bars) * 16.0 / k16
+                    hits = [i for i, st in enumerate(pat.steps) if st.active and
+                            (pr.default_drums[d] if st.drum_choice == 0xFF else st.drum_choice) == slot]
+                    for h in hits:
+                        for i, c in enumerate(letters):
+                            at = h + i * step
+                            if at != int(at) or at >= len(pat.steps) or (i and pat.steps[int(at)].active):
+                                break
+                            to, of = pat.steps[int(at)], pat.steps[h]
+                            to.active, to.velocity, to.probability = True, of.velocity, of.probability
+                            to.micro_hits, to.drum_choice = 1, part[c]
+        rep(f"  = {name}: {len(s.frames) / s.rate:.1f} s that repeats every {float(bars):g} bars, kept as "
+            f"{len(part)} part{'s' if len(part) != 1 else ''} of {n / s.rate:.2f} s, hit again each time ({letters})")
+
+
 def used_samples(projects):
     """sample slot -> hits, over the projects (default sample of a drum track counts its own hits)"""
     use = {}
@@ -706,6 +750,9 @@ def main(argv=None):
     ap.add_argument("--no-alt", action="store_true", help="no alternates from the pool for samples left out")
     ap.add_argument("--fill", action="store_true",
                     help="then keep samples longer than --max-len too while the bank has room (most played first)")
+    ap.add_argument("--repeat", action="append", metavar="NAME=BARS[:LETTERS]",
+                    help="a long sample that repeats itself every BARS bars: its parts kept once and hit again "
+                         "(\"Vocal=2:AAAB\": three times the first part, then the fourth's own)")
     ap.add_argument("--wav", action="store_true", help="also render each project (8 bars) to OUT-N.wav")
     ap.add_argument("--keep", action="store_true", help="keep the host scripts beside the output")
     ap.add_argument("--sure", action="store_true", help=argparse.SUPPRESS)   # every step at 100 % (verify.py's)
@@ -723,6 +770,8 @@ def main(argv=None):
     for slot, e in errors:
         rep(f"! project {slot + 1} could not be read: {e}")
     chosen = choose_projects(projects, a.projects, rep)
+    if a.repeat:
+        repeat_samples(pack, chosen, a.repeat, rep)
     cut = 0
     while True:                          # (the bank's exact layout decides: past it, a little less room and again)
         trial = Report()
