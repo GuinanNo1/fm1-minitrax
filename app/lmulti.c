@@ -18,7 +18,7 @@
 
 #define MS_J0 (CS_NSLOT - CS_NLEAN)              /* the regions' first card number */
 _Static_assert(CS_NLEAN == MS_NREG, "a lean card number a region (fm1.toml card_lean, tools/card_conf.py)");
-_Static_assert(MS_J0 == CS_NTAB + SMP_NFROWS + 3, "the regions' numbers after the factory rows and the 909 cymbals");
+_Static_assert(MS_J0 == CS_NTAB + SMP_NFROWS, "the regions' numbers after the factory rows");
 #define MS_PATH 232u                             /* a region's path, with its 0 (its record: the path, its ms_reg_t) */
 #define MS_REC 256u
 #define MS_SEEN 256                              /* zones told apart while reading (past it, every one taken) */

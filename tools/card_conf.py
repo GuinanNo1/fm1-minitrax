@@ -5,9 +5,8 @@
 
 The card build (docs/card/STREAMING.md): fm1-base's SD card code (sd = true: FM1B_SD, which app.h keys the card's
 flash map and the card code on), its own package (loom-card.fwsc, identity FM-1_43...), and the app area to 0xB3000:
-the project pool's first 10 sectors and the 909 cymbals' 72 KB of the resource region for code (the open project in
-the flash, the others on the card: app/lproj.c; the cymbals packed files on the card, kept whole in the sample cache
-while a kit uses them: app/lcard.c)."""
+the project pool's first 10 sectors and 72 KB of the resource region for code (the open project in
+the flash, the others on the card: app/lproj.c)."""
 import os
 
 if os.environ.get("LOOM_CARD") == "1":
@@ -33,7 +32,7 @@ if os.environ.get("LOOM_CARD") == "1":
     # diagnostics out (app/diag.h), 6 sectors (8 until 2026-12-12: one to the USB MIDI host, one on 2026-12-13 to the
     # steps' moves, AUDITION and MIDI in on time); a development build 5
     print("app_end = %s" % ("0xAD000" if os.environ.get("LOOM_RELEASE") == "1" else "0xAE000"))
-    # the resource region without the 909 cymbals (their files on the card: tools/factory_files.py)
+    # the resource region
     print('resources_what = "the jacquard wavetables and the large text"')
     print("resources_base = 0xB3000")     # (app.h's second APP_RES_BASE)
     # card samples from fm1-base (lib/cards, docs/CARD-SAMPLES.md): the folder /samples, its files by name, a number
@@ -41,9 +40,9 @@ if os.environ.get("LOOM_CARD") == "1":
     print("card_samples = true")
     print("card_lower_rates = true")
     # the factory rows as files on the card (CS_DIR/FACTORY, tools/factory_files.py): numbers 32.. (app/lcard.c)
-    # (and the 909 cymbals: three rows the sample knob never shows); then the multisample engine's regions, lean (only
+    # then the multisample engine's regions, lean (only
     # their start in flash: app/lmulti.c, synth.h MS_NREG)
-    print("card_fixed = %d" % (20 + 48))
+    print("card_fixed = %d" % (17 + 48))
     print("card_lean = 48")
     # the card's files over USB (fm1-base device/files.c): the installer writes the factory files with it
     print("card_files = true")

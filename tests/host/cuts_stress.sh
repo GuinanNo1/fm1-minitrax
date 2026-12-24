@@ -17,7 +17,7 @@ build() {
     out="$1"; shift
     $CC -O1 -g -ffp-contract=off -std=c11 -D_GNU_SOURCE -Wall -Wextra -Wno-unused-function -Werror -DPLAT_HOST "$@" -Iapp/dsp -Iapp/seq \
         -Ibase/include -Ibuild/gen -o "build/host/$out" tests/host/cuts_stress.c app/dsp/synth.c app/dsp/efx.c app/dsp/drumline.c \
-        app/dsp/d909.c app/dsp/digisophie.c app/dsp/sample.c app/dsp/bass303.c app/seq/pattern.c -lm -lpthread
+        app/dsp/sample.c app/seq/pattern.c -lm -lpthread
 }
 echo "-- ASan and UBSan"
 build cuts_stress_asan -fsanitize=address,undefined -fno-sanitize=shift-base -fno-sanitize-recover=undefined   # (shift-base:

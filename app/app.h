@@ -66,7 +66,7 @@ enum { OBJ_PANEL, OBJ_PRESETS, OBJ_PROJ0, OBJ_UP0 = OBJ_PROJ0 + NPLACE * PROJ_NO
  * objects, which until 0.12 had a pair each (42 sectors, to 0xC0FFF: the map above, kept for that), so a project of a
  * few KB takes two sectors and the slots share the room; three of 15 KB packed always fit (MEMORY FULL past the room:
  * project.c). The A/B pairs' copies move into the pool at the first boot (st_pool_boot); 0xAB000..0xC0FFF (22
- * sectors, 88 KB) are then free for the 909 samples' resource region */
+ * sectors, 88 KB) are then free for the resource region */
 #define APP_STORE_POOL
 #ifndef FM1B_ERASE_SLICED
 #define FM1B_ERASE_SLICED 1                      /* flash erases in ~1 ms windows, the sound and the lights on between
@@ -75,8 +75,7 @@ enum { OBJ_PANEL, OBJ_PRESETS, OBJ_PROJ0, OBJ_UP0 = OBJ_PROJ0 + NPLACE * PROJ_NO
 #endif
 #if FM1B_SD
 /* the card build (docs/card/STREAMING.md; tools/card_conf.py): the app area to 0xB3000, the resource region's 4
- * sectors after it, then the pool's 10 (0xB7000; 0xA1000 until 2026-12-07 evening, when the 909 cymbals moved to the
- * card: tools/factory_files.py, dsp/d909.c) (the open project and the user presets: the other projects are files on the card, lproj.c; 0x9F000 and 12 until
+ * sectors after it, then the pool's 10 (0xB7000; 0xA1000 until 2026-12-07 evening) (the open project and the user presets: the other projects are files on the card, lproj.c; 0x9F000 and 12 until
  * 2026-12-06, 0xA0000 and 11 until 2026-12-07 (fm1-base's card samples): each time a sector more for the card's code,
  * its pool read afresh, back up first). The objects keep
  * their numbers, so either build reads what the other left as what it is; what the standard build kept in
@@ -121,7 +120,6 @@ static uint32_t lcard_pos(int v);                       /* the sample knob's pla
 static int lcard_take(uint32_t i);
 const int8_t *lcard_outline(int j);
 uint32_t lcard_outline_done(void);              /* (its columns so far: the picture drawn again as they come) */              /* card number j's outline, from its half copy's file (lcard.c) */                      /* file i in a slot of the project: its value, or < 0 */
-static int lcard_909_ok(void);                          /* the 909 cymbals on the card (or not tried yet) */
 /* the multisample engine's instruments (lmulti.c): the card's .sfz files, the project's MS_NINST */
 static uint32_t ms_pos(int v);                          /* the instrument knob's place for value v (0 none, then the list) */
 static uint32_t ms_count(void);                         /* .sfz files in the list */
@@ -135,7 +133,6 @@ static int ms_row_name(const char *dir, uint32_t i, int fold, char *o, uint32_t 
 static int ms_dir_of(uint32_t i, char *dir, uint32_t max);   /* file i's folder (for the browser) */
 static int lcard_fact_have(int i);                      /* factory sample i's file on the card (or the card not read) */
 static int lcard_fact_loading(int i);                   /* ... on the card and not loaded yet */
-#define CYMBALS_OK() lcard_909_ok()
 static void lcard_project(int slot);                    /* a project loaded (its slot, -1 a new one): the slots made its */
 static void lcard_saved(int slot);                      /* ... saved */
 static void lcard_keep(int g, int trk);                 /* a preset (g) or a kit (NUSER_PRESETS + k) saved from trk */
@@ -151,15 +148,13 @@ const char *card_pick_name(int trk, int p);      /* the file the sample knob sho
 #define APP_STORE_POOL_N 20u
 #define APP_STORE_POOL_OLD 42u
 #endif
-#ifndef CYMBALS_OK
-#define CYMBALS_OK() d909_res_ok()                /* the 909 cymbals there (the card build's: lcard.c) */
-#endif
 #define APP_STORE_POOL_OBJ0 OBJ_PROJ0
 #define APP_STORE_POOL_OBJN (NPLACE * PROJ_NOBJ + 2)   /* (and OBJ_UP0, OBJ_UP1) */
 /* up to 0.12 a save wrote every stream object past the packed stream as its format word alone (project.c st_flush:
  * PROJ_STREAM, 4 bytes): nothing to keep, so not moved into the pool (a stream object holds data after the word) */
-/* the resource region (fm1-base device/res.c; fm1.toml resources): the 909 cymbals' samples (tools/gen_909res.py), in
- * the sectors the pool freed */
+/* the resource region (fm1-base device/res.c; fm1.toml resources): jacquard's wavetables and the largest text's
+ * letters (tools/gen_res.py; MiniTraxFM: LOOM-8's 909 cymbals left out, so 4 of the 22 sectors are used), in the
+ * sectors the pool freed */
 #if !FM1B_SD                                     /* (the first: base/tools/build.py reads it) */
 #define APP_RES_BASE 0xAB000u
 #define APP_RES_SECTORS 22u

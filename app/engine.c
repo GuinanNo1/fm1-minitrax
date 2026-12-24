@@ -67,7 +67,6 @@ volatile uint8_t eng_midi_hit[NTRK];
 volatile uint8_t eng_voices, eng_voices_max = NVOICE;
 volatile uint32_t eng_guard_count;
 volatile uint8_t eng_usb_stereo;
-volatile uint32_t eng_acid_lite_count;
 volatile uint32_t eng_punch_drum, eng_punch_mel;
 volatile float eng_pump_db;
 volatile float eng_clip;
@@ -212,15 +211,6 @@ int engine_core2_state(void)
 #define GUARD_VOICES 8
 static uint8_t guard_on, guard_applied, guard_cap = NVOICE;
 static uint32_t guard_avg_q8, guard_slow_q8, guard_late, guard_calm, guard_frames;   /* (guard_late: % of a block) */
-/* before it, the acid engine's 303s (dsp/bass303.c, X0X's guard): a block over ACID_LITE_ON % and they render without
- * their oversampling from the next block (about half their cost; some aliasing on bright, resonant notes), until a
- * second has passed with every block under ACID_LITE_OFF %. A single block's spike is enough: the switch costs nothing
- * and is not heard in a mix, where the voice cap would be. Tulle the same: each core 8 grains at most, not 20 (synth.c
- * TL_LITE_HALF: its clouds thinner, at their level; the voice cap leaves a tulle chord's few voices be) */
-#define ACID_LITE_ON 95u
-#define ACID_LITE_OFF 85u
-static uint8_t acid_lite, acid_lite_applied;
-static uint32_t acid_calm;
 static uint32_t la_pct;                                   /* the last block's look-ahead run, % of its time */
 void engine_load(uint32_t pct)
 {
@@ -230,16 +220,6 @@ void engine_load(uint32_t pct)
     /* (the note-start check, synth.c find_voice: the last block's load without its look-ahead run, which was the
      * next block's sequencing: else a block before a section change, carrying it, has the chord's notes steal) */
     synth_load_hint(SY, pct > la_pct ? pct - la_pct : 0u, bt);
-    if (pct > ACID_LITE_ON) {
-        if (!acid_lite)
-            eng_acid_lite_count++;
-        acid_lite = 1;
-        acid_calm = 0;
-    } else if (acid_lite && pct >= ACID_LITE_OFF) {
-        acid_calm = 0;
-    } else if (acid_lite && (acid_calm += frames) >= 44100u) {
-        acid_lite = 0;
-    }
     guard_avg_q8 = (guard_avg_q8 * 15u + pct * 256u) / 16u;
     guard_slow_q8 = (guard_slow_q8 * 63u + pct * 256u) / 64u;
     const uint32_t late = guard_late + pct > 100u ? guard_late + pct - 100u : 0u, avg = bt ? guard_avg_q8 : guard_slow_q8;
@@ -265,10 +245,6 @@ void engine_load(uint32_t pct)
 }
 static void guard_apply(void)
 {
-    if (acid_lite != acid_lite_applied) {
-        acid_lite_applied = acid_lite;
-        synth_acid_lite(SY, acid_lite);
-    }
     {
         uint8_t cap = guard_on ? guard_cap : NVOICE;
         if (cap == guard_applied)

@@ -287,8 +287,6 @@ static void set_tp(int trk, int p, int v)
             par[TP_DRUMX(key, k)] = DM_DEFAULT2[v % NDM][k];   /* (knobs 5..8: a model's with eight; else 0) */
             engine_set(trk, TP_DRUMX(key, k), par[TP_DRUMX(key, k)]);
         }
-        if (v % NDM >= DM_909CH && v % NDM <= DM_909CRASH && !CYMBALS_OK())
-            say_no_bs(S_NO_SAMPLES, GET_SOUNDS);   /* (the 909 cymbals: the installer writes them beside it) */
         mark_dirty();
         return;
     }
@@ -7025,7 +7023,7 @@ static void input(void)
             pg = ui.lockpg - 1 - f;
         }
         if (PAGE_BTN[g].btn == B_EDIT || PAGE_BTN[g].btn == B_ENV) {   /* EDIT's and ENV's in the track's own
-                                                  * order and set (knit: Osc 2 second; acid: no Env 2)*/
+                                                  * order and set (knit: Osc 2 second) */
             pg = grp_index(ui.lockpg - 1);
             pg = ((pg < 0 ? 0 : pg + (e > 0 ? 1 : -1)) % n + n) % n;
             ui.lockpg = (uint8_t)(grp_page(g, pg) + 1);

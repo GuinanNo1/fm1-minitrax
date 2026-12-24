@@ -41,14 +41,6 @@
 /* EG_MIDI plays nothing here: the track's notes go out on its own channel (always: its MIDI OUT does not apply),
  * and its eight knobs (TP_E1..E4, TP_X1..X4) each send a CC on that channel when they move (by hand, a lock,
  * automation); the knobs' CC numbers in TP_A..TP_R and TP_FA..TP_FR (no envelope on such a track): MIDI_CC_P */
-/* EG_ACID (2026-10-30): a TB-303, X0X's (dsp/bass303.c, GPL-3.0-only: Open303 by Robin Schmidt, MIT, with jc303's
- * Devilfish ranges and dm-Rat's RAT drive), whole: its own oscillator, filter, envelopes, accent and slide. One voice a
- * track (mono whatever the Play page says), at most NACID of them (each a bass303_t in RAM). Its track's Filter page is
- * the 303's cutoff, resonance, env mod and decay (TP_CUT, TP_RES, TP_FENV, TP_KTRK), the Engine page wave, accent,
- * slide time, accent decay, the second page drive and its type (off, soft, rat); the voice's own filter and
- * envelopes are left out (the character stage, the LFO, the sends and the mix are as on any track). A note of
- * velocity ACID_ACCENT or more is accented; a note that starts while the last one is still held slides to it, and so
- * does a note with a glide (a step's glide trick, the arp's glide) after a short one: on the same pitch, a tie. */
 enum { EG_KNIT, EG_RAYON, EG_JACQUARD, EG_BELLOWS, EG_CANE, EG_VOILE, EG_SAMPLE, EG_SLICE, EG_DRUMLINE, EG_MIDI,
        EG_ACID, EG_TULLE, EG_LACE, EG_TARTAN, EG_MULTI, NENGINE };                           /* (saved by number: PROJ_FORMAT 10 renumbered them; a new one
                                                       * goes last) */
@@ -85,8 +77,6 @@ typedef struct { int16_t amp, cc1_amp, cc1_pitch, cc1_cut, veltrack; uint16_t rr
 extern ms_reg_t synth_ms[MS_NREG];                   /* the render's; the main loop writes them under plat_lock */
 extern ms_inst_t synth_ms_inst[MS_NINST];
 const char *ms_inst_name(int v);                     /* instrument v's name (app/lmulti.c; "-" none) */
-#define NACID 2
-#define ACID_ACCENT 112
 /* EG_TULLE (2026-11-23): grains of a sample of the bank. Its Engine page the playhead: E1 the sample, E2 position (where
  * in it), E3 spray (each grain's position jittered, and its start in time: regular at 0, random at the top), E4 scan
  * (the position moving on its own: 0 frozen); its Sub page (TP_X1..X4) the grains: size (a grain's length, 10 .. 500
@@ -128,7 +118,7 @@ void tartan_voices(const uint8_t *par, float *semis, float *lvl, float *pan);   
 #define NVOILE 4
 #define CN_SLOTS 5                                   /* (4 until 2026-11-27: three lace tracks stole a note a step) */
 #define CN_LEN 1536
-static inline int eg_synth(int e) { return e >= 0 && e < NENGINE && e != EG_DRUMLINE && e != EG_MIDI; }   /* a voice
+static inline int eg_synth(int e) { return e >= 0 && e < NENGINE && e != EG_DRUMLINE && e != EG_MIDI && e != EG_ACID; }   /* a voice
                                                                                                          * engine */
 enum { SM_ONESHOT, SM_LOOP, SM_REVERSE, SM_PINGPONG, NSM };   /* the sample engine's modes (TP_E4) */
 #define SL_CUSTOM 4                                  /* TP_E2: the sample's own points (none: SL_NONE even slices) */
@@ -608,7 +598,6 @@ extern const uint8_t *synth_cuts[NTRK + 1];           /* each track's own slice 
  * the voice's envelope, 0..255), at most max; how many */
 int synth_tulle_grains(const synth_t *s, int trk, int32_t *pos, uint8_t *lvl, int max);
 void synth_limit(synth_t *s, int max_voices);                  /* the overload guard: fewer voices */
-void synth_acid_lite(synth_t *s, int on);                      /* and before it: the 303s without oversampling, tulle's grains fewer */
 int synth_lock_value(const synth_t *s, int trk, int param);   /* a lock's value now, -1 none (the UI's dot) */
 /* MOD VIEW (pages.c): the modulation inside one track's newest sounding voice, for the screen. The UI names the
  * track (trk; 0xFF none: nothing is written), synth_prepare writes the rest once a block, of the track it was

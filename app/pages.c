@@ -1025,8 +1025,6 @@ static int is_rayon(int t) { return t < NTRK && proj.trk[t].par[TP_ENGINE] == EG
 static int is_tulle(int t) { return t < NTRK && proj.trk[t].par[TP_ENGINE] == EG_TULLE; }
 static int is_lace(int t) { return t < NTRK && proj.trk[t].par[TP_ENGINE] == EG_LACE; }
 static int is_tartan(int t) { return t < NTRK && proj.trk[t].par[TP_ENGINE] == EG_TARTAN; }
-static int is_acid(int t) { return t < NTRK && proj.trk[t].par[TP_ENGINE] == EG_ACID; }   /* (its 303's own envelope:
-                                                                                         * no Filter env page) */
 /* the Slices page (P_SUB on a slice track), there while its SLICES knob is custom (never a lock's or an LFO's: not a
  * lock editor's page either). Its sample (0: none, or too short for two slices: no edits), the points in effect at
  * custom, how many slices and the one selected (from 0) */
@@ -1061,7 +1059,7 @@ static const char *page_name_of(int p, int trk)
     if (p == P_BAR && trk < NTRK)
         return "Pattern";
     static const struct { uint8_t eg, pg; const char *name; } OV[] = {
-        {EG_DRUMLINE, P_PLAY, "Sound"}, {EG_ACID, P_ENV, "Envelope"}, {EG_DRUMLINE, P_PLAY2, "Sends"},
+        {EG_DRUMLINE, P_PLAY, "Sound"}, {EG_DRUMLINE, P_PLAY2, "Sends"},
         {EG_DRUMLINE, P_SUB, "Engine 2"}, {EG_MIDI, P_SUB, "Engine 2"}, {EG_SAMPLE, P_SUB, "Loop"},
         {EG_KNIT, P_SUB, "Levels"}, {EG_RAYON, P_KMOD, "Ops"}, {EG_TULLE, P_KMOD, "Grain"},
         {EG_LACE, P_SUB, "Exciter"}, {EG_TARTAN, P_SUB, "Voices"}, {EG_TARTAN, P_KMOD, "Morph"},
@@ -1218,7 +1216,7 @@ static int kit_x_page(int t)                         /* a kit whose key shown ha
 static int x_page(int t)                             /* the engine has a second page of knobs (TP_X1..X4) */
 {
     int e = t < NTRK ? proj.trk[t].par[TP_ENGINE] : -1, m = t < NTRK ? proj.trk[t].par[TP_E4] % NSM : 0;
-    return e == EG_RAYON || e == EG_KNIT || e == EG_MIDI || e == EG_ACID || e == EG_TULLE || e == EG_LACE ||
+    return e == EG_RAYON || e == EG_KNIT || e == EG_MIDI || e == EG_TULLE || e == EG_LACE ||
            e == EG_TARTAN || (e == EG_SAMPLE && (m == SM_LOOP || m == SM_PINGPONG)) ||   /* (the
                                                                                      * sample's loop page: looping) */
            slices_on(t) || kit_x_page(t);
@@ -1232,7 +1230,6 @@ static __attribute__((noinline)) int grp_pages(int g, const uint8_t **out)
     static const uint8_t P_RYP[] = {P_ENGINE, P_SUB, P_KMOD, P_PLAY, P_PLAY2};
     static const uint8_t P_SUB4[] = {P_ENGINE, P_SUB, P_PLAY, P_PLAY2};
     static const uint8_t P_ENP[] = {P_ENV, P_FILTER, P_ENV2, P_MENV1, P_MENV2};
-    static const uint8_t P_ACID[] = {P_ENV, P_FILTER, P_MENV1, P_MENV2};
     static const uint8_t P_FXP[] = {P_CHARACTER, P_INSERT, P_SENDS, P_THROWS};
     static const uint8_t P_ARPP[] = {P_PLAYERS, P_WEAVE, P_PLAYERS2, P_PLAYERS3};
     static const uint8_t P_ARPO[] = {P_PLAYERS, P_WEAVE, P_PLAYERS2};
@@ -1261,7 +1258,6 @@ static __attribute__((noinline)) int grp_pages(int g, const uint8_t **out)
     case B_ENV:
         if (is_midi(trk)) { *out = P_ENG1; return 1; }
         if (is_drum(trk)) return 4;
-        if (is_acid(trk)) { *out = P_ACID; return 4; }
         *out = P_ENP; return 5;
     case B_LFO:
         if (!is_aux(trk) && proj.trk[trk].par[TP_LTYPE] == LT_OFF) return 1;
@@ -3701,7 +3697,7 @@ static int page_footer_str(int trk)
                    : ui.held ? (int)S_KNOBS_SET_LOCKS_SEL_HOLD_AND_TURN_TO_CLE : (int)S_BLACK_CHOOSE_SOUND_WHITE_SET_ITS_STEPS;
         if (ui.page == P_ENGINE)
             return (int)S_PRESET_NEXT_SOUND_EDIT_ALGO_ENGINE;
-        if (ui.page == P_FILTER && !is_acid(trk))
+        if (ui.page == P_FILTER)
             return (int)S_PRESET_FILTER_TYPE_KEYS_PLAY;
         return (int)S_KEYS_PLAY_REC_HOLD_TO_RECORD;
     }
@@ -6488,34 +6484,6 @@ static void pic_knit(int32_t x0, int32_t y0, int32_t w, int32_t h, const uint8_t
         }
     }
 }
-/* acid: three cycles of its wave (saw, or the 303's square) through a resonant low-pass at its cutoff, opened by its env
- * mod as a note's start does: the resonance rings at each edge; the decay's curve dim behind */
-static void pic_acid(int32_t x0, int32_t y0, int32_t w, int32_t h, const uint8_t *p)
-{
-    const int sq = p[TP_E1] & 1;
-    const float cut = (float)p[TP_CUT] / 127.0f, res = (float)p[TP_RES] / 127.0f, env = (float)p[TP_FENV] / 127.0f;
-    const float dec = (float)p[TP_D] / 127.0f, amp = (float)h * 0.28f, cy = (float)(y0 + h / 2);
-    const float g = 0.03f + 0.25f * cut * cut + 0.2f * env, q = 2.0f - 1.85f * res;
-    float lo = 0.0f, bp = 0.0f;
-    pen_t pe = {0}, pn = {0};
-    ui_r(x0, y0 + h / 2, w, HRC(1, 0, CK_LINE));
-    for (int32_t x = 0; x <= w; x++) {               /* the decay: from the top, falling over 0.2 .. 2 s */
-        float t = (float)x / (float)w;
-        pen_to(&pe, (float)(x0 + x), (float)(y0 + 4) + (float)(h - 8) * (1.0f - fm_expf(-t * (5.0f - 4.0f * dec))), K_LINE);
-    }
-    for (int pass = 0; pass < 2; pass++)             /* (the first pass settles the filter: the second is drawn) */
-        for (int32_t x = 0; x <= w; x++) {
-            float ph = (float)x / (float)w * 3.0f, fr = ph - fm_floorf(ph);
-            float in = sq ? (fr < 0.5f ? 1.0f : -1.0f) : 1.0f - 2.0f * fr, hi;
-            for (int k = 0; k < 2; k++) {            /* a state-variable low-pass, twice a pixel */
-                hi = in - lo - q * bp;
-                bp += g * hi;
-                lo += g * bp;
-            }
-            if (pass)
-                pen_to(&pn, (float)(x0 + x), cy - fm_clampf(lo, -1.6f, 1.6f) * amp, K_NOW);
-        }
-}
 #if LOOM_CARD
 /* multi: the instrument's name, its regions loading (or how many; the velocity the second knob fixes), its range on a
  * bar of all 128 notes with the four octaves the keyboard shows marked, and the keyboard: four octaves from the C below
@@ -7472,9 +7440,6 @@ static void draw_engine(void)
         break;
     }
 #endif
-    case EG_ACID:                                    /* (its picture draws its filter page too) */
-        h = hash_u(h, (uint32_t)p[TP_CUT] | (uint32_t)p[TP_RES] << 8 | (uint32_t)p[TP_FENV] << 16 | (uint32_t)p[TP_D] << 24);
-        break;
     case EG_MIDI:                                    /* (the second page's values, the eight CCs, which page; port hit) */
         if (!main_r0)
             eng_midi_hit[trk] = (uint8_t)(eng_midi_hit[trk] > 20 ? eng_midi_hit[trk] - 20 : 0);
@@ -7578,7 +7543,6 @@ static void draw_engine(void)
     case EG_VOILE: pic_voile(20, 24, 200, PIC_H, p, pic_f); break;
     case EG_KNIT: pic_knit(20, 24, 200, PIC_H, p, pic_f, ui.page == P_OSC2); break;
     case EG_MIDI: pic_midi(24, 30, p, ui.page == P_SUB, eng_midi_hit[trk]); break;
-    case EG_ACID: pic_acid(20, 24, 200, PIC_H, p); break;
 #if LOOM_CARD
     case EG_MULTI: pic_multi(20, 24, 200, PIC_H, p, trk); break;
 #endif
@@ -7804,7 +7768,7 @@ static void draw_play(void)
     char t[40];
     if (!begin_main(h))
         return;
-    uint16_t sub = p[TP_ENGINE] == EG_ACID ? S_ONE_VOICE_HELD_NOTES_SLIDE : p[TP_VMODE] % 4 == VM_POLY ? (p[TP_ENGINE] == EG_TARTAN ? S_ONE_CHORD_AT_A_TIME_WITH_A_TAIL : p[TP_ENGINE] == EG_MULTI ? S_UP_TO_10_NOTES_AT_ONCE : S_UP_TO_6_NOTES_AT_ONCE)
+    uint16_t sub = p[TP_VMODE] % 4 == VM_POLY ? (p[TP_ENGINE] == EG_TARTAN ? S_ONE_CHORD_AT_A_TIME_WITH_A_TAIL : p[TP_ENGINE] == EG_MULTI ? S_UP_TO_10_NOTES_AT_ONCE : S_UP_TO_6_NOTES_AT_ONCE)
                  : p[TP_VMODE] % 4 == VM_MONO ? S_ONE_VOICE_EVERY_KEY_RESTARTS_IT
                  : p[TP_VMODE] % 4 == VM_RETRIG ? S_ONE_VOICE_EACH_NOTE_FROM_SILENCE : S_ONE_VOICE_HELD_KEYS_GLIDE;
     int32_t ty;
@@ -8063,57 +8027,12 @@ static void draw_tulle_grain(void)
     ui_t(230, LY(100, 64), t, FSPEC(FT_LXS, AL_R, CK_DIM));
     main_blit();
 }
-/* acid's Sub page: its drive (TP_X1 amount, TP_X2 off / soft / rat; bass303.c drive_block) on two cycles of a sine,
- * the input faint and what comes out bright, each scaled to the picture's height (the shape, not the level) */
-static __attribute__((noinline)) void draw_acid_x(void)
-{
-    int trk = sel_trk();
-    const uint8_t *p = par_now(trk);
-    int ty = p[TP_X2] % 3;
-    float d = (float)p[TP_X1] / 127.0f, g = ty == 1 ? fm_exp2f(d * 24.0f * 0.166096405f) : 1.0f + d * 40.0f;
-    float cy = (float)MY(54), amp = (float)MY(34), y[171], top = 0.0f;
-    uint32_t h = hash_u(hash_tag(0xA7u), (uint32_t)trk | (uint32_t)p[TP_X1] << 4 | (uint32_t)ty << 12 |
-                                                    (uint32_t)p[TP_X3] << 16);
-    pen_t a = {0}, b = {0};
-    char t[32];
-    if (!begin_main(h))
-        return;
-    for (int x = 0; x <= 170; x++) {                 /* the curve, then its height to scale it to the picture */
-        float v = fm_sin_turns((float)x / 85.0f), u = v * g;
-        if (ty == 1)
-            u = fm_tanhf(u + 0.15f) - 0.14888503f;   /* soft: tanh, a little asymmetric */
-        else if (ty == 2) {
-            float x2 = u * u, sq = fm_rsqrtf(1.0f + x2 * x2);
-            u *= sq * fm_rsqrtf(sq);                 /* rat: x / (1 + x^4)^(1/4) */
-        } else
-            u = v;
-        y[x] = u;
-        top = fm_maxf(top, fm_fabsf(u));
-    }
-    ui_r(56, (int32_t)cy, 171, HRC(1, 0, CK_LINE));
-    for (int x = 0; x <= 170; x++) {
-        pen_to(&a, (float)(56 + x), cy - fm_sin_turns((float)x / 85.0f) * amp, K_FAINT);
-        pen_to(&b, (float)(56 + x), cy - y[x] / (top > 0.0f ? top : 1.0f) * amp, ty && d > 0.0f ? K_NOW : K_DIM);
-    }
-    ui_t(8, MY(20), "in", FSPEC(FT_LXS, AL_L, CK_FAINT));
-    ui_t(8, MY(34), "out", FSPEC(FT_LXS, AL_L, ty && d > 0.0f ? CK_NOW : CK_DIM));
-    if (!ty || d <= 0.0f)
-        bpe_cat(t, S_DRIVE_OFF);
-    else
-        num_i((int32_t)(d * 100.0f + 0.5f), s_cat2(s_cat(t, "drive "), ty == 1 ? "soft" : "rat", " ")), s_cat(t + s_len(t), " %");
-    ui_t(8, LY(100, 64), t, FSPEC(FT_LXS, AL_L, CK_DIM));
-    ui_tb(230, LY(100, 64), S_SHAPER_SHARPENS_THE_SQUARE, FSPEC(FT_LXS, AL_R, CK_FAINT));
-    main_blit();
-}
-/* the Sub page: the engine's second page of knobs (TP_X1..X4): knit's Levels (its layers), rayon's fall, acid's
- * drive */
+/* the Sub page: the engine's second page of knobs (TP_X1..X4), knit's layers or rayon's fall */
 static void draw_sub(void)
 {
     int eg = proj.trk[sel_trk()].par[TP_ENGINE];
     if (eg == EG_RAYON)
         draw_rayon_fall();
-    else if (eg == EG_ACID)
-        draw_acid_x();
     else if (eg == EG_SAMPLE || eg == EG_SLICE || eg == EG_MIDI || eg == EG_TULLE || eg == EG_LACE || eg == EG_TARTAN ||
              eg == EG_MULTI)
         draw_engine();                           /* (the sample's Loop page: the waveform, its loop marked; Slices; MIDI's
@@ -8328,27 +8247,6 @@ static __attribute__((noinline)) void draw_env(int which)                      /
         }
     } else
         bpe_cat(cap, filter ? S_FILTER_ENVELOPE : S_AMP_ENVELOPE);
-    if (is_acid(trk) && !which) {                   /* the 303's: over 3 s, the filter's opening (its attack's rise,
-                                                      * its decay), an accented note's dimmer, the held note's level */
-        const float ta = 0.3f * fm_exp2f(p[TP_A] * (13.28771238f / 127.0f)), td = 200.0f * fm_exp2f(p[TP_D] * (3.321928095f / 127.0f));
-        const float tc = 30.0f + p[TP_S] * (2970.0f / 127.0f), tl = 30.0f + p[TP_R] * (2970.0f / 127.0f);
-        pen_t pa = {0}, pc = {0}, pl = {0};
-        if (!begin_main(hash_u(h, 0xAC1Du)))
-            return;
-        ui_r(16, 16 + 84, 208, HRC(1, 0, CK_LINE));
-        for (int32_t xi = 0; xi <= 208; xi++) {
-            float ms = (float)xi * (3000.0f / 208.0f);
-            float rise = 1.0f - fm_expf(-ms / ta), fl = rise * fm_expf(-ms / td), ac = fm_expf(-ms / tc);
-            pen_to(&pl, x0 + (float)xi, base - hh * 0.9f * fm_expf(-ms / tl), K_LINE);
-            pen_to(&pc, x0 + (float)xi, base - hh * ac * (1.0f - fm_expf(-ms / 15.0f)), K_DIM);
-            if (xi)
-                cv_rect((int32_t)x0 + xi, (int32_t)(base - hh * fl + 1.5f), 1, (int32_t)(hh * fl), K_TINT);
-            pen_to(&pa, x0 + (float)xi, base - hh * fl, K_NOW);
-        }
-        ui_tb(16, 16 + 84 + 3, S_BRIGHT_FILTER_DIM_ACCENT_LINE_LEVEL, FSPEC(FT_XS, AL_L, CK_DIM));
-        main_blit();
-        return;
-    }
     st = mv.of != trk ? 0 : which >= 2 ? mv.mst[which - 2] : filter ? mv.fst : mv.ast;   /* MOD VIEW: the newest note's
                                                       * stage and level, a dot (a mod envelope's too) */
     dy = base - hh * fm_clampf(which >= 2 ? mv.mlv[which - 2] : filter ? mv.flv : mv.alv, 0.0f, 1.0f);
@@ -8441,7 +8339,7 @@ static void draw_filter(void)
                ft == FT_LP24 || ft == FT_LADDER, 0.0f, 0);
     ui_r(fc, y0, 1, HRC(hh, 0, CK_FAINT));
     ui_t(x0, y0 + hh + 3, tp_info_par(TP_FTYPE, p)->names[ft], FSPEC(FT_XS, AL_L, CK_DIM));
-    ui_tb(x0 + w, y0 + hh + 3, is_acid(trk) ? S_EMPTY_5 : p[TP_KTRK] ? S_KEY_TRACKING_ON : S_EMPTY_5, FSPEC(FT_XS, AL_R, CK_DIM));
+    ui_tb(x0 + w, y0 + hh + 3, p[TP_KTRK] ? S_KEY_TRACKING_ON : S_EMPTY_5, FSPEC(FT_XS, AL_R, CK_DIM));
     main_blit();
 }
 static float pic_atan(float x)                       /* atan x, x >= 0 (a picture's: about 0.001 rad) */
@@ -9339,7 +9237,7 @@ static void draw_status(void)
     if (peak > status_peak)
         status_peak = peak;
     uint32_t h = hash_tag(0x57A00u | cpu | peak << 8 | (uint32_t)eng_voices << 16 | (uint32_t)eng_voices_max << 24);
-    h = hash_u(h, xr ^ eng_guard_count << 8 ^ (uint32_t)engine_core2_state() << 28 ^ (uint32_t)CYMBALS_OK() << 31);
+    h = hash_u(h, xr ^ eng_guard_count << 8 ^ (uint32_t)engine_core2_state() << 28);
     if (!begin_main(h))
         return;
     if (LARGE)                                       /* (large type: the debug build's seven rows at 12 px) */
@@ -9364,9 +9262,7 @@ static void draw_status(void)
         setup_row_b(66, S_DROPOUTS, t);
     }
     setup_row_b(LY(82, 53), S_VERSION, APP_VERSION);
-    setup_row_b(LY(98, 66), S_N_909_CYMBALS, CYMBALS_OK() ? "installed" : "missing");
-    setup_f = 0;   /* (the resource region: the
-                                                                                     * installer writes them) */
+    setup_f = 0;
     main_blit();
 }
 
