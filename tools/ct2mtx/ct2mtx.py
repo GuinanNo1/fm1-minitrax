@@ -543,6 +543,12 @@ def db_volume(gain):
     return max(0, min(127, int(round(76 + db * 127.0 / 50.0))))
 
 
+def fader(level):
+    """a Circuit mixer level as a track's LEVEL (its gain (v / 100)^3): the gain level / 100, as the drums' levels are
+    taken; as it was, a synth at 16 played 48 dB down beside drums at -16"""
+    return max(0, min(127, int(round(100.0 * (max(0, level) / 100.0) ** (1 / 3.0)))))
+
+
 def sound_lines(pr, slot_to, peaks, key_maps, rep):
     """the project's sounds and mix as host commands; fills key_maps (per drum track: sample choice -> key)"""
     out = []
@@ -574,7 +580,7 @@ def sound_lines(pr, slot_to, peaks, key_maps, rep):
     for t in range(4):
         lv = fx.mixer_levels[t] if t < len(fx.mixer_levels) else 100
         pn = fx.mixer_pans[t] if t < len(fx.mixer_pans) else 64
-        out += [f"param {t + 1} {TP.LEVEL} {max(0, min(127, lv))}", f"param {t + 1} {TP.PAN} {max(0, min(127, pn))}",
+        out += [f"param {t + 1} {TP.LEVEL} {fader(lv)}", f"param {t + 1} {TP.PAN} {max(0, min(127, pn))}",
                 f"param {t + 1} {TP.SEND1} {fx.delay_sends[send_ix[t]] if not fx.fx_bypass else 0}",
                 f"param {t + 1} {TP.SEND2} {fx.reverb_sends[send_ix[t]] if not fx.fx_bypass else 0}"]
     # drum 1-4: key 1 the track's sample, keys 2.. the flips its steps pick
