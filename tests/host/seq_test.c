@@ -1435,25 +1435,6 @@ static void t_record(void)
     seq_key_midi(&S, 0, 64, 0, 0);
     run(100);
     CHECK(count(E_OFF, 0) == 2);
-    /* an arp's keys let go under the pedal play on, and stop when it comes up */
-    reset();
-    par[0][TP_PLAYER] = PL_ARP;
-    par[0][TP_P1] = 5;
-    start();
-    seq_pedal(&S, 0, 1);
-    seq_key_midi(&S, 0, 60, 1, 100);
-    seq_key_midi(&S, 0, 64, 1, 100);
-    run(L16);
-    seq_key_midi(&S, 0, 60, 0, 0);
-    seq_key_midi(&S, 0, 64, 0, 0);
-    nev = 0;
-    run(4 * L16);
-    CHECK(count(E_ON, 0) >= 3);
-    seq_pedal(&S, 0, 0);
-    run(L16);
-    nev = 0;
-    run(4 * L16);
-    CHECK(count(E_ON, 0) == 0);
     printf("ok %s\n", cur);
 }
 
@@ -1643,16 +1624,6 @@ static void t_drum_len(void)
             }
         CHECK(n == 4);
     }
-    kit16();                          /* a throw's loop let go: where it would have been */
-    dlen(3, 12);
-    start();
-    run(2 * L16 + 100);
-    seq_punch_key(&S, PX_STUTTER, 1, -1);
-    run(5 * L16);
-    seq_punch_key(&S, PX_STUTTER, 0, -1);
-    nev = 0;
-    run(40 * L16);
-    HITS(3, 12, 24, 36);
     kit16();                          /* from bar 2 on: each where it would be there */
     tp_len_set(&P.pat[0][0], 32);
     dlen(3, 12);
@@ -2276,7 +2247,7 @@ static void t_aux_tracks(void)
     reset();
     note(0, 0, 60, 100);
     note(0, 1, 60, 100);
-    pat_stw(&P, &P.pat[AUX_PUNCH][0], 1)->note[0] = 1 + PX_MEL + PX_MUTE;   /* the melodic duck on step 2, a step long */
+    pat_stw(&P, &P.pat[AUX_PUNCH][0], 1)->note[0] = 1;   /* a throws step from an older project: nothing (MiniTraxFM) */
     pat_stw(&P, &P.pat[AUX_PUNCH][0], 1)->vel = 100;
     pat_stw(&P, &P.pat[AUX_PUNCH][0], 1)->len = 4;
     start();
@@ -3154,10 +3125,9 @@ static void t_groups(void)
     par[1][TP_ENGINE] = EG_SLICE;
     par[2][TP_ENGINE] = EG_DRUMLINE;
     CHECK(!seq_is_perc(&S, 0) && seq_is_perc(&S, 1) && seq_is_perc(&S, 2));
-    CHECK(punch_group_of(&S, 1) == 0 && punch_group_of(&S, 0) == 1);
     S.t[1].perc = 2;                                 /* the slice track melodic, a knit drums */
     S.t[0].perc = 1;
-    CHECK(seq_is_perc(&S, 0) && !seq_is_perc(&S, 1) && punch_group_of(&S, 1) == 1);
+    CHECK(seq_is_perc(&S, 0) && !seq_is_perc(&S, 1));
     S.t[2].perc = 2;                                 /* (a kit stays drums) */
     CHECK(seq_is_perc(&S, 2));
     printf("ok %s\n", cur);
@@ -3723,7 +3693,6 @@ int main(void)
     t_rec_early();
     t_drum_len();
     t_ext_clock();
-    t_loop_release_ext();
     t_ext_tempo();
     t_ext_cold_start();
     t_ext_loop();

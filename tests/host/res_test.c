@@ -23,7 +23,6 @@ static void check(const char *what, int ok)
     printf("  %s %s\n", ok ? "ok  " : "FAIL", what);
     fails += !ok;
 }
-#define T_909 RES_TAG('N', '9', 'S', '1')
 #define T_L RES_TAG('L', 'F', 'L', '1')
 #define T_WT RES_TAG('W', 'T', 'B', '1')
 static int inside(const uint8_t *p, uint32_t n) { return p >= region && n <= region_n && p <= region + region_n - n; }
@@ -41,13 +40,11 @@ int main(int argc, char **argv)
     n = (uint32_t)fread(full, 1, sizeof full, f);
     fclose(f);
 
-    check("no region: nothing", !res_section(T_L, &len) && !len && !res_data(T_L, 1) && !res_samples(&len) && !len);
+    check("no region: nothing", !res_section(T_L, &len) && !len && !res_data(T_L, 1));
     region = full, region_n = n;
     p = res_section(T_L, &len);
     check("this build's region: the letters, inside it", p && len > 4000u && inside(p, len));
     check("  asked for as many bytes as it has, and for one more", res_data(T_L, len) == p && !res_data(T_L, len + 1u));
-    p = res_samples(&len);
-    check("  the 909 cymbals, inside it", p && len > 60000u && inside(p, len));
 
     p = res_section(T_WT, &len);
     check("  jacquard's wavetables, inside it, each byte the synth's own table", p && len == sizeof WT && inside(p, len) &&
@@ -59,7 +56,7 @@ int main(int argc, char **argv)
     for (i = 8; memcmp(b + i, "LFL1", 4); i += 12)
         ;
     memcpy(b + i, "LFT1", 4);
-    check("a region without the letters: missing, the cymbals there", !res_data(T_L, 1) && res_samples(&len));
+    check("a region without the letters: missing, the wavetables there", !res_data(T_L, 1) && res_section(T_WT, &len));
 
     memcpy(b, full, n);
     memset(b + i + 8, 0xFF, 4);                      /* the section's length past the region's end */
@@ -69,7 +66,7 @@ int main(int argc, char **argv)
     check("a section past the end: missing", !res_section(T_L, &len));
     memcpy(b, full, n);
     b[0] ^= 1;
-    check("another magic: nothing", !res_section(T_L, &len) && !res_samples(&len));
+    check("another magic: nothing", !res_section(T_L, &len));
     memset(b, 0xFF, n);
     check("erased flash: nothing", !res_section(T_L, &len));
     memcpy(b, full, n);

@@ -2646,7 +2646,6 @@ static void rec_count_in(seq_t *s, int t, int note, int vel)
 static void key_in(seq_t *s, int t, int note, int on, int vel, const seq_sink_t *o)
 {
     player_t *pl;
-    int shifted;
     if (t < 0 || t >= NTRK || note < 1 || note > 127)
         return;
     pl = &s->player[t];
@@ -2683,15 +2682,10 @@ static void key_in(seq_t *s, int t, int note, int on, int vel, const seq_sink_t 
         return;
     }
     phys_set(pl->phys, &pl->nphys, note, on);
-    shifted = note;
-    if (on && !s->quiet)
-        s->heard[note & 31] = (uint8_t)shifted;
-    else if (!on && !s->quiet)        /* (its MIDI note's off: the one its press sent) */
-        shifted = s->heard[note & 31];
-    if (on)                           /* (MiniTraxFM: no players: the key plays its note) */
-        player_note_on(s, t, shifted, vel, 0, TAG_KEY | (uint32_t)note, o);
+    if (on)                           /* (MiniTraxFM: no players and no conductor: the key plays its note) */
+        player_note_on(s, t, note, vel, 0, TAG_KEY | (uint32_t)note, o);
     else
-        player_note_off(s, t, shifted, TAG_KEY | (uint32_t)note, o);
+        player_note_off(s, t, note, TAG_KEY | (uint32_t)note, o);
 }
 
 /* the sustain pedal on track t: up, the notes it held whose keys are up let go
@@ -2707,7 +2701,7 @@ static void pedal_set(seq_t *s, int t, int on, const seq_sink_t *o)
         if (pl->phys[n >> 5] >> (n & 31) & 1u)
             continue;                 /* (pressed again meanwhile: its own off lets it go) */
         rec_key_off(s, t, n);
-        player_note_off(s, t, s->quiet ? n : s->heard[n & 31], TAG_KEY | (uint32_t)n, o);
+        player_note_off(s, t, n, TAG_KEY | (uint32_t)n, o);
     }
     pl->nheld = 0;
 }
@@ -2723,9 +2717,9 @@ static void keys_all_off(seq_t *s, int t, const seq_sink_t *o)
             midi_off(s, t, kit_note0(s->par[t]) + i, o);
         }
     pl->drums_down = 0;
-    for (int n = 0; n < 128; n++)     /* (each the note its press played, whatever the conductor plays now) */
+    for (int n = 0; n < 128; n++)     /* (their notes) */
         if (pl->phys[n >> 5] >> (n & 31) & 1u)
-            player_note_off(s, t, s->heard[n & 31], TAG_KEY | (uint32_t)n, o);
+            player_note_off(s, t, n, TAG_KEY | (uint32_t)n, o);
     for (w = 0; w < 4; w++)
         pl->phys[w] = 0;
     pl->nphys = 0;
@@ -3000,7 +2994,6 @@ static void six_tick(seq_t *s, const seq_sink_t *o)
         int t;                        /* looping a change: its last bar is over, back to its start (the notes
                                        * held end; the tails ring on) */
         for (t = 0; t < NSEQT; t++) {
-            seq_trk_t *tr = &s->t[t];
             cancel_offs(s, t, o);
             kit_rt_clear(s, t);
         }

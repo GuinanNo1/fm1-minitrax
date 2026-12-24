@@ -15,6 +15,7 @@
 #include "synth.h"
 #include "efx.h"
 #include "drumline.h"
+#include "sample.h"
 #include "fastmath.h"
 
 #define N 256                                  /* the engine's block */
@@ -83,6 +84,14 @@ static void render_synth(int slot, int before, int after, float (*o)[LEN])
     }
 }
 
+static int smp_ix(const char *name)            /* a factory sample by its name */
+{
+    for (int i = 0; i < smp_factory(); i++)
+        if (!strcmp(smp_name(i), name))
+            return i;
+    printf("    no factory sample \"%s\"\n", name);
+    return 0;
+}
 /* a kit: keys 1 and 2 (keys) hit just before the change, the keys muted at the mixer from block TB (after) */
 static void render_kit(int keys, int after, float (*o)[LEN])
 {
@@ -92,13 +101,12 @@ static void render_kit(int keys, int after, float (*o)[LEN])
         for (int k = 0; k < DP_N; k++)
             par[0][TP_DRUM(s, k)] = DL_DEFAULT_KIT[s][k];
     par[0][TP_R] = 64;
-    for (int s = 0; s < 2; s++) {              /* (two long, plain models: a kick and a tom) */
-        const int m = s ? DM_TOM : DM_KICK;
-        par[0][TP_DRUM(s, DP_MODEL)] = (uint8_t)m;
-        for (int k = 0; k < 4; k++) {
-            par[0][TP_DRUM(s, DP_K1 + k)] = DM_DEFAULT[m][k];
-            par[0][TP_DRUMX(s, k)] = DM_DEFAULT2[m][k];
-        }
+    for (int s = 0; s < 2; s++) {              /* (two long samples) */
+        par[0][TP_DRUM(s, DP_MODEL)] = DM_SAMPLE;
+        par[0][TP_DRUM(s, DP_K1)] = (uint8_t)smp_ix(s ? "bowl" : "strings");
+        par[0][TP_DRUM(s, DP_K2)] = 64;        /* (its own rate) */
+        par[0][TP_DRUM(s, DP_K3)] = 0;
+        par[0][TP_DRUM(s, DP_K4)] = 0;
         par[0][TP_DRUM(s, DP_SEND1)] = 64;
         par[0][TP_DRUM(s, DP_SEND2)] = 32;
     }

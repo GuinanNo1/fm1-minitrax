@@ -64,7 +64,7 @@ void engine_set_core2(int (*run)(void (*)(uint32_t), uint32_t), int (*wait)(void
 void engine_set(int trk, int param, int val);            /* a knob: the engine's par copy + the voices */
 void engine_set_all(int trk);                            /* every parameter of a track (load, preset) */
 void engine_key(int trk, int note, int on, int vel);     /* a key through the sequencer's player and brain */
-int engine_key_heard(int note);                          /* the note that key's last press played (through the conductor), -1
+int engine_key_heard(int note);                          /* the note that key's last press played, -1
                                                           * not played yet: the main loop can be ahead of the render */
 void engine_keys_off(int trk);
 void engine_master(int p, int val);
