@@ -1,0 +1,86 @@
+// SPDX-License-Identifier: MPL-2.0
+// Reading a Circuit Tracks pack for the converter: its projects with notes, and its samples as mono floats.
+// The .ncs and zip readers are RosettaGM's (vendor/).
+import { readZip } from './vendor/zip.js';
+import { parseNCS } from './vendor/ncs.js';
+
+const DEFAULT_DRUMS = 0x1a278;           // 4 bytes: each drum track's sample slot
+const PATCH_EMBED = [0x26d14, 0x26e68];  // each synth's own copy of its patch (340 bytes): what it plays
+
+export async function loadPack(buffer, fileName = '') {
+  let zip;
+  try { zip = readZip(buffer); } catch { throw new Error('This file could not be opened as a pack (it is not a zip).'); }
+  const getIndex = zip.get('index.json');
+  if (!getIndex) throw new Error('This file has no index.json, so it is not a Novation Components pack.');
+  let index;
+  try { index = JSON.parse(new TextDecoder().decode(await getIndex())); } catch { throw new Error("The pack's index.json could not be read."); }
+  if (index.product === 'circuit-rhythm' || (!index.product && /rhythm/i.test(fileName)))
+    throw new Error('This is a Circuit Rhythm pack. Only Circuit Tracks packs can be converted for now.');
+  if (index.product && index.product !== 'circuit-tracks') throw new Error(`This pack is for "${index.product}", not the Circuit Tracks.`);
+  const projects = [], errors = [];
+  for (const [slot, p] of (index.projects ?? []).entries()) {
+    const get = p?.url ? zip.get(p.url) : null;
+    if (!get) continue;
+    const raw = await get(), d = new Uint8Array(raw);
+    if (String.fromCharCode(d[0], d[1], d[2], d[3]) !== 'USER') continue;   // Components' blank slot
+    let ncs;
+    try { ncs = parseNCS(raw); } catch (e) { errors.push({ slot, message: e.message }); continue; }
+    if (!hasNotes(ncs)) continue;
+    projects.push({
+      slot, ncs, name: (p.name || ncs.name || `Project ${slot + 1}`).trim(),
+      patches: PATCH_EMBED.map((o) => d.slice(o, o + 340)),
+      sceneHead: d[0x38],
+      defaultDrums: [...d.subarray(DEFAULT_DRUMS, DEFAULT_DRUMS + 4)],
+    });
+  }
+  const names = (index.samples ?? []).map((s) => s?.name ?? '');
+  const cache = new Map();
+  async function sample(slot) {          // { name, rate, frames } or null (an empty slot)
+    if (!cache.has(slot)) {
+      const e = index.samples?.[slot], get = e?.url ? zip.get(e.url) : null;
+      cache.set(slot, get ? { slot, name: names[slot] || `sample ${slot + 1}`, ...readWav(await get()) } : null);
+    }
+    return cache.get(slot);
+  }
+  const sampleSizes = (index.samples ?? []).reduce((n, s) => n + (s?.url && zip.sizes.get(s.url) || 0), 0);
+  return { name: index.name || fileName.replace(/\.[^.]+$/, ''), projects, errors, sampleNames: names, sample, sampleSizes, bytes: buffer.byteLength };
+}
+
+function hasNotes(ncs) {
+  return ncs.patterns.some((pats) => pats.some((p) => p.steps.some((s) => (p.kind === 'drum' ? s.active : s.mask))));
+}
+
+export function readWav(buf) {
+  const v = new DataView(buf), tag = (o) => String.fromCharCode(v.getUint8(o), v.getUint8(o + 1), v.getUint8(o + 2), v.getUint8(o + 3));
+  if (buf.byteLength < 12 || tag(0) !== 'RIFF' || tag(8) !== 'WAVE') throw new Error('not a WAV');
+  let o = 12, fmt = null;
+  while (o + 8 <= buf.byteLength) {
+    const id = tag(o), n = v.getUint32(o + 4, true);
+    if (id === 'fmt ') fmt = { ch: v.getUint16(o + 10, true), rate: v.getUint32(o + 12, true), bits: v.getUint16(o + 22, true) };
+    if (id === 'data' && fmt) {
+      const at = o + 8, by = fmt.bits >> 3, count = Math.floor(Math.min(n, buf.byteLength - at) / (by * fmt.ch));
+      const frames = new Float32Array(count);
+      const one = by === 2 ? (p) => v.getInt16(p, true) / 32768 : by === 3
+        ? (p) => ((v.getInt8(p + 2) << 16) | v.getUint16(p, true)) / 8388608 : by === 1 ? (p) => (v.getUint8(p) - 128) / 128 : null;
+      if (!one) throw new Error(`${fmt.bits}-bit WAV`);
+      for (let i = 0; i < count; i++) {
+        let s = 0;
+        for (let c = 0; c < fmt.ch; c++) s += one(at + (i * fmt.ch + c) * by);
+        frames[i] = s / fmt.ch;
+      }
+      return { rate: fmt.rate, frames };
+    }
+    o += 8 + n + (n & 1);
+  }
+  throw new Error('a WAV with no audio');
+}
+
+export function writeWav(frames, rate) {   // 16-bit mono
+  const b = new ArrayBuffer(44 + frames.length * 2), v = new DataView(b);
+  const s = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+  s(0, 'RIFF'); v.setUint32(4, 36 + frames.length * 2, true); s(8, 'WAVEfmt '); v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true);
+  v.setUint16(32, 2, true); v.setUint16(34, 16, true); s(36, 'data'); v.setUint32(40, frames.length * 2, true);
+  for (let i = 0; i < frames.length; i++) v.setInt16(44 + i * 2, Math.max(-32768, Math.min(32767, Math.round(frames[i] * 32768))), true);
+  return new Uint8Array(b);
+}

@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: MPL-2.0
+// The page in a browser with a real pack: node test/page.mjs PACK SHOTS_DIR [song]   (site/ served on its own port here)
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+const { chromium } = createRequire('/')('playwright');
+const [pack, shots, song = '0'] = process.argv.slice(2), site = new URL('../site/', import.meta.url);
+const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', wasm: 'application/wasm', json: 'application/json' };
+const server = createServer(async (q, a) => {
+  const path = q.url === '/' ? 'index.html' : q.url.slice(1).split('?')[0];
+  try { a.setHeader('content-type', types[path.split('.').pop()] ?? 'text/plain'); a.end(await readFile(new URL(path, site))); } catch { a.statusCode = 404; a.end(); }
+}).listen(0);
+await new Promise((ok) => server.once('listening', ok));
+const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] }), errors = [];
+const page = await browser.newPage({ viewport: { width: 1100, height: 900 }, colorScheme: process.env.DARK ? 'dark' : 'light' });
+page.on('pageerror', (e) => errors.push(e.message));
+page.on('console', (m) => m.type() === 'error' && !/fonts\.g|ERR_/.test(m.text()) && errors.push(m.text()));
+await page.goto(`http://localhost:${server.address().port}/`);
+await page.setInputFiles('#file', pack);
+await page.waitForSelector('#songs button');
+await page.locator('#songs button').nth(+song).click();
+await page.waitForFunction(() => !document.getElementById('play').disabled);
+await page.click('#play');
+await page.waitForFunction(() => /Playing|not start/.test(document.getElementById('playstate').textContent));
+await page.waitForTimeout(3000);
+console.log('play:', await page.textContent('#playstate'));
+console.log('sizes:', (await page.locator('#meters div').allInnerTexts()).join(' | ').replaceAll('\n', ' '));
+await page.screenshot({ path: `${shots}/wide.png`, fullPage: true });
+const [d] = await Promise.all([page.waitForEvent('download'), page.click('#save')]);
+await d.saveAs(`${shots}/song.zip`);
+if (await page.isVisible('#saveall')) {
+  const [w] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.click('#saveall')]);
+  await w.saveAs(`${shots}/pack.zip`);
+  await page.waitForFunction(() => /in slots/.test(document.getElementById('savestate').textContent));
+  console.log('whole pack:', await page.textContent('#savestate'));
+}
+await page.check('#advanced');
+await page.check('#trim');
+await page.waitForFunction(() => !document.getElementById('play').disabled);
+console.log('cut:', (await page.locator('#meters b').allInnerTexts()).join(', '));
+await page.locator('#samples input').first().uncheck();
+await page.waitForFunction(() => !document.getElementById('play').disabled);
+await page.setViewportSize({ width: 390, height: 800 });
+console.log('sideways scroll on a phone:', await page.evaluate(() => document.documentElement.scrollWidth > innerWidth));
+await page.screenshot({ path: `${shots}/phone.png`, fullPage: true });
+console.log('errors:', errors);
+await browser.close(); server.close();
+process.exit(errors.length ? 1 : 0);

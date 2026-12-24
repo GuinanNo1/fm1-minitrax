@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tracks2FM1 converter</title>
+<meta name="claude:search" content="A converter that turns a song from a Novation Circuit Tracks pack into a MiniTraxFM project for the M-VAVE FM-1. You open a pack, pick a song, listen to its samples and choose which to keep, see how much memory it needs, play it on an FM-1 emulator on the page, and download the files for an SD card or USB stick. Numbered steps in a plain light or dark layout, like the RosettaGM converters.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="page.css">
+</head>
+<body class="simple">
+<header class="wrap">
+  <h1>Tracks2FM1 <span>Circuit Tracks songs on the FM-1</span></h1>
+  <p class="lede">Open a Circuit Tracks pack, pick a song, and play it on MiniTraxFM below. The page runs the real firmware, so what it saves is what an FM-1 with a card would open.</p>
+  <p class="alpha">Test build. It has only been tried in the emulator, not on an FM-1, and the card format may still change.</p>
+</header>
+<main class="wrap">
+  <section>
+    <h2>1. Open a pack</h2>
+    <label class="drop" id="drop">
+      <input type="file" id="file" accept=".circuittrackspack,.zip">
+      <b>Drop a Circuit Tracks pack here, or <u>choose one</u></b>
+      <span>A .circuittrackspack from Novation Components. It stays in your browser; nothing is uploaded.</span>
+    </label>
+    <p class="status" id="packinfo" role="status"></p>
+  </section>
+
+  <section id="s-song" hidden>
+    <h2>2. Pick a song</h2>
+    <div class="songs" id="songs"></div>
+  </section>
+
+  <section id="s-size" hidden>
+    <div class="head"><h2>3. Check what it needs</h2>
+      <label class="check"><input type="checkbox" id="advanced"> Advanced</label></div>
+    <div class="meters" id="meters"></div>
+    <div class="adv field">
+      <label class="check"><input type="checkbox" id="trim"> Cut each sample where the song stops hearing it</label>
+    </div>
+    <h3>Samples this song plays</h3>
+    <ul class="samples" id="samples"></ul>
+    <p class="hint">Untick a sample to leave it out. Its hits are then silent.</p>
+    <ul class="notes" id="notes"></ul>
+  </section>
+
+  <section id="s-play" hidden>
+    <h2>4. Hear it on the FM-1</h2>
+    <div class="row"><button class="btn primary" id="play" type="button">Load and play</button>
+      <button class="btn" id="toggle" type="button" disabled>Play / stop</button>
+      <span class="status" id="playstate" role="status"></span></div>
+    <div class="scroll"><div class="device" id="device">
+      <svg viewBox="0 0 1000 640" aria-hidden="true"></svg>
+      <canvas width="240" height="240" role="img" aria-label="The FM-1's screen"></canvas>
+      <div class="controls" role="group" aria-label="The FM-1's panel"></div>
+    </div></div>
+    <p class="hint">Click the buttons and keys, and drag the knobs up or down. Samples come from a pretend card in this page.</p>
+  </section>
+
+  <section id="s-card" hidden>
+    <h2>5. Put it on a card or USB stick</h2>
+    <div class="row">
+      <label class="field" for="slot">Project slot <select id="slot"></select></label>
+      <button class="btn primary" id="save" type="button">Download this song</button>
+      <button class="btn" id="saveall" type="button">Download the whole pack</button>
+    </div>
+    <p class="status" id="savestate" role="status"></p>
+    <p class="hint">Unzip it onto the card, letting the folders merge. A song only replaces the one in the same slot, so you can add songs one at a time. Songs from one pack share their samples.</p>
+  </section>
+</main>
+<footer class="wrap"><p>MiniTraxFM is built on LOOM-8 and fm1-base by Charles Vestal. Pack reading is from RosettaGM. <span id="build"></span></p></footer>
+<script type="module" src="js/page.js"></script>
+</body>
+</html>
