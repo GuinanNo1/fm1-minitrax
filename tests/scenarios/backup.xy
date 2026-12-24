@@ -3,7 +3,7 @@
 # put back: the first tempo, also after a restart. Refused while playing (STOP FIRST) and when the file is damaged.
 wait 300
 tap HOME
-expect page Arrange
+expect page Scenes
 spin K1 20
 wait 40
 expect tempo 140

@@ -16,7 +16,7 @@ tap SEL
 expect playing 1
 expect scene 1
 tap HOME
-expect page Arrange
+expect page Scenes
 bars 1
 wait 500
 listen

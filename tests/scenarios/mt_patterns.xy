@@ -1,0 +1,145 @@
+# MiniTraxFM's HOME: Scenes, Patterns, Song. Patterns: white keys 1-8 the track's, two held a chain, black keys mutes;
+# Scenes: white keys the scenes, two held a chain of them, written as the song
+wait 300
+mtclear
+mtstep 1 1 1 4 100 0 60
+mtstep 1 2 1 4 100 0 62
+mtstep 1 3 1 4 100 0 64
+mtstep 1 4 5 4 100 0 65
+mtstep 2 1 1 4 100 0 48
+mtstep 2 2 1 4 100 0 50
+mtstep 3 1 1 4 100 0 55
+mtkit 5 1 1 1 100 0
+mtkit 5 2 5 1 100 0
+mtscene 1 1 1 1 1 1 1 1 1
+mtscene 2 2 1 1 1 1 1 1 1
+mtscene 3 3 2 1 1 1 1 1 1
+mtsong 0 1
+mtstart 1
+wait 300
+tap HOME
+wait 50
+expect page Scenes
+tap HOME
+wait 50
+expect page Patterns
+shot mt_patterns.png
+# a pattern, then a chain of three
+key w1 down
+wait 50
+key w1 up
+wait 50
+expect ppat1 2
+expect chain1 22
+key w1 down
+key w3 down
+wait 50
+key w3 up
+key w1 up
+wait 50
+expect chain1 24
+expect page Patterns
+shot mt_patterns_chain.png
+tap PLAY
+wait 1000
+expect ppat1 2
+wait 2000
+expect ppat1 3
+wait 2000
+expect ppat1 4
+wait 2000
+expect ppat1 2
+# one cued: at the bar line
+key w0 down
+wait 30
+key w0 up
+wait 30
+shot mt_patterns_cued.png
+expect ppat1 2
+wait 2000
+expect ppat1 1
+expect chain1 11
+# KNOB 3 the chain's length, KNOB 4 and PRESET the pattern, a black key a mute
+turn K3 2
+wait 2000
+expect chain1 13
+turn K4 1
+wait 2000
+expect chain1 22
+key b0 down
+wait 30
+key b0 up
+wait 50
+shot mt_patterns_mute.png
+key b0 down
+wait 30
+key b0 up
+tap PLAY
+wait 200
+tap HOME
+wait 50
+expect page Song
+tap HOME
+wait 50
+expect page Scenes
+shot mt_scenes.png
+# two scenes held: a chain, playing at the next bar line and round
+tap PLAY
+wait 300
+key w0 down
+wait 50
+key w2 down
+wait 50
+key w2 up
+key w0 up
+wait 50
+expect songlen 3
+wait 2000
+expect scene 1
+shot mt_scenes_chain.png
+wait 2000
+expect scene 2
+wait 2000
+expect scene 3
+wait 2000
+expect scene 1
+# a key alone: that scene, the song left
+key w2 down
+wait 30
+key w2 up
+wait 20
+shot mt_scenes_cued.png
+wait 2000
+expect scene 3
+wait 4000
+expect scene 3
+tap PLAY
+wait 200
+key w7 down
+wait 50
+key w7 up
+wait 50
+expect scene 8
+shot mt_scenes_new.png
+# a chain is saved with its scene
+key w0 down
+wait 50
+key w0 up
+wait 50
+tap HOME
+key w1 down
+key w3 down
+wait 50
+key w3 up
+key w1 up
+wait 50
+expect chain1 24
+projsave 2
+wait 300
+projnew
+wait 300
+expect chain1 11
+projload 2
+wait 300
+expect chain1 24
+expect spat1.1 2

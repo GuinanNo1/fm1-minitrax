@@ -1512,7 +1512,7 @@ static void scene_read(seq_t *s, int k, uint8_t *next, int harmony)
     const scene_t *sc = &s->P->scene[k];
     int t;
     for (t = 0; t < NSEQT; t++)
-        next[t] = sc->pat[t] < NPATT ? sc->pat[t] : 0;
+        next[t] = CH_OK(sc->pat[t]) ? sc->pat[t] : 0;
     if (k != s->scene)
         s->bring = 0;
     s->mute = (uint16_t)(sc->mute & ~s->bring);
@@ -1523,6 +1523,19 @@ static void scene_read(seq_t *s, int k, uint8_t *next, int harmony)
         s->brain_scale = sc->brain_scale < NBS ? sc->brain_scale : BS_MAJOR;
     }
     s->scene = (uint8_t)k;
+}
+
+/* track t to chain c, from its first pattern */
+static void chain_set(seq_t *s, int t, int c)
+{
+    s->chain[t] = (uint8_t)c;
+    s->ppat[t] = (uint8_t)CH_P(c);
+}
+/* the pattern after the one playing in its track's chain */
+static int chain_after(const seq_t *s, int t)
+{
+    const int c = s->chain[t], p = s->ppat[t] + 1;
+    return p >= CH_P(c) + CH_N(c) || p < CH_P(c) ? CH_P(c) : p;
 }
 
 static int song_plays(const seq_t *s) { return s->song_on && s->P->song.len > 0; }
@@ -1654,7 +1667,7 @@ static uint32_t bar_end(seq_t *s, int start, const seq_sink_t *o, int *end)
     uint32_t changed = 0, part_new = 0;
     int t, scene_now = -1;
     for (t = 0; t < NSEQT; t++)
-        next[t] = s->ppat[t];
+        next[t] = s->chain[t];
     if (!start && s->cue < NSCENE && s->cue != s->scene && song_plays(s)) {   /* a scene's key while the song plays:
                                                   * the scene, as cued, and the song stops following its slots */
         scene_now = s->cue;
@@ -1695,13 +1708,13 @@ static uint32_t bar_end(seq_t *s, int start, const seq_sink_t *o, int *end)
             o->scene(o->ctx, scene_now);
     }
     for (t = 0; t < NSEQT; t++)
-        if (s->pcue[t] < NPATT) {
+        if (s->pcue[t] != 0xFF) {
             next[t] = s->pcue[t];
             s->pcue[t] = 0xFF;
         }
     for (t = 0; t < NSEQT; t++)
-        if (next[t] != s->ppat[t] || s->t[t].none != trk_off(s, t)) {   /* (into or out of "-": from step 1, or still) */
-            s->ppat[t] = next[t];
+        if (next[t] != s->chain[t] || s->t[t].none != trk_off(s, t)) {   /* (into or out of "-": from step 1, or still) */
+            chain_set(s, t, next[t]);
             changed |= 1u << t;
         }
     /* MiniTraxFM: the song's next part starts every instrument track from its first step, as a Circuit scene starts
@@ -1715,8 +1728,9 @@ static uint32_t bar_end(seq_t *s, int start, const seq_sink_t *o, int *end)
             pat_loop(tpat(s, t), &from, &to);
             /* (a track that has just played its loop's first step, a hair before this bar line in the same tick, is
              * there already: restarting it would play that step twice) */
-            if (!start && tr->started && tr->pos == from && tr->age < (32u << 8))
+            if (!start && s->ppat[t] == CH_P(s->chain[t]) && tr->started && tr->pos == from && tr->age < (32u << 8))
                 continue;
+            s->ppat[t] = (uint8_t)CH_P(s->chain[t]);
             changed |= 1u << t;
         }
     return changed;
@@ -1724,8 +1738,11 @@ static uint32_t bar_end(seq_t *s, int start, const seq_sink_t *o, int *end)
 
 static void bar_len_update(seq_t *s)
 {
-    const tpat_t *p = tpat(s, 0);
-    uint32_t span = (uint32_t)loop_len(p) * (uint32_t)ts_halves(p) / 2u;
+    uint32_t span = 0;
+    for (int i = 0, c = s->chain[0]; i < CH_N(c); i++) {   /* (a chain: all of it) */
+        const tpat_t *p = &s->P->pat[0][(CH_P(c) + i) % NPATT];
+        span += (uint32_t)loop_len(p) * (uint32_t)ts_halves(p) / 2u;
+    }
     s->bar_len = span < bar_now(s) ? bar_now(s) : span;
 }
 
@@ -1917,6 +1934,12 @@ static int next_pos(seq_t *s, int t, int *wrapped, int commit)
         }
     }
     return dir_after(s, t, p, wrapped, commit);
+}
+
+/* track t plays a chain and nothing else (a jump, a loop) says where it goes at its pattern's end */
+static int chain_ends(const seq_t *s, int t)
+{
+    return CH_N(s->chain[t]) > 1 && s->t[t].jump_to == 0xFFFF && s->t[t].bq_go == 0xFF;
 }
 
 static void jump_set(seq_t *s, int t, int cv, int p)
@@ -2233,12 +2256,20 @@ static void fire_step(seq_t *s, int t, const seq_sink_t *o)
         tr->start_at = 0;
         tr->stall = 0;
     } else {
-        const int on = loop_after(tpat(s, t), tr->pos, 0), was = tr->dir_was;
+        const int on = loop_after(tpat(s, t), tr->pos, 0), was = tr->dir_was, moved = chain_ends(s, t);
         p = next_pos(s, t, &wrapped, 1);
-        tr->nstep += p == on || TP_DIR(tpat(s, t)) != DIR_FWD || was != DIR_FWD ? 1u : (uint32_t)(p - tr->pos);   /* (a jump:
-                                                      * as far as the pattern goes; another direction: a step) */
-        if (wrapped) {
-            tr->pass++;
+        if (moved && wrapped) {       /* a chain: its next pattern, from its start */
+            s->ppat[t] = (uint8_t)chain_after(s, t);
+            p = dir_start(s, t);
+            tr->dir_was = (uint8_t)TP_DIR(tpat(s, t));
+            tr->nstep = 0;
+            tr->origin_h8 = (now_h8(s) + 128u) & ~255u;   /* (a half-sixteenth: where a step can start) */
+            tr->pass += s->ppat[t] == CH_P(s->chain[t]);
+        } else {
+            tr->nstep += p == on || TP_DIR(tpat(s, t)) != DIR_FWD || was != DIR_FWD ? 1u : (uint32_t)(p - tr->pos);   /* (a
+                                                      * jump: as far as the pattern goes; another direction: a step) */
+            if (wrapped)
+                tr->pass++;
         }
     }
     if (tr->stall) {                  /* pulse / hold covers this step: the playhead goes on, in time */
@@ -2351,10 +2382,17 @@ next:
     off = tr->off_q8;
     {
         uint16_t save_j = tr->jump_to;
+        const uint8_t was = s->ppat[t];
+        const int ends = chain_ends(s, t);
         np = next_pos(s, t, &dummy, 0);  /* a peek: undo what it may have changed */
         tr->jump_to = save_j;
+        if (ends && dummy) {          /* (the chain's next pattern: its own first step's) */
+            s->ppat[t] = (uint8_t)chain_after(s, t);
+            np = dir_start(s, t);
+        }
+        noff = step_off(s, t, np, L);
+        s->ppat[t] = was;
     }
-    noff = step_off(s, t, np, L);
     tr->off_q8 = noff;
     if (TICKS(s)) {
         tr->to_next = NEVER;          /* the clock arms the next one */
@@ -2835,6 +2873,8 @@ static void do_start(seq_t *s, int from_top, const seq_sink_t *o)
         bar_end(s, 1, o, &end);
         if (bars_in)
             s->song_rep = (uint8_t)(s->song_rep - bars_in);
+        for (t = 0; at <= 0 && t < NSEQT; t++)   /* a chain: from its first pattern (from a page: the one it shows) */
+            s->ppat[t] = (uint8_t)CH_P(s->chain[t]);
         for (t = 0; t < NSEQT; t++)
             track_reset(s, t);
         s->req_at = 0;
@@ -3024,9 +3064,9 @@ static void six_tick(seq_t *s, const seq_sink_t *o)
             ch = bar_end(s, 0, o, &end);
         else if (line)                /* the patterns cued per track switch here, not later */
             for (int t = 0; t < NSEQT; t++)
-                if (s->pcue[t] < NPATT) {
-                    if (s->pcue[t] != s->ppat[t]) {
-                        s->ppat[t] = s->pcue[t];
+                if (s->pcue[t] != 0xFF) {
+                    if (s->pcue[t] != s->chain[t]) {
+                        chain_set(s, t, s->pcue[t]);
                         ch |= 1u << t;
                     }
                     s->pcue[t] = 0xFF;
@@ -3155,7 +3195,7 @@ void seq_init(seq_t *s, patterns_t *P, uint8_t (*par)[NTP_ALL])
         tr->sub_to_next = NEVER;
         tr->jump_to = 0xFFFF;
         tr->bq_go = 0xFF;
-        s->ppat[t] = P->scene[0].pat[t] < NPATT ? P->scene[0].pat[t] : 0;
+        chain_set(s, t, CH_OK(P->scene[0].pat[t]) ? P->scene[0].pat[t] : 0);
         s->pcue[t] = 0xFF;
     }
     for (t = 0; t < NTRK; t++)
@@ -3262,8 +3302,8 @@ void seq_advance(seq_t *s, uint32_t k, const seq_sink_t *o)
             if (o->scene)
                 o->scene(o->ctx, k2);
             for (t = 0; t < NSEQT; t++)
-                if (next[t] != s->ppat[t] || s->t[t].none != trk_off(s, t)) {
-                    s->ppat[t] = next[t];
+                if (next[t] != s->chain[t] || s->t[t].none != trk_off(s, t)) {
+                    chain_set(s, t, next[t]);
                     ch |= 1u << t;
                 }
             if (ch && s->playing)
@@ -3492,14 +3532,23 @@ void seq_set_scene(seq_t *s, int scene)
         s->req_scene = (uint8_t)scene;
 }
 
+void seq_song_next(seq_t *s)
+{
+    if (!s->P->song.len)
+        return;
+    s->cue = 0xFF;
+    s->song_pos = (uint8_t)(s->P->song.len - 1);       /* (its last slot's last bar: bar_end goes round) */
+    s->song_rep = 1;
+    s->song_on = 1;
+}
 void seq_cue_pattern(seq_t *s, int trk, int pat)
 {
-    if (trk < 0 || trk >= NSEQT || pat < 0 || pat >= NPATT)
+    if (trk < 0 || trk >= NSEQT || pat < 0 || !CH_OK(pat))
         return;
     if (s->playing)
         s->pcue[trk] = (uint8_t)pat;
     else {
-        s->ppat[trk] = (uint8_t)pat;
+        chain_set(s, trk, pat);
         if (trk == 0)
             bar_len_update(s);
     }

@@ -459,7 +459,7 @@ projnew
 # just the quiet flag (a MIDI pick would be quiet regardless, so that alone wouldn't prove it)
 ccreset
 tap HOME
-expect page Arrange
+expect page Scenes
 tapkey w1
 wait 40
 expect scene 2                 # scene 2 (hand-picked)
@@ -499,7 +499,7 @@ tap PLAY
 # a scene picked on the FM-1 goes out as its Program Change (scene 1: CA 00; 0xCA = 202), SCENES OUT on
 ccreset
 tap HOME
-expect page Arrange
+expect page Scenes
 tapkey w0
 wait 40
 expect scene 1                 # scene 1
@@ -517,7 +517,7 @@ tap GLO
 expect page Mix
 ccreset
 tap HOME
-expect page Arrange
+expect page Scenes
 tapkey w1
 wait 40
 expect scene 2                 # scene 2

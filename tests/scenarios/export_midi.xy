@@ -88,7 +88,7 @@ song 1:3 2:2 3:3
 scene 2
 tap SEQ
 tap HOME
-expect page Arrange
+expect page Scenes
 key b0 down
 tapkey w4
 key b0 up

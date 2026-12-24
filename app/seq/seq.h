@@ -169,6 +169,7 @@ typedef struct {
     volatile uint8_t song_on;         /* the song decides the scenes */
     volatile uint8_t song_pos, song_rep;
     volatile uint8_t ppat[NSEQT];     /* each track's pattern (the scene's, or cued per track) */
+    volatile uint8_t chain[NSEQT];    /* the chain it is one of (pattern.h CH_MK) */
     uint16_t bring;                  /* MiniTraxFM: tracks the scene mutes, brought in on the mixer till another scene (bits) */
     volatile uint16_t mute;           /* bit t */
     volatile uint8_t ext, clock, send_notes;   /* clock: SEQ_CLK_* */
@@ -220,7 +221,7 @@ typedef struct {
     /* added runtime */
     volatile uint16_t kmute[NKITM];   /* the scene's kit sounds muted, per kit track (pattern.h scene_t) */
     volatile uint8_t crop_dirty;      /* a queued loop was applied to a pattern: the main loop marks the project unsaved */
-    volatile uint8_t pcue[NSEQT];     /* a pattern cued per track, 0xFF none */
+    volatile uint8_t pcue[NSEQT];     /* a pattern or a chain (CH_MK) cued per track, 0xFF none */
     volatile uint8_t req_scene;       /* seq_set_scene: apply now, 0xFF none */
     volatile uint32_t kq[32];         /* the keys from the main loop, played in the interrupt */
     volatile uint8_t kq_w, kq_r;
@@ -303,6 +304,7 @@ void seq_cue_scene(seq_t *s, int scene, int at);   /* at the next bar line (at 0
 int seq_cue_left(const seq_t *s);              /* sixteenths before the cued scene's (0: the next), -1 none */
 void seq_set_scene(seq_t *s, int scene);       /* now: the scene's patterns, mutes, brain */
 void seq_bar_go(seq_t *s, int trk, int go, int from, int to);   /* jump to step GO and play the loop FROM .. TO (to 0 = all), at the next bar line (at once while stopped) */
+void seq_song_next(seq_t *s);           /* the song from its first slot at the next bar line, whatever plays now */
 void seq_cue_pattern(seq_t *s, int trk, int pat);   /* one track's pattern at its wrap */
 float seq_tempo(const seq_t *s);
 float seq_song_six(const seq_t *s, uint32_t round);   /* the song's place now in sixteenths, round and round; -1: stopped, counting

@@ -2563,6 +2563,67 @@ static void t_cue_bars(void)
     printf("ok %s\n", cur);
 }
 
+/* MiniTraxFM: a chain of patterns: each from its first step at the end of the one before, a track at a time; a scene's,
+ * one cued, the song's next part and the start from its first pattern */
+static void t_chain(void)
+{
+    cur = "chain";
+    reset();
+    for (int k = 0; k < 4; k++) {
+        pat_stw(&P, &P.pat[0][k], 0)->note[0] = (uint8_t)(60 + k);
+        pat_stw(&P, &P.pat[1][k], 0)->note[0] = (uint8_t)(70 + k);
+    }
+    tp_len_set(&P.pat[0][2], 32);
+    P.scene[0].pat[0] = CH_MK(1, 3);                     /* P2 P3 P4: 16, 32 and 16 steps */
+    P.scene[0].pat[1] = CH_MK(0, 2);
+    seq_set_scene(&S, 0);
+    run(1);
+    start();
+    CHECK(S.ppat[0] == 1 && S.bar_len == 64);
+    run_to(T16(81) + 100);
+    {
+        static const int AT[5] = {0, 16, 48, 64, 80}, NT[5] = {61, 62, 63, 61, 62};
+        CHECK(count(E_ON, 0) == 5 && count(E_ON, 1) == 6);
+        for (int i = 0; i < 5; i++)
+            CHECK(on_n(i)->a == NT[i] && near(on_n(i)->t, T16(AT[i]), 24));
+        for (int i = 0; i < 6; i++)
+            CHECK(nth(E_ON, 1, i)->a == 70 + i % 2 && near(nth(E_ON, 1, i)->t, T16(16 * i), 24));
+    }
+    seq_cue_pattern(&S, 1, CH_MK(2, 2));                 /* one cued: at the bar line, from its first */
+    run_to(T16(96) + 100);
+    CHECK(S.ppat[1] == 2 && S.chain[1] == CH_MK(2, 2));
+    run_to(T16(112) + 100);
+    CHECK(S.ppat[1] == 3);
+    stop();
+    start();                                             /* the start: from its first */
+    run(100);
+    CHECK(S.ppat[1] == 2 && S.ppat[0] == 1);
+    stop();
+    reset();                                             /* the song: a bar line leaves a chain as it is, a part starts it */
+    for (int k = 0; k < 4; k++)
+        pat_stw(&P, &P.pat[0][k], 0)->note[0] = (uint8_t)(60 + k);
+    P.scene[1] = P.scene[0];
+    P.scene[0].pat[0] = P.scene[1].pat[0] = CH_MK(0, 4);
+    P.scene[1].used = 1;
+    P.song.len = 2;
+    P.song.loop = 1;
+    P.song.slot[0].scene = 0;
+    P.song.slot[1].scene = 1;
+    P.song.slot[0].rep = P.song.slot[1].rep = 3;
+    S.song_on = 1;
+    start();
+    run_to(T16(81) + 100);
+    {
+        static const int NT[6] = {60, 61, 62, 60, 61, 62};
+        CHECK(count(E_ON, 0) == 6);
+        for (int i = 0; i < 6; i++)
+            CHECK(on_n(i)->a == NT[i] && near(on_n(i)->t, T16(16 * i), 24));
+    }
+    stop();
+    CHECK(CH_OK(7) && CH_OK(CH_MK(0, 8)) && !CH_OK(CH_MK(1, 8)) && !CH_OK(PAT_NONE));
+    printf("ok %s\n", cur);
+}
+
 /* ---------------------------------------------------------------- a kit's hits: each sound its own chance and
  * tricks (LANE_HIT0 lanes into P.hit[]); the sounds without their own play by the step's, together */
 static int nhit_used;
@@ -3645,6 +3706,7 @@ int main(void)
     t_flam();
     t_cue_scene();
     t_cue_bars();
+    t_chain();
     t_len_live();
     t_meter();
     t_timing();

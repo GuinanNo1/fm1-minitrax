@@ -431,6 +431,12 @@ static void run_ms(uint32_t ms);                        /* (plat_host.c's, after
 static int host_fails;
 static int key_of(const char *s);
 
+static int scene_pat_of(const char *s)          /* scenedef's "3", or a chain "3-5" */
+{
+    const char *d = strchr(s, '-');
+    const int p = (atoi(s) - 1) % NPATT, e = d ? atoi(d + 1) - 1 : p;
+    return e > p && e < NPATT ? CH_MK(p, e - p + 1) : p;
+}
 static int host_kit(int t) { return t >= 0 && t < NTRK && proj.trk[t].par[TP_ENGINE] == EG_DRUMLINE; }   /* 0-based */
 static tpat_t *pat_of(int t, int p)             /* track T, pattern P (1-based; P 0 = the one playing) */
 {
@@ -728,13 +734,18 @@ int app_expect(const char *what, int *got)
             return 0;
         *got = tp_len(tpat(t));
     } else if (!strcmp(what, "pat2"))               /* track 2's pattern in the scene playing, from 1 */
-        *got = pats.scene[seq.scene % NSCENE].pat[1] + 1;
+        *got = pats.scene[seq.scene % NSCENE].pat[1] == PAT_NONE ? 256 : CH_P(pats.scene[seq.scene % NSCENE].pat[1]) + 1;
     else if (!strncmp(what, "spat", 4) && strchr(what, '.')) {   /* spatS.T: scene S's pattern for track T, both
                                                      * from 1 */
         int sc = atoi(what + 4) - 1, t = atoi(strchr(what, '.') + 1) - 1;
         if (sc < 0 || sc >= NSCENE || t < 0 || t >= NSEQT)
             return 0;
-        *got = pats.scene[sc].pat[t] + 1;
+        *got = pats.scene[sc].pat[t] == PAT_NONE ? 256 : CH_P(pats.scene[sc].pat[t]) + 1;
+    } else if (!strncmp(what, "ppat", 4) && isnum(what + 4)) {   /* ppatT: the pattern track T plays, from 1 */
+        *got = cur_pat(atoi(what + 4) - 1) + 1;
+    } else if (!strncmp(what, "chain", 5) && isnum(what + 5)) {   /* chainT: track T's chain, first and last: 24 is 2 to 4 */
+        const int c = seq.chain[(atoi(what + 5) - 1) % NSEQT];
+        *got = (CH_P(c) + 1) * 10 + CH_P(c) + CH_N(c);
     } else if (!strcmp(what, "modpat"))             /* the MOD pattern playing, from 1 (0 none) */
         *got = seq.mod_pat < NPATT ? seq.mod_pat + 1 : 0;
     else if (!strcmp(what, "modpos"))               /* its step, from 1 */
@@ -2422,7 +2433,7 @@ static int song_cmd(const char *cmd)
             host_die("no scene", w[1]);
         for (t = 0; t < NSEQT; t++)
             pats.scene[sc].pat[t] = (uint8_t)(n > 2 + t && w[2 + t][0] == '-' && t < NTRK ? PAT_NONE   /* ("-": none) */
-                                              : n > 2 + t && atoi(w[2 + t]) > 0 ? (atoi(w[2 + t]) - 1) % NPATT : 0);
+                                              : n > 2 + t && atoi(w[2 + t]) > 0 ? scene_pat_of(w[2 + t]) : 0);
         pats.scene[sc].used = 1;
         pats.scene[sc].brain_key = seq.brain_key;
         pats.scene[sc].brain_scale = seq.brain_scale;

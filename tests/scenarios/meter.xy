@@ -11,7 +11,7 @@ tapkey w13
 wait 100
 tap HOME
 wait 200
-expect page Arrange
+expect page Scenes
 listen
 tap SEL
 wait 200
@@ -53,6 +53,8 @@ song 1:1 2:1
 songloop 1
 tap HOME
 wait 200
+tap HOME
+wait 50
 expect page Song
 tap PLAY
 wait 1300

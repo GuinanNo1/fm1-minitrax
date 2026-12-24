@@ -4,7 +4,7 @@ wait 300
 bpm 120
 scenedef 2 2
 tap HOME
-expect page Arrange
+expect page Scenes
 expect used 3
 # an empty key held: its copy undone, nothing asked, scene 1 stays
 key w2 down

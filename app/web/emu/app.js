@@ -8,7 +8,7 @@
 
 // what each control does, on hover and for a screen reader (the Buttons list below the panel says the same)
 const TIP = { FX: "Sends and effects", SEL: "The page's list: copy, paste, weave, presets", ENV: "Envelope and filter",
-  LFO: "LFO", EDIT: "The sound", GLO: "Mix, master and setup", HOME: "Arrange; held, the shift key", SAVE: "Save",
+  LFO: "LFO", EDIT: "The sound", GLO: "Mix, master and setup", HOME: "Scenes, patterns and song; held, the shift key", SAVE: "Save",
   ARP: "Players: arp, strum, hold", SEQ: "Steps; held, play the notes a step takes", PLAY: "Start / stop",
   REC: "Held: record; stopped, a tap: step record", "OCT-": "An octave down", "OCT+": "An octave up", SELECT: "Page",
   ALGORITHM: "Track", PRESETS: "Next sound", MASTER: "Volume" };

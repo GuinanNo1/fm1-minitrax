@@ -6,7 +6,7 @@ bpm 120
 # the scene playing cleared: scene 2 goes, scene 1 plays
 scenedef 2 2
 tap HOME
-expect page Arrange
+expect page Scenes
 tapkey w1
 wait 40
 expect scene 2
@@ -35,6 +35,8 @@ scenedef 2 2
 scenedef 3 3
 song 1:1 2:1 3:1
 turn SELECT 1
+tap HOME
+wait 50
 expect page Song
 turn K1 -5
 tap PLAY
@@ -235,7 +237,7 @@ expect lane 2 1 e1 2
 # 32 scenes: OCT+ on Arrange puts 17-32 on the white keys; a key there makes scene 18; the header says it
 projnew
 tap HOME
-expect page Arrange
+expect page Scenes
 tap OCT+
 tapkey w1
 wait 40
@@ -336,7 +338,7 @@ wait 40
 tap EDIT
 tap SEQ
 tap HOME
-expect page Arrange
+expect page Scenes
 key b0 down
 tapkey w2
 key b0 up

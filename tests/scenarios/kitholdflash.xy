@@ -10,7 +10,7 @@ hits 1 1 2 ....x.......x...
 turn ALGO 1
 expect trk 2
 tap HOME
-expect page Arrange
+expect page Scenes
 press PLAY
 release PLAY
 wait 5

@@ -27,12 +27,12 @@ turn ALGO 3
 expect trk 1
 # Arrange: its rows (T1-T8, COND, THROW, MD): ALGORITHM passes WEAVE, which has no row there
 tap HOME
-expect page Arrange
+expect page Scenes
 track 1
 expect trk 1
 turn ALGO -1
 expect trk 14
-expect page Arrange
+expect page Scenes
 turn ALGO -1
 expect trk 10
 turn ALGO 1

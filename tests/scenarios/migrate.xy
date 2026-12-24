@@ -32,6 +32,8 @@ wait 40
 expect mute 0
 scene 1
 turn SELECT 1
+tap HOME
+wait 50
 expect page Song
 turn K1 -5
 tap PLAY

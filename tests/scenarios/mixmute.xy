@@ -111,7 +111,7 @@ expect amute 4
 # scene changes leave them (scene 2 cued and played; Arrange's black key: the scene's note mute, the mixer's as it was)
 scenedef 2 1 1 1 1 1 1 1 1 1 1
 tap HOME
-expect page Arrange
+expect page Scenes
 tapkey w1
 wait 40
 expect scene 2

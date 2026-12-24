@@ -188,13 +188,13 @@ def answer_yes():
 
 
 def arrange():
-    """HOME until the Arrange page (HOME on Arrange turns to Song: then once more)"""
+    """HOME until the Scenes page (HOME on Scenes turns to Song: then once more)"""
     for _ in range(4):
         s = where()
-        if s.startswith("Arrange,") and " list." not in s and "?" not in s:
+        if s.startswith("Scenes,") and " list." not in s and "?" not in s:
             return s
         run("tap", "HOME", "wait", 400)
-    raise SystemExit(f"device_load: no Arrange page: {where()!r}")
+    raise SystemExit(f"device_load: no Scenes page: {where()!r}")
 
 
 def new_project():
@@ -251,7 +251,7 @@ def open_proj(n):
 
 def load_slot(slot, name):
     """the project in slot (GLO's list: PROJ <slot>; the open one: another first, so the load is fresh), then HOME to
-    Arrange and SELECT to the Song page. (Projects have no names: a project is its slot; name is the song's, for the
+    Scenes and SELECT to the Song page. (Projects have no names: a project is its slot; name is the song's, for the
     log)"""
     if not open_proj(slot):
         open_proj(3 if slot == 2 else 2)
@@ -260,7 +260,7 @@ def load_slot(slot, name):
     for _ in range(3):
         if s.startswith("Song,"):
             return s
-        run("turn", "SELECT", 1 if s.startswith("Arrange,") else -1, "wait", 300)
+        run("turn", "SELECT", 1 if s.startswith(("Scenes,", "Patterns,")) else -1, "wait", 300)
         s = where()
     raise SystemExit(f"device_load: no Song page: {s!r}")
 

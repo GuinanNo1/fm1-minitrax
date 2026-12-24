@@ -11,7 +11,7 @@ wait 400
 said 
 tap HOME
 wait 400
-said Arrange
+said Scenes
 turn K1 1
 wait 400
 said TEMPO

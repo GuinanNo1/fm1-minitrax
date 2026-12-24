@@ -2,7 +2,7 @@
 # scene (a white key does), and past the last scene in use it comes round to the first (#28)
 wait 200
 tap HOME
-expect page Arrange
+expect page Scenes
 expect scene 1
 expect used 1
 turn PRESET 1

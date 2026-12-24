@@ -51,7 +51,7 @@ release GLO
 wait 100
 expect amute 0
 expect mute 0
-expect page Arrange
+expect page Scenes
 # a tap: GLO's page, as before; on Mix the keys are Mix's own
 tap GLO
 wait 100

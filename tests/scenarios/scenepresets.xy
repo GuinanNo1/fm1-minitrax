@@ -3,7 +3,7 @@
 wait 300
 pat 1 1 32
 tap HOME
-expect page Arrange
+expect page Scenes
 tapkey w1
 wait 30
 expect scene 2

@@ -17,7 +17,7 @@ tap HOME
 tap HOME
 tap HOME
 wait 20
-expect page Arrange
+expect page Scenes
 # new project: slot 2 (slot 1 is taken), asked first (GLO's list)
 tap GLO
 tap SEL

@@ -15,6 +15,12 @@ enum { AUX_BRAIN = NTRK, AUX_PUNCH, AUX_FX1, AUX_FX2, AUX_WEAVE, NALLTRK };   /*
 #define NSEQT (AUX_PUNCH + 1)         /* sequenced tracks: 1-8, brain, punch */
 #define NPATT 8                       /* patterns per track */
 #define PAT_NONE 0xFF                 /* a scene's pattern for tracks 1..8: none, the track stopped (seq.c trk_off) */
+/* MiniTraxFM: a chain, as the Circuit's: patterns next to each other a track plays in turn. A scene's pattern (and one
+ * cued) is a chain's: its first pattern in bits 0-2, how many follow it in bits 3-5 (0: that pattern alone, as before) */
+#define CH_MK(p, n) ((p) | ((n) - 1) << 3)
+#define CH_P(c) ((c) & 7)
+#define CH_N(c) (((c) >> 3 & 7) + 1)
+#define CH_OK(c) ((c) < 64 && CH_P(c) + CH_N(c) <= NPATT)
 #define NSTEP 256                     /* a pattern's most steps: 16 bars of 16 (format 37; before: 64) */
 #define NBAR 4                        /* bars shown at once (a group of four: ui.bar / NBAR) */
 #define WV_NSTEP 64                   /* the WEAVE track's steps (wvpat_t): 4 bars */

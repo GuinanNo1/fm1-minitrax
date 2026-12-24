@@ -5,6 +5,8 @@ tap HOME
 tapkey w1
 tap HOME
 wait 100
+tap HOME
+wait 50
 expect page Song
 tapkey w0
 tapkey w1

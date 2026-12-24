@@ -73,7 +73,7 @@ release HOME
 expect par2.a 0
 # Arrange: HOME + KNOB 1 still the tempo's tenths (no reset)
 tap HOME
-expect page Arrange
+expect page Scenes
 press HOME
 spin K1 3
 release HOME

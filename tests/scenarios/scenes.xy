@@ -2,7 +2,7 @@
 # SEL's SCENES SWITCH at the pattern's end: a key waits for track 1's end; the song
 wait 200
 tap HOME
-expect page Arrange
+expect page Scenes
 expect scene 1
 tapkey w1
 expect scene 2
@@ -58,6 +58,8 @@ wait 40
 expect ask 0
 expect scene 2
 turn SELECT 1
+tap HOME
+wait 50
 expect page Song
 tapkey w0
 tapkey w1

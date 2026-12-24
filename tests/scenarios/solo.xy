@@ -86,7 +86,7 @@ notes 2 1 5 1 100 62
 notes 2 1 9 1 100 64
 notes 2 1 13 1 100 65
 tap HOME
-expect page Arrange
+expect page Scenes
 tapkey b1
 tapkey b3
 wait 40

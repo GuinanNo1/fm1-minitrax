@@ -18,7 +18,7 @@ Each printed FM-1 control opens the matching Circuit Tracks view.
 | SEQ | piano roll (synths) or step grid (drums). SELECT turns to page 2, Pattern settings | Note view, Velocity, Gate, Probability, Micro step, Pattern settings | **done** |
 | GLO | Mixer. Page 1: levels for SYN1, SYN2, MIDI1, MIDI2 on KNOB 1–4. Page 2: Drum 1–4 levels. Pages 3–4: pans. Black keys 1–8 mute | Mixer view | **done** |
 | FX | Pages 1–2: reverb sends for the 8 tracks. Pages 3–4: delay sends. PRESET: the Circuit's reverbs and delays. Pages 5–8: the two effects, the track's own two | FX view | **done**, to be tried |
-| HOME | patterns and scenes (8 tracks × 8 patterns), chaining, mutes | Patterns, Scenes | to do |
+| HOME | Page 1, Scenes: white keys launch, two held chain (written as the song), black keys mute. Page 2, Patterns: 8 tracks × 8 patterns, white keys 1–8 the track's, two held a chain (`pattern.h` `CH_MK`, in `scene_t.pat`). Page 3: Song | Patterns, Scenes | **done**, to be tried |
 | EDIT + PRESETS | the sound: PRESETS picks the patch or sample, the knobs are macros 1–4 (page 2: 5–8) | Preset, Macros | to do |
 | ARP | **Scales** (user's choice) | Scales | to do |
 | ENV, LFO | deeper synth editing | (Components) | to do |

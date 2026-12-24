@@ -3,7 +3,7 @@
 # nothing (#31). The Mix page's black keys mute the audio (the mixer's): no CC
 wait 200
 tap HOME
-expect page Arrange
+expect page Scenes
 ccreset
 wait 600
 tapkey b1
@@ -38,7 +38,7 @@ expect mute 0
 # a scene with T1 muted: its CC as the scene comes in
 scenedef 2 1 1 1 1 1 1 1 1 1 1
 scenemute 2 x
-expect page Arrange
+expect page Scenes
 ccreset
 tapkey w1
 wait 40
@@ -77,7 +77,7 @@ turn ALGO -1
 tap GLO
 expect page Mix
 tap HOME
-expect page Arrange
+expect page Scenes
 ccreset
 wait 600
 tapkey b1

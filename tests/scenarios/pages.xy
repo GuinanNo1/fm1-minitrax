@@ -7,10 +7,12 @@ expect page Feel
 wait 40
 shot bar.png
 tap HOME
-expect page Arrange
+expect page Scenes
 wait 40
 shot arrange.png
 turn SELECT 1
+tap HOME
+wait 50
 expect page Song
 wait 40
 shot song.png

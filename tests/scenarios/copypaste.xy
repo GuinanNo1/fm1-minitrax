@@ -79,6 +79,8 @@ expect spat1.2 1
 # a song slot duplicated after itself
 song 1:2 2:1
 turn SELECT 1
+tap HOME
+wait 50
 expect page Song
 expect songlen 2
 tap SEL

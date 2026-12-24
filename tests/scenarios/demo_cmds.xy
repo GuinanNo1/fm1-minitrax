@@ -67,6 +67,8 @@ groove swing
 bpm 120
 tap HOME
 turn SELECT 1
+tap HOME
+wait 50
 expect page Song
 stats reset
 tap PLAY

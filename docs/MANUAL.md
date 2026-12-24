@@ -22,7 +22,7 @@ LOOM-8's own reference, edited for MiniTraxFM.
 - [Recording](#recording)
 - [Sounds](#sounds)
 - [Players](#players)
-- [Arrange, scenes and the song](#arrange-scenes-and-the-song)
+- [Scenes, patterns and the song](#scenes-patterns-and-the-song)
 - [The aux tracks](#the-aux-tracks)
 - [Mix and master](#mix-and-master)
 - [Saving](#saving)
@@ -93,11 +93,13 @@ MiniTraxFM opens the project you saved or loaded last. To open another, press **
 PROJECT and turn **ALGORITHM** to its slot.
 
 - Press **PLAY**. A project with a song plays the song from its first part, from any page.
-- **HOME** shows the arrangement: a row for each track with its pattern and playhead, and the scene playing. The
-  black keys 1 to 8 mute the tracks. **KNOB 1** sets the tempo.
-- Turn **SELECT** on **HOME** for the Song page: the song's parts, each a scene played for a number of bars.
-- To loop one part instead of playing the song, press **PLAY** to stop, then press that scene's white key on
-  **HOME** and play it from the Song page's list, or from Arrange.
+- **HOME** opens Scenes: the scenes on the white keys, the one playing filled, then the eight tracks with their
+  patterns. Press a white key and that scene starts at the next bar. The black keys 1 to 8 mute the tracks.
+- Press **HOME** again for Patterns: the eight tracks and their eight patterns. White keys 1 to 8 pick a pattern for
+  the track **ALGORITHM** has picked.
+- Press **HOME** once more for the Song page: the song's parts, each a scene played for a number of bars.
+- Pressing a scene's key leaves the song and stays on that scene. Press **PLAY** twice, to stop and start, to play the
+  song again.
 
 ## The tracks
 
@@ -191,9 +193,9 @@ Count the white keys 1 to 16 from the left, and the black keys 1 to 11. "Hold **
 | set the tempo | Press **HOME** and turn **KNOB 1**. Hold **HOME** while you turn it for tenths. On any page, you can also hold **HOME** and turn **SELECT**. |
 | use a throw | Press **FX** and turn **SELECT** to Throws. Hold a key: the lower octave works on the drums and the upper octave on the melodic tracks. Hold **REC** while it plays to record throws into the THROW track. <!-- hint: press FX; turn SELECT; white 1-16 --> |
 | make a new scene | Press **HOME** and press an empty white key. It becomes a copy of the scene that is playing. **OCT+** puts scenes 17 to 32 on the white keys. <!-- hint: press HOME; white 2 --> |
-| switch scenes while playing | On Arrange, press the scene's white key, and it starts at the next bar. Press it again to switch at once. To wait for the end of T1's pattern instead, set SCENES SWITCH in the **SEL** list to "pattern end". <!-- hint: press HOME; white 2 --> |
-| mute a track | On Arrange or Mix, press its black key. On Mix, hold it to solo the track for as long as you hold it. <!-- hint: black 1 --> |
-| mute one drum sound in a scene | On Arrange, hold the kit track's black key and press white keys 1 to 11. <!-- hint: black 1; white 1-11 --> |
+| switch scenes while playing | On Scenes, press the scene's white key, and it starts at the next bar. Press it again to switch at once. To wait for the end of T1's pattern instead, set SCENES SWITCH in the **SEL** list to "pattern end". <!-- hint: press HOME; white 2 --> |
+| mute a track | On Scenes or Mix, press its black key. On Mix, hold it to solo the track for as long as you hold it. <!-- hint: black 1 --> |
+| mute one drum sound in a scene | On Scenes, hold the kit track's black key and press white keys 1 to 11. <!-- hint: black 1; white 1-11 --> |
 | make the whole mix pump with the kick | Press **GLO**, turn **SELECT** to Master out and turn **KNOB 4** (pump). **SEL** picks what drives it and how fast it swells back. <!-- hint: press GLO; turn SELECT, KNOB 4 --> |
 | solo a track | On Mix, hold its black key (hold several to solo them together). Let go and the mutes come back. Tap it twice and the solo stays when you let go (also on other pages); tap any track's black key on Mix to end it. <!-- hint: black 1 --> |
 | sweep a few tracks together | Press **GLO** and turn **SELECT** to LFO, the shared LFO. The black keys pick the tracks, and **KNOB 4** picks what it moves. <!-- hint: press GLO; turn SELECT, KNOB 4; black 1,2,3 --> |
@@ -213,7 +215,7 @@ Count the white keys 1 to 16 from the left, and the black keys 1 to 11. "Hold **
 | **PLAY** | Starts and stops. Every track starts from step 1. To start from the bar on screen instead, hold **SEQ** on Steps or Bar and press **PLAY**. If you change a track's scale or length, it stays in time with the others. On the Song page, it plays the song from the selected slot. Hold **REC** and press **PLAY** to record live. |
 | **REC** | While it plays, hold **REC** to record for as long as you hold it. On a sound page, the knobs you turn are recorded too. While stopped, tap it to start step recording. Hold it while stopped (or on Steps) to set up recording with the knobs: click, count-in, quantize and mode. |
 | **SEL** | Opens a list of this page's settings and actions. Hold a step and press it to see the step's notes. When MiniTraxFM asks a question, **SEL** means yes. |
-| **HOME** | Opens Arrange. On Arrange, it opens the Song page. Hold it as a shift key for buttons and knobs: undo and redo, fine tempo, and the scenes on **PRESETS**. When MiniTraxFM asks a question, **HOME** means no. |
+| **HOME** | Opens Scenes. Press it again for Patterns, then Song. Hold it as a shift key for buttons and knobs: undo and redo, fine tempo, and the scenes on **PRESETS**. When MiniTraxFM asks a question, **HOME** means no. |
 | **SEQ** | Opens Steps; page 2 is Bar. Hold it on Steps and the keys play the track and set what a step writes (**PRESETS** sets the track's sound, and **OCT** moves the whole pattern an octave). Hold it on Bar and black keys 1 to 4 jump to a bar or loop bars. Hold it on Steps or Bar and press **PLAY** to start from the bar on screen. |
 | **EDIT** | Opens Engine. Page 2 is Play and page 3 is Play 2 (the octave). The knit and rayon engines have a page 4, Sub, with the engine's second set of knobs. A sample track in a loop mode has its Loop page second. On a drum track, page 2 holds the key's random, pan and volume, and page 3 its sends. On the conductor, the pages are its key, the routing and Follow. |
 | **ENV** | Opens Envelope (on a drum track: lag, attack, random, length), then Filter, then the filter's envelope. |
@@ -222,7 +224,7 @@ Count the white keys 1 to 16 from the left, and the black keys 1 to 11. "Hold **
 | **ARP** | Opens Players. With the arp, page 2 has its second set of knobs and page 3 is hold. |
 | **GLO** | Opens the mixer (four pages). Turn **SELECT** for Master EQ, Master color, Master out, LFO (the shared LFO) and Setup. |
 | **SAVE** | Saves. Hold it and press a white key to save to a slot, or to keep a sound. |
-| **OCT−** / **OCT+** | Move the keys an octave. On Steps, they show the bar before or after (with **SEQ** held, they move the pattern an octave), and with a step held, they nudge it. In step record, they move the cursor. On Arrange and Song, they put scenes 1 to 16 or 17 to 32 on the white keys. |
+| **OCT−** / **OCT+** | Move the keys an octave. On Steps, they show the bar before or after (with **SEQ** held, they move the pattern an octave), and with a step held, they nudge it. In step record, they move the cursor. On Scenes and Song, they put scenes 1 to 16 or 17 to 32 on the white keys. |
 | **SELECT** | Turns to a button's next page. In a list, it moves up and down. |
 | **ALGORITHM** | Picks the track. In a list, it changes the row's value. |
 | **PRESETS** | Steps to the next item of whatever the page shows: a preset, a drum key, an effect, a pattern, a drum sound, a scene. |
@@ -259,7 +261,7 @@ in b/w.
 Each instrument track has its own color in every theme. In b/w, T1 is pink, T2 teal, T3 yellow, T4 blue, T5
 orange, T6 green, T7 violet and T8 tan. In tape deck, T1 is mustard, T2 rust, T3 olive, T4 teal, T5 blue, T6 plum,
 T7 tan and T8 sage. Steps with notes show in the track's color, dimmed. Whatever is sounding right now shows in the
-track's color at full brightness, such as the step playing, the scene playing or a meter. On Arrange and Mix,
+track's color at full brightness, such as the step playing, the scene playing or a meter. On Scenes and Mix,
 every track keeps its color, so you can tell them apart at a glance. Cream (or white) outlines show what you are
 touching: the held step, the cursor, the knob you turned. Red is used only for recording and for locks.
 
@@ -283,8 +285,8 @@ instrument track you picked last, so you can hear the effect.
 
 **PLAY** is green while it plays and red while you record. **REC** lights while you record or while recording is
 armed. **SAVE** lights when there is something to save, and the current page's button is lit. On Steps, the steps
-with notes glow and the step playing is bright. On Arrange, the scenes in use glow and the one playing is bright.
-On Arrange and Mix, a track's black key is lit while the track plays. It is bright for the selected track and dark
+with notes glow and the step playing is bright. On Scenes, the scenes in use glow and the one playing is bright.
+On Scenes and Mix, a track's black key is lit while the track plays. It is bright for the selected track and dark
 while the track is muted. Turn Setup's LIGHTS on to make the other buttons glow too.
 
 
@@ -452,8 +454,7 @@ On the Bar page, hold **SEQ** and press black keys 1 to 4, which stand for the p
 jump to that bar at the next bar line and play on from there. This releases any loop you had. Hold two keys to
 loop that range of bars, or tap one key twice to loop that bar. The loop is saved with the pattern, for each track
 and each pattern. Only the loop plays, so a bar you are editing comes round straight away. A bar under the boxes
-marks the loop, and a small bracket marks a jump waiting for its bar line. Arrange draws the loop bright inside the
-pattern's line, with the playhead repeating inside it. While stopped, the keys set the loop immediately. On the
+marks the loop, and a small bracket marks a jump waiting for its bar line. While stopped, the keys set the loop immediately. On the
 other pages, holding SEQ still picks the notes a step writes.
 
 ### Weave
@@ -871,16 +872,15 @@ in the strum's direction and roll, and every note ends with the step. A step wit
 chord from that note, just as a key does. When you change the player, or turn its hold off with no key down, it
 lets go of whatever it was holding.
 
-## Arrange, scenes and the song
+## Scenes, patterns and the song
 
-Press **HOME** to see the whole arrangement. Each row is a track, with its pattern and a playhead. A small meter at
-the left of each row shows what the track plays. For COND and THROW, the meter lights while one of their steps
-plays. Muted tracks are dimmed. The scene number is at the right. When you cue a scene, its number appears beside
-the current one with the beats left until it starts, and its key blinks.
+**HOME** has three pages. Press it again, or turn **SELECT**, to go from Scenes to Patterns to Song.
 
-The 16 white keys are scenes 1 to 16. Press **OCT+** to put scenes 17 to 32 on them, and **OCT−** to go back. The
-dots at the right show all 32 scenes, with a mark beside the rows the keys hold now. The keys follow the scene
-that is playing.
+Scenes shows the 16 scenes the white keys play, as two rows of eight: the one playing filled, one cued framed, the ones
+you've made light and the empty ones a thin line. Press **OCT+** to put scenes 17 to 32 on the keys, and **OCT−** to go
+back. The keys follow the scene that is playing. Under them are the eight tracks, each with its pattern, or a chain such
+as P2-4, and a bar that fills as it plays. A muted track says so. The line between tells you the beats left until a
+cued scene starts, or which part of the song is playing.
 
 - When stopped, press a scene's key and it switches at once.
 - While playing, the scene starts at the next bar line. Press its key again to switch at once, or press the
@@ -894,6 +894,9 @@ that is playing.
 - Turn **PRESETS** to cue the next scene for the next bar in the same way. It steps through the scenes you've
   made and skips the empty ones, so a turn never makes a new scene.
 - Press an empty scene's key to turn it into a copy of the scene that is playing.
+- To chain scenes, hold one scene's key and press another's. The scenes from the one to the other play in turn and go
+  round, each for as long as its longest track. The chain is written as the song, replacing the one that was there:
+  hold **HOME** and press **REC** to undo that. While playing, it starts at the next bar line.
 - Hold a white key for a second to clear that scene. The playing scene keeps going while MiniTraxFM asks you to
   confirm. Holding an empty scene's key does nothing.
 
@@ -903,9 +906,21 @@ and press white keys 1 to 11. A lit key means that sound is playing. The first f
 sound mutes, and the row shows how many are off. A muted sound still drives the pump, and its key still plays when
 you press it. To change scenes from any page, hold **HOME** and turn **PRESETS**.
 
+Patterns shows a row for each track and its eight patterns. The one playing is filled, the ones with notes are light,
+and one that is cued has a white frame.
+
+- White keys 1 to 8 pick a pattern for the track **ALGORITHM** has picked. While playing, it starts at the next bar.
+- To chain patterns, hold one key and press another. The patterns between them play in turn, and a line joins them.
+  Each track has its own chain, and each pattern in it plays for its own length.
+- The black keys 1 to 8 mute the tracks.
+- **KNOB 3** sets how many patterns the chain has, and **KNOB 4** or **PRESET** its first one.
+
+The patterns, chains and mutes you change belong to the scene that is playing, and **SAVE** keeps them in the project.
+To try something without losing the scene, press an empty scene's key first: you're then playing a copy.
+
 <img src="img/screen-song.png" width="240" alt="The Song page: S1, S1 and S2 in a row, a bar each, looping" title="The song">
 
-The knobs on Arrange:
+The knobs on Scenes:
 
 - **KNOB 1** sets the tempo. Hold **HOME** while you turn it for tenths.
 - **KNOB 2** sets the groove type: swing, lilt, weave, stretch, drunk, jitter, accent, lazy, push pull, sway or
@@ -913,7 +928,7 @@ The knobs on Arrange:
 - **KNOB 3** sets the selected track's groove amount, from −99 to 99.
 - **KNOB 4** sets the selected track's pattern in this scene ("T2 PAT"). **ALGORITHM** picks the track. While it
   plays, the new pattern comes in at the track's next bar line. Use it to set a scene's patterns track by track
-  without leaving Arrange.
+  without leaving Scenes.
 
 You'll find the click on **REC**'s knobs.
 
@@ -1266,12 +1281,12 @@ the selected instrument track.
 | 93 | feed into FX II (channel 9 only) | - |
 
 A mute (CC 9, or 16 to 26 on a kit) works like the mute on the Mix page and is saved into the scene that is
-playing. The mutes for a kit's sounds work on the first four kit tracks, as on Arrange. While you record, a CC on
+playing. The mutes for a kit's sounds work on the first four kit tracks, as on Scenes. While you record, a CC on
 a track's parameter records into that track's own automation. That's while you hold **REC** during playback, or
 after you keep recording on with **REC** and **PLAY**.
 
 To pick scenes 1 to 32 over MIDI, send Program Change 0 to 31 on channel 11, or notes 36 to 67 (C1 up) on that
-channel. This works like Arrange's white keys, and SCENES SWITCH decides when the change happens.
+channel. This works like the Scenes page's white keys, and SCENES SWITCH decides when the change happens.
 
 CC IN, in Setup's **SEL** list (**GLO**), tells MiniTraxFM what a controller's knobs send. **absolute** is the setting
 to start with, for pots and faders: a CC's value is where the parameter goes. **endless** is for endless encoders
@@ -1344,8 +1359,9 @@ user preset.
 
 | Button | Page | KNOB 1 | KNOB 2 | KNOB 3 | KNOB 4 | Keys |
 | --- | --- | --- | --- | --- | --- | --- |
-| HOME | Arrange | tempo | groove | amount | the track's pattern | white: scenes (OCT: 17 to 32), black: mutes (hold a kit's: white 1-11 are its sounds); SEL: load, save to, new project, randomize presets, the song, when scenes switch |
-| HOME, SELECT | Song | slot | scene | bars | at end | white: add a scene (OCT: 17 to 32) |
+| HOME | Scenes | tempo | groove | amount | the track's pattern | white: scenes (OCT: 17 to 32), black: mutes (hold a kit's: white 1-11 are its sounds); SEL: load, save to, new project, randomize presets, the song, when scenes switch |
+| HOME twice | Patterns | tempo | groove | the chain's length | the track's pattern | white 1 to 8: the track's pattern (hold two: a chain), black: mutes |
+| HOME three times | Song | slot | scene | bars | at end | white: add a scene (OCT: 17 to 32) |
 | SEQ | Steps | pattern | length | scale | groove | white: steps, black: sound (drums); SEQ held: a keyboard |
 | SEQ, a step held | Steps | velocity | length | chance | pitch | white: length or more steps, black: sounds; PRESETS: the step's sound shown (drums: velocity, chance and tricks are its) |
 | SEQ, a step held + ARP | Steps | trick 1 | its value | trick 2 | its value | PRESETS: the step's sound shown (drums) |

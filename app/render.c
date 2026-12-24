@@ -116,7 +116,7 @@ static int render_midi(int t, int k)
         sc = &pats.scene[sg->slot[i].scene];
         if (i)
             at += (sg->slot[i - 1].rep ? sg->slot[i - 1].rep : 1u) * seq_bar_six(&pats) * RM_SIX;
-        f = sc->pat[t] == PAT_NONE ? -2 : sc->pat[t] < NPATT ? sc->pat[t] : 0;   /* ("-": stopped, from step 1 after) */
+        f = sc->pat[t] == PAT_NONE ? -2 : CH_OK(sc->pat[t]) ? sc->pat[t] : 0;   /* ("-": stopped, from step 1 after) */
         if (f != pat) {
             pat = f;
             from = at;
@@ -129,10 +129,18 @@ static int render_midi(int t, int k)
     if (kit && kn < NKITM)
         km = sc->kmute[kn];
     to = at + (sg->slot[k].rep ? sg->slot[k].rep : 1u) * seq_bar_six(&pats) * RM_SIX;
+    const int ch = pat;
+    for (int ci = 0; from < to; ci = (ci + 1) % CH_N(ch)) {   /* (a chain: a pattern at a time; one alone: all at once) */
+    pat = CH_P(ch) + ci;
     p = &pats.pat[t][pat];
     step = RM_SIX / 2u * HALVES[TP_SC(p) < NTS ? TP_SC(p) : TS_1];
     pat_loop(p, &f, &e);
-    for (uint32_t j = (at - from) / step; from + j * step < to + step; j++) {   /* (a nudge: half a step at most. A step
+    const uint32_t span = CH_N(ch) > 1 ? (uint32_t)(e - f) * step : 0u;
+    if (span && from + span <= at) {
+        from += span;
+        continue;
+    }
+    for (uint32_t j = at > from ? (at - from) / step : 0u; from + j * step < to + step && (!span || j < (uint32_t)(e - f)); j++) {   /* (a nudge: half a step at most. A step
                                                   * is the slot's it sounds in, as one early before a new pattern) */
         const int q0 = f + (int)(j % (uint32_t)(e - f));
         const step_t *st0 = pat_st(&pats, p, q0);
@@ -168,6 +176,10 @@ static int render_midi(int t, int k)
             rm_ev[n].note = (uint8_t)note;
             rm_ev[n++].vel = (uint8_t)(v < 1 ? 1 : v > 127 ? 127 : v);
         }
+    }
+    if (!span)
+        break;
+    from += span;
     }
     return n;
 }

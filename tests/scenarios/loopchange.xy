@@ -12,6 +12,8 @@ song 1:4 2:2 3:4
 songloop 0
 tap HOME
 tap HOME
+tap HOME
+wait 50
 expect page Song
 turn K1 2
 wait 50

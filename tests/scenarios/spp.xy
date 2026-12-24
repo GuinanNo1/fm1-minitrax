@@ -13,6 +13,8 @@ song 1:4 2:2 3:4
 songloop 0
 tap HOME
 tap HOME
+tap HOME
+wait 50
 expect page Song
 tap PLAY
 wait 100
@@ -43,7 +45,7 @@ midi FC
 wait 50
 # Arrange, no song: T1 at the step the place falls on
 tap HOME
-expect page Arrange
+expect page Scenes
 midi F2 15 00
 midi FB
 wait 10
