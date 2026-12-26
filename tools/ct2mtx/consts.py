@@ -71,8 +71,8 @@ EG_CIRCUIT = 15
 DM_SAMPLE, PM_CHOKE1 = 10, 3
 SC_MULTIPLY = 3
 TS_HALF, TS_1, TS_2, TS_3, TS_4 = range(5)
-# (NSTEP: the converter's blocks; the firmware's patterns go to 256 steps since LOOM-8 0.40)
-NSTEP, NPATT, NSCENE, NSONG, NDRUM, SN = 64, 8, 32, 64, 11, 4
+# (NSTEP: a pattern's most steps)
+NSTEP, NPATT, NSCENE, NSONG, NDRUM, SN = 256, 8, 32, 64, 11, 4
 AUX_FX1, AUX_FX2 = 10, 11                # the delay's and the reverb's tracks
 RV_LUSH_S = 12
 NSMP_FACT_HOST = 17                      # the host simulator's built-in factory rows (user 1 follows them)

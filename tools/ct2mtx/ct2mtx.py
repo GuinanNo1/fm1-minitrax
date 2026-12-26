@@ -18,8 +18,8 @@ What goes where
                                        there is room, most played first); one left out is replaced by
                                        an alternate from a small synthesised pool by its name's category ("kick",
                                        "OH" ...), unless --no-alt
-  patterns, chains, scenes          -> MiniTraxFM patterns (64 steps), scenes and the song: a chain whose patterns
-                                       fit 64 steps becomes one pattern; a longer one is laid out in 4-bar blocks
+  patterns, chains, scenes          -> MiniTraxFM patterns (256 steps), scenes and the song: a chain becomes one
+                                       pattern, on a finer grid where its notes' micro-steps need one
   up to three projects (MiniTraxFM's slots): --projects picks them (pack slots from 1), else the first three with
   notes in them.
 
@@ -27,6 +27,7 @@ Needs the host simulator (./build.sh --host: app/build/host/minitrax_host); it w
 own code (tools/ct2mtx/README.md).
 """
 import argparse
+import collections
 import copy
 import math
 import os
@@ -185,50 +186,61 @@ def keep4(notes, root):
 
 
 def synth_events(seq, scale16, root, stats, nsteps):
-    """a synth / MIDI track's run of steps (each scale16 sixteenths at the Circuit's rate; nsteps MiniTraxFM steps of a
-    sixteenth each when scale16 != 1, else one each) as MiniTraxFM steps"""
+    """a synth / MIDI track's run of steps (each scale16 MiniTraxFM steps long; nsteps of those in all) as MiniTraxFM
+    steps. A Circuit step's notes each have a micro-step of their own: those at the same one go together"""
     evs = {}
     for i, s in enumerate(seq):
         if s is None or not s.assigned_note_mask:
             continue
-        notes = [n for k, n in enumerate(s.notes) if s.assigned_note_mask >> k & 1 and n.note_number > 0]
-        if not notes:
-            continue
-        delay = min(n.delay for n in notes)
-        pos = (i * 24 + delay * 4) * scale16
-        ev, nud = place(evs, pos, nsteps)
-        if not ev.notes:
-            ev.nudge = nud
-        elif nud != ev.nudge:            # (a late note of the step before meets this step's: one nudge a step, the
-            stats["timing_merged"] += 1   # notes on the grid keep theirs)
-            if nud == 0:
-                ev.nudge = 0
-        kept = keep4(notes, root)
-        stats["notes_dropped"] += len(set(max(1, min(127, n.note_number - 12 + root)) for n in notes)) - len(kept)
-        for m in kept:
-            if m in ev.notes:
-                continue
-            if len(ev.notes) < SN:
-                ev.notes.append(m)
-            else:
-                stats["notes_dropped"] += 1
-        ev.vel = max(ev.vel, max(n.velocity for n in notes))
-        gate = max(n.gate & 0x7F for n in notes) + (6 if any(n.gate & 0x80 for n in notes) else 0)
-        ev.len = max(ev.len, len_code(gate * 4.0 / 6.0 * scale16))
-        ev.cond = prob_cond(s.probability)
+        at = {}
+        for k, n in enumerate(s.notes):
+            if s.assigned_note_mask >> k & 1 and n.note_number > 0:
+                at.setdefault(n.delay, []).append(n)
+        for delay, notes in sorted(at.items()):
+            ev, nud = place(evs, (i * 24 + delay * 4) * scale16, nsteps)
+            if not ev.notes:
+                ev.nudge = nud
+            elif nud != ev.nudge:        # (notes of two times on one step: one nudge a step, those on the grid keep
+                stats["timing_merged"] += len(notes)   # theirs)
+                if nud == 0:
+                    ev.nudge = 0
+            kept = keep4(notes, root)
+            stats["notes_dropped"] += len(set(max(1, min(127, n.note_number - 12 + root)) for n in notes)) - len(kept)
+            for m in kept:
+                if m in ev.notes:
+                    continue
+                if len(ev.notes) < SN:
+                    ev.notes.append(m)
+                else:
+                    stats["notes_dropped"] += 1
+            ev.vel = max(ev.vel, max(n.velocity for n in notes))
+            gate = max(n.gate & 0x7F for n in notes) + (6 if any(n.gate & 0x80 for n in notes) else 0)
+            ev.len = max(ev.len, len_code(gate * 4.0 / 6.0 * scale16))
+            ev.cond = prob_cond(s.probability)
     return evs
 
 
+EVEN_ROLLS = {(0, 3): 2, (0, 2, 4): 3, (0, 1, 2, 3, 4, 5): 6}     # the micro-steps a multiply trick plays as they are
+
+
 def drum_events(seq, scale16, key_of, stats, nsteps):
+    """a drum track's run of steps (as synth_events'). A step's roll is the multiply trick where a step is as long as the
+    Circuit's; on a finer grid each of its hits has a step"""
     evs = {}
+    hits = []                            # (micro-step, step, the hits it stands for)
+    for i, s in enumerate(seq):
+        if s is None or not s.active:
+            continue
+        bits = [b for b in range(6) if (s.micro_hits & 0x3F or 1) >> b & 1]
+        hits += [(bits[0], i, bits)] if scale16 <= 1 else [(b, i, [b]) for b in bits]
     # the hits on the grid first, then the late ones around them (a late hit never takes a step's own hit's place)
-    order = sorted((i for i, s in enumerate(seq) if s is not None and s.active),
-                   key=lambda i: ((seq[i].micro_hits & 0x3F or 1) & 1 == 0, i))
-    for i in order:
+    for first, i, bits in sorted(hits, key=lambda h: (h[0] != 0, h[1], h[0])):
         s = seq[i]
-        mask = s.micro_hits & 0x3F or 1
-        bits = [b for b in range(6) if mask >> b & 1]
-        pos = int(round((i * 24 + bits[0] * 4) * scale16))
+        key = key_of(s.play)
+        if not key:
+            stats["hits_silent"] += 1
+            continue
+        pos = int(round((i * 24 + first * 4) * scale16))
         ev, nud = place(evs, pos, nsteps)
         if ev.key:                       # the next step has its own hit: this late one as late as its own step allows
             st0 = int(math.floor(pos / 24.0)) % nsteps
@@ -240,21 +252,43 @@ def drum_events(seq, scale16, key_of, stats, nsteps):
             else:
                 stats["hits_merged"] += 1
                 continue
-        key = key_of(s.play)
-        if not key:
-            stats["hits_silent"] += 1
-            if not ev.notes and not ev.key:
-                evs.pop(next(k for k, v in evs.items() if v is ev))
-            continue
         ev.key = key
         ev.vel = max(1, s.velocity)
         ev.nudge = nud
         ev.cond = prob_cond(s.probability)
         if len(bits) > 1:
             ev.comp, ev.cval = SC_MULTIPLY, min(8, len(bits) - 1)
-            if len(bits) not in (2, 3, 6) or bits[0]:
+            if tuple(bits) not in EVEN_ROLLS:
                 stats["rolls_approx"] += 1
     return evs
+
+
+GRIDS = ((4.0, TS_4), (2.0, TS_2), (1.0, TS_1), (0.5, TS_HALF))   # a MiniTraxFM step's sixteenths, and its scale
+MISTIMED = ("timing_merged", "hits_early", "hits_merged", "rolls_approx")
+
+
+def grid_events(t, seq, k16, coarsest, n16, root, key_maps, stats):
+    """a run of steps, each k16 sixteenths, in a pattern n16 sixteenths long: (steps, scale, events) on the coarsest grid
+    that gives every note and hit its own time (a MiniTraxFM step has one time, a Circuit step six micro-steps); and
+    whether it plays straight (swing moves a sixteenth's steps; an eighth's or longer, and what lies between, stay)"""
+    best = None
+    for g, scale in GRIDS:
+        nst = int(math.ceil(n16 / g - 1e-9))
+        if g > coarsest or nst > NSTEP:
+            continue
+        st = collections.Counter()
+        evs = events_for(t, seq, k16 / g, root, key_maps, st, max(1, nst))
+        if scale == TS_HALF:             # (the firmware halves a nudge there)
+            for e in evs.values():
+                e.nudge = max(-12, min(12, 2 * e.nudge))
+        bad = sum(st[k] for k in MISTIMED)
+        if best is None or bad < best[0]:
+            best = (bad, max(1, nst), scale, evs, st)
+        if not bad:
+            break
+    for k, v in best[4].items():
+        stats[k] += v
+    return best[1:4] + (k16 >= 2,)
 
 
 # ------------------------------------------------------------------------------------------------- the layout ---
@@ -264,15 +298,16 @@ class Layout:
 
     def __init__(self, rep):
         self.rep = rep
-        self.pats = [[] for _ in range(8)]          # per track: (len, scale, evs) in slot order
+        self.pats = [[] for _ in range(8)]          # per track: (len, scale, evs, straight) in slot order
         self.keys = [{} for _ in range(8)]          # per track: pattern content hash -> slot
         self.scenes = []                            # (8 slots (0-based), the tracks muted (bits))
         self.song = []                              # (scene index, bars)
         self.full = set()
 
-    def pattern(self, t, length, scale, evs):
-        h = (length, scale, tuple(sorted((k, tuple(e.notes), e.vel, e.len, e.nudge, e.cond, e.key, e.comp, e.cval)
-                                         for k, e in evs.items())))
+    def pattern(self, t, length, scale, evs, straight=False):
+        """the slot of a track's pattern, one it has already when it is the same (straight: the swing leaves it alone)"""
+        h = (length, scale, straight, tuple(sorted((k, tuple(e.notes), e.vel, e.len, e.nudge, e.cond, e.key, e.comp, e.cval)
+                                                   for k, e in evs.items())))
         if h in self.keys[t]:
             return self.keys[t][h]
         if len(self.pats[t]) >= NPATT:
@@ -280,7 +315,7 @@ class Layout:
                 self.rep(f"  ! {TRACK_NAMES[t]}: more than {NPATT} different patterns; the rest replay pattern 8")
                 self.full.add(t)
             return NPATT - 1
-        self.pats[t].append((length, scale, evs))
+        self.pats[t].append((length, scale, evs, straight))
         self.keys[t][h] = len(self.pats[t]) - 1
         return self.keys[t][h]
 
@@ -323,12 +358,15 @@ def build_layout(pr, key_maps, rep, stats):
             for t, (s, r) in enumerate(seqs):
                 if r in (0, 2, 4, 6):
                     warn(f"{TRACK_NAMES[t]}: triplet rate {SYNC_NAME[r]} played straight")
-                evs = events_for(t, s, 1.0, root, key_maps, stats, len(s))
-                slots.append(lay.pattern(t, max(1, len(s)), SYNC_SCALE[r], evs))
+                    evs = events_for(t, s, 1.0, root, key_maps, stats, max(1, len(s)))
+                    slots.append(lay.pattern(t, max(1, len(s)), SYNC_SCALE[r], evs))
+                    continue
+                k16 = SYNC_16THS[r]
+                slots.append(lay.pattern(t, *grid_events(t, s, k16, k16, max(1, len(s)) * k16, root, key_maps, stats)))
             if not lay.scene(slots, mute, int(math.ceil(span / 16.0))):
                 break
         else:
-            # longer than 64 steps: everything on a sixteenth grid in 4-bar blocks, each track looping its own run
+            # longer than a pattern can be: everything on a sixteenth grid in 4-bar blocks, each track looping its own run
             blocks = int(math.ceil(span / 64.0))
             for t, (s, r) in enumerate(seqs):
                 if r not in (1, 3, 5, 7):
@@ -347,8 +385,7 @@ def build_layout(pr, key_maps, rep, stats):
                     m0 = int(math.ceil(bk * 64 / k16 - 1e-9))
                     m1 = int(math.ceil((bk * 64 + n16) / k16 - 1e-9))
                     sub = [s[m % len(s)] for m in range(m0, m1)]
-                    evs = events_for(t, sub, k16, root, key_maps, stats, n16)
-                    slots.append(lay.pattern(t, n16, TS_1, evs))
+                    slots.append(lay.pattern(t, *grid_events(t, sub, k16, 1.0, n16, root, key_maps, stats)))
                 if not lay.scene(slots, mute, int(math.ceil(n16 / 16.0))):
                     ok = False
                     break
@@ -833,8 +870,8 @@ def project_script(pr, slot, slot_to, peaks, rep, stats):
     patches = [knitmap.resolve(p) for p in pr.patches[:2]]
     swing = max(-99, min(99, int(round((ncs.timing.swing - 50) * 3.3))))
     for t in range(8):
-        for i, (length, scale, evs) in enumerate(lay.pats[t]):
-            lines.append(f"mtpat {t + 1} {i + 1} {length} {scale} 50 {swing}")
+        for i, (length, scale, evs, straight) in enumerate(lay.pats[t]):
+            lines.append(f"mtpat {t + 1} {i + 1} {length} {scale} 50 {0 if straight else swing}")
             for st in sorted(evs):
                 e = evs[st]
                 if t < 4:

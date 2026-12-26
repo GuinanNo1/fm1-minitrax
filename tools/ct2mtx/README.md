@@ -24,8 +24,8 @@ replaced or left out, every patch and what was approximated), and with `--wav` a
 | `--fill` | after the short samples, longer ones too while the bank has room, most played first |
 | `--repeat "NAME=BARS:LETTERS"` | a long sample that repeats itself: its parts kept once and hit again. `"Vocal=2:AAAB"` is a two-bar line three times, then the fourth turn's own |
 | a sample left out | replaced by a synthesised alternate of the same kind (kick, snare, clap, hat, open hat, tom, rim, cowbell, shaker, cymbal) guessed from its name (`pool.py`), unless `--no-alt`. Loops, vocals, arps and the like are never given one: their hits are silent |
-| patterns (32 steps, 6 notes) | MiniTraxFM patterns (64 steps, 4 notes: of a bigger chord the lowest and highest are kept, then the loudest). Gate, micro-step delay, velocity and probability carry over. A drum roll becomes the multiply trick |
-| a chain | one pattern when its patterns fit 64 steps; a longer one is laid out in 4-bar blocks |
+| patterns (32 steps, 6 notes) | MiniTraxFM patterns (256 steps, 4 notes: of a bigger chord the lowest and highest are kept, then the loudest). Gate, micro-step delay, velocity and probability carry over. A drum roll becomes the multiply trick |
+| a chain | one pattern (up to 256 steps). When a step holds notes or hits at several micro-steps, or a late one meets the next step's, the pattern goes on a finer grid, down to 1/32, so each keeps its own time |
 | scenes and the scene chain | scenes (up to 32) and the song (up to 64 parts). PLAY plays the song from any page; every part starts all tracks from step 1, as a Circuit scene does |
 | tempo, swing, mixer levels, pans, reverb and delay sends | tempo, the swing groove, track levels and pans, the FX II (reverb) and FX I (delay) sends |
 | the reverb's and the delay's settings | the nearest lush S reverb and synced delay (`fxmap.py`, from what a Circuit Tracks was measured to do) |

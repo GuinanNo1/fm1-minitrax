@@ -79,10 +79,10 @@ def expected(pr, bars, whole_song=False, silent=frozenset()):
                     notes = [n for j, n in enumerate(s.notes) if s.assigned_note_mask >> j & 1 and n.note_number > 0]
                     if not notes:
                         continue
-                    d = min(n.delay for n in notes)
-                    ms = (base + d / 6.0 * k16) * ms16
-                    for nn in C.keep4(notes, root):
-                        out.append((t, ms, nn))
+                    for d in sorted({n.delay for n in notes}):       # (each at its own micro-step)
+                        ms = (base + d / 6.0 * k16) * ms16
+                        for nn in C.keep4([n for n in notes if n.delay == d], root):
+                            out.append((t, ms, nn))
                 else:
                     if not s.active:
                         continue
@@ -92,9 +92,8 @@ def expected(pr, bars, whole_song=False, silent=frozenset()):
                         chance += 1
                     mask = s.micro_hits & 0x3F or 1
                     bits = [x for x in range(6) if mask >> x & 1]
-                    out.append((t, (base + bits[0] / 6.0 * k16) * ms16, None))
-                    for _ in bits[1:]:
-                        out.append((t, None, None))      # a roll's further hits: counted, not timed
+                    for x in bits:
+                        out.append((t, (base + x / 6.0 * k16) * ms16, None))
         at16 += part16
         k += 1
     return out, chance
