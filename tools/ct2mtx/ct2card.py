@@ -99,6 +99,7 @@ def project_lines(pr, files, rep, stats):
     slots = slots[:NCARD]
     slot_to = {s: None for s in use}
     slot_to.update({s: i for i, s in enumerate(slots)})
+    C._fine.clear()                      # (whole samples from the card, as recorded: whole semitones)
     C._names.clear()
     C._names.update({s: files[s][2].lower()[:11] for s in slots})
     lines = C.project_script(pr, pr.slot, slot_to, [1.0] * len(slots), rep, stats)

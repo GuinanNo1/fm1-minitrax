@@ -58,9 +58,12 @@ hit (one hit a step: the early one plays up to 1/3 step early; the report counts
   mod matrix routes and the exact wavetables (the nearest plain wave plays). The report lists them for each patch.
   The chorus or phaser goes to the track's second effect slot; the chorus's delay time is the firmware's.
 - The patch's Keyboard Octave is not used: it only moves the pads, the notes are stored as they sound.
-- Automation (macro and mixer locks) and per-step sample-flip pitch.
+- Automation of the macros and the mixer. A drum's recorded Pitch and Decay moves are kept: each sound (sample, Pitch,
+  Decay) a kit plays is a key of its own.
 - Triplet rates play straight, and ping-pong and random pattern directions play forwards. Both are reported.
-- Drum pitch and decay are copied as values, not measured against the Circuit.
+- A drum's Pitch and Decay knobs are converted as measured on a Circuit Tracks (RosettaGM's format notes: speed 0.25 +
+  0.75 x value / 64), Pitch to a whole semitone a key, the rest in the bank's copy of the sample at the pitch most of
+  its hits have. A drum's Distortion and EQ are left out.
 - Which byte the Circuit loads as a drum track's sample is not certain: the converter uses 0x1A278, the default drum
   choices (RosettaGM's format notes).
 
