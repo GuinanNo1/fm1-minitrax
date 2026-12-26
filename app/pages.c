@@ -237,7 +237,7 @@ enum { P_ARRANGE, P_SONG, P_STEPS, P_BAR, P_EUC, P_ENGINE, P_PLAY, P_PLAY2, P_SU
        P_FX1, P_FX2, P_LFO, P_LFO2, P_MIX, P_MASTER, P_MASTER2, P_MFILT, P_MASTER3, P_GLFO, P_SETUP,
        P_VOICES, P_STATUS, P_MOD, P_NOFX, P_FXS, P_PATS, NPAGES };   /* (P_MOD: the MOD track's one page, SEQ's when it is picked; P_NOFX: FX on
                                                  * COND, which takes no effects) */
-static const char *const PAGE_NAME[NPAGES] = {"Scenes", "Song", "Steps", "Feel", "Euclid", "Engine", "Notes", "Output", "Sub", "Osc 2", "Mod",
+static const char *const PAGE_NAME[NPAGES] = {"Scenes", "Song", "Steps", "Feel", "Euclid", "Engine", "Voice", "Output", "Sub", "Osc 2", "Mod",
                                               "Amp env",
                                               "Filter", "Filter env", "Kit filter", "Mod env 1", "Mod env 2", "Insert 1", "Insert 2", "Sends", "FX I",
                                               "FX II", "LFO", "LFO 2", "Mix",
@@ -1022,6 +1022,10 @@ static int sl_now(sl_t *v)                           /* 0: no such sample */
 }
 /* a page's name: a drum track's Play page is its Key page, its Filter env page the key's */
 static int step_held(void) { return steps_page(ui.page) && ui.held && is_seqt(sel_trk()); }   /* the knobs: the step's */
+static int fx_usual(int f2)                          /* MiniTraxFM: FX I is the delay and FX II the reverb, unless another is picked */
+{
+    return proj.trk[f2 ? AUX_FX2 : AUX_FX1].par[TP_CTYPE] % NEF == (f2 ? EF_REVERB : EF_DELAY);
+}
 static const char *page_name_of(int p, int trk)
 {
     if (p == P_MIX)
@@ -1029,8 +1033,7 @@ static const char *page_name_of(int p, int trk)
     if (p == P_FXS || p == P_FX1 || p == P_FX2) {    /* MiniTraxFM: by the effect there now, a reverb and a delay unless
                                                       * another is picked (SEL) */
         const int f2 = p == P_FXS ? !(ui.fxs_pg & 2) : p == P_FX2;
-        const int ef = proj.trk[f2 ? AUX_FX2 : AUX_FX1].par[TP_CTYPE] % NEF;
-        if (ef == (f2 ? EF_REVERB : EF_DELAY))
+        if (fx_usual(f2))
             return p == P_FXS ? (f2 ? "Reverb send" : "Delay send") : f2 ? "Reverb" : "Delay";
         return p == P_FXS ? (f2 ? "FX II send" : "FX I send") : PAGE_NAME[p];
     }
@@ -1964,6 +1967,10 @@ static void ktp(knob_t *k, int trk, int p)
     if (p >= 0 && p < NTP) {
         int lv = engine_live(trk, p);
         ktp_val(k, trk, p, proj.trk[trk].par[p]);
+        if (k->name && s_eq(k->name, "fx I") && fx_usual(0))    /* (a send, by what it feeds: page_name_of) */
+            k->name = "delay";
+        else if (k->name && s_eq(k->name, "fx II") && fx_usual(1))
+            k->name = "reverb";
         if (lv >= 0 && k->max > 0 && !((p == TP_LX || p == TP_LDEST) && lfo_aims(proj.trk[trk].par))) {   /* the base
                                                   * shown, the locked value now a dot on its bar */
             const tp_info_t *in = tp_info_par(p, proj.trk[trk].par);
@@ -2915,8 +2922,10 @@ static void page_knobs(knob_t *k)
         break;
     case P_SENDS: {                                  /* the instrument's sends (a kit's: the key's), pan and level */
         ktp_page(k, inst_trk(), P_SENDS);
-        k[0].name = "fx I";
-        k[1].name = "fx II";
+        if (!fx_usual(0))
+            k[0].name = "fx I";
+        if (!fx_usual(1))
+            k[1].name = "fx II";
         break;
     }
     case P_PLAY:
@@ -3277,7 +3286,10 @@ static void page_tag(char *t)
         int st, q;
         const uint8_t *par = slot_vals(ui.page, mp, &st, &q);
         const int ef = par[TP_SLOT[q][SL_EF]] % NEF;
-        e = s_cat2(st < 0 ? s_cat(t, "master") : trk_eng(t, st), ">", EFX[ef].name);   /* (T4 lace>drive, #108) */
+        if (is_fx(st) && fx_usual(st == AUX_FX2))   /* (its page's name says which) */
+            e = s_cat(t, EFX[ef].name);
+        else
+            e = s_cat2(st < 0 ? s_cat(t, "master") : trk_eng(t, st), ">", EFX[ef].name);   /* (T4 lace>drive, #108) */
         if (ef == EF_REVERB)
             s_cat2(e, ">", rv_name(st, par[TP_SLOT[q][SL_X1]] % NRV));
         break;
@@ -4240,6 +4252,8 @@ static void proj_summary(int slot, char *t)        /* "122 bpm, 4 scenes", "98.5
         s_cat(t, "empty");
         return;
     }
+    if (!LOOM_CARD && project_name(slot, t))       /* (a converted song's: by its name) */
+        return;
     e = num_s(tx / 10u, t);
     if (tx % 10u) {
         *e++ = '.';
@@ -4560,7 +4574,7 @@ static void list_sound(int trk)
         list_head("sound");                          /* (the engine first: it decides the presets, and a sample) */
         list_pick(A_ENGINE, EG_NAME[ui.pick_engine % NENGINE]);
         if (NPRESETS > 0)
-            list_pick(A_PRESET, PRESETS[ui.pick_preset % NPRESETS].name);
+            list_pick(A_PRESET, proj.trk[trk].par[TP_ENGINE] == EG_CIRCUIT && ui.pick_preset == ui.preset_i ? "the song's" : PRESETS[ui.pick_preset % NPRESETS].name);
         list_sample_row(trk);
         if (proj.trk[trk].par[TP_ENGINE] == EG_SLICE)   /* (one-shot or gated: synth.h TP_SLGATED) */
             list_pick(A_PLAYMODE, PM_NAME[proj.trk[trk].par[TP_SLGATED] ? PM_GATED : PM_ONESHOT]);
@@ -7415,7 +7429,7 @@ static void draw_slot(int pg)
     if (mst)
         bpe_cat(t, S_ON_THE_WHOLE_MIX);
     else if (send)
-        bpe_cat(t, trk == AUX_FX1 ? S_SEND_I : S_SEND_II);
+        s_cat(t, "fed by the sends");
     else
         bpe_cat(s_cat(bpe_cat(t, drum && !q ? S_ON_ALL_OF : S_AFTER), TRACK_NAME[trk]), q ? S_S_INSERT_1 : drum ? S_S_KEYS : S_S_FILTER);
     if (LARGE || !nomem)                             /* where it is: always at the foot (no memory: that note's place) */
@@ -7566,8 +7580,8 @@ static void draw_sends(void)                         /* the instrument's two sen
     for (int i = 0; i < 2; i++) {
         int32_t y = LY(40, 28) + i * LY(32, 27);
         int32_t bx = LY(92, 12), by = y + LY(3, 19), bw = LY(132, 216), bh = LY(8, 6), v = sv[i] * bw / 127;
-        ui_t(12, y - 2, i == 0 ? "FX I" : "FX II", FSPEC(FT_S, AL_L, CK_TEXT));
-        ui_t(LY(12, 228), y + LY(11, 0), fx_label(AUX_FX1 + i), FSPEC(FT_XS, LARGE ? AL_R : AL_L, CK_DIM));
+        ui_t(12, y - 2, page_name_of(P_FX1 + i, trk), FSPEC(FT_S, AL_L, CK_TEXT));
+        ui_t(LY(12, 228), y + LY(11, 0), fx_usual(i) ? (i ? rv_name(AUX_FX2, proj.trk[AUX_FX2].par[TP_SLOT[0][SL_X1]] % NRV) : "") : fx_label(AUX_FX1 + i), FSPEC(FT_XS, LARGE ? AL_R : AL_L, CK_DIM));
         ui_r(bx, by, bw, HRC(bh, bh / 2, CK_LINE));
         if (v > 0)
             ui_r(bx, by, v < bh ? bh : v, HRC(bh, bh / 2, CK_NOW));
@@ -8088,7 +8102,7 @@ static void draw_glfo(void)
     for (int i = 0; i < NTRK; i++) {             /* the tracks it moves: black keys 1-8 */
         int32_t x = 16 + i * 26, on = route >> i & 1;
         cv_round(x, 90 - up, 22, 16, 4, on ? trk_ink(i) : K_PANEL);
-        ui_t(x + 11, 92 - up, TRACK_NAME[i], FSPEC(FT_LXS, AL_C, on ? CK_BG : CK_DIM));
+        ui_t(x + 11, 92 - up, MIX_NM[i], FSPEC(FT_LXS, AL_C, on ? CK_BG : CK_DIM));
     }
     main_blit();
 }

@@ -1583,6 +1583,28 @@ int project_exists(int slot)
     slot_have = (uint16_t)(n ? slot_have | 1u << slot : slot_have & ~(1u << slot));
     return n;
 }
+/* a project's name (o[NAME_LEN + 1], "" for a new one's own, NEW) from the N bytes its first object starts with; 0: not a
+ * project's */
+#define PROJ_HEAD (offsetof(settings_t, name) + NAME_LEN)
+static int proj_head(const uint8_t *h, uint32_t n, char *o)
+{
+    const uint8_t *s = h + offsetof(settings_t, name);
+    int k = 0;
+    if (n < PROJ_HEAD || get32(h) != PROJ_MAGIC)
+        return 0;
+    for (; k < NAME_LEN && s[k] >= 32 && s[k] < 127; k++)
+        o[k] = (char)s[k];
+    o[k] = 0;
+    if (k == 3 && !memcmp(o, "NEW", 3))
+        o[0] = 0;
+    return 1;
+}
+static int project_name(int slot, char *o)       /* a saved project's name; 0: none, or not in the flash */
+{
+    uint8_t h[PROJ_HEAD];
+    *o = 0;
+    return slot < NPLACE && plat_store_head(OBJ_PROJ(slot, 0), h, sizeof h) == (int)sizeof h && proj_head(h, sizeof h, o) && *o;
+}
 int project_slot_info(int slot, uint16_t *tempo_x10, uint8_t *scenes)
 {
     if (!project_exists(slot))

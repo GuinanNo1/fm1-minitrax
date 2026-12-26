@@ -36,7 +36,7 @@ where
 wait 100
 said hold a key, OCT+ splits, OCT- merges. SELECT: page. PRESETS: slice.
 turn SELECT 1
-expect page Notes
+expect page Voice
 turn SELECT 1
 expect page Output
 turn SELECT 1

@@ -693,7 +693,8 @@ static int smp_frame(const uint8_t *p, uint32_t n)
             for (const char *w = c == 1 ? " sample" : " samples"; *w; w++)
                 *e++ = *w;
             *e = 0;
-            ui_say("LOADED", t);
+            if (ld.on != LD_DONE)                    /* (with a song: its own screen says so) */
+                ui_say("LOADED", t);
         }
         break;
 #endif

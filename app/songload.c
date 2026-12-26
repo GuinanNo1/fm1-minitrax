@@ -17,22 +17,18 @@ static struct {
     char now[3][NAME_LEN + 1], was[3][NAME_LEN + 1];
 } ld;
 
-static void ld_name(char *o, const uint8_t *h)       /* a project's name from its settings' start (settings_t) */
-{
-    const uint8_t *s = h + offsetof(settings_t, name);
-    int n = 0;
-    for (; n < NAME_LEN && s[n] >= 32 && s[n] < 127; n++)
-        o[n] = (char)s[n];
-    o[n] = 0;
-    if (!n || (n == 3 && o[0] == 'N' && o[1] == 'E' && o[2] == 'W'))
-        s_cat(o, "a song");
-}
-static int ld_is_proj(const uint8_t *h, uint32_t n) { return n >= offsetof(settings_t, name) + NAME_LEN && get32(h) == PROJ_MAGIC; }
-
 static void ld_key(int32_t y, const char *key, const char *what)
 {
     const int32_t x = pill_o(12, y, 0, key, K_TEXT, K_TEXT);
     ui_t(x + 10, y, what, FCAP(FT_S, AL_L, CK_TEXT, PILL_O_H));
+}
+static int ld_name(char *o, const uint8_t *h, uint32_t n)   /* a project's name from its first object; 0: not a project */
+{
+    if (!proj_head(h, n, o))
+        return 0;
+    if (!*o)
+        s_cat(o, "a song");
+    return 1;
 }
 static const char *ld_why(int rc)                    /* what went wrong, up to three lines (backup.c RS_E_*; 100 on: the samples') */
 {
@@ -158,11 +154,9 @@ void app_restore_begin(void)
     memset(&ld, 0, sizeof ld);
     ld.dirty = ui.dirty;
     for (int s = 0; s < 3 && s < NPLACE; s++) {
-        uint8_t h[offsetof(settings_t, name) + NAME_LEN];
-        if (plat_store_head(OBJ_PROJ(s, 0), h, sizeof h) == (int)sizeof h && ld_is_proj(h, sizeof h)) {
+        uint8_t h[PROJ_HEAD];
+        if (plat_store_head(OBJ_PROJ(s, 0), h, sizeof h) == (int)sizeof h && ld_name(ld.was[s], h, sizeof h))
             ld.had |= (uint8_t)(1u << s);
-            ld_name(ld.was[s], h);
-        }
     }
     ld_go(LD_IN);
 }
@@ -175,10 +169,8 @@ void app_restore_object(uint32_t obj, const uint8_t *p, uint32_t n, int changed)
     }
     if (changed)
         ld.chg |= (uint8_t)(1u << s);
-    if (k % PROJ_NOBJ == 0u && ld_is_proj(p, n)) {
+    if (k % PROJ_NOBJ == 0u && ld_name(ld.now[s], p, n))
         ld.have |= (uint8_t)(1u << s);
-        ld_name(ld.now[s], p);
-    }
 }
 int app_restore_show(int pct)                        /* 1: shown (0: not a restore's: the resources', its own screens) */
 {

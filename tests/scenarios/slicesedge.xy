@@ -340,7 +340,7 @@ said start 6.042 s
 forget
 tap EDIT
 turn SELECT 2
-expect page Notes
+expect page Voice
 key 2 down
 wait 40
 tap OCT+

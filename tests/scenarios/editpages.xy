@@ -21,7 +21,7 @@ turn SELECT 1
 expect page Levels
 expect knobs x2 x3 x4 kanalog
 turn SELECT 1
-expect page Notes
+expect page Voice
 expect knobs vmode porta bend oct
 turn SELECT 1
 expect page Output
@@ -31,7 +31,7 @@ expect page Engine
 turn SELECT -1
 expect page Output
 turn SELECT -1
-expect page Notes
+expect page Voice
 # the screen reader: the page's name, its place, its knobs
 listen
 turn SELECT -1
@@ -103,7 +103,7 @@ shot rayon_ops.png
 spin K1 -1
 expect par3.rops 0
 turn SELECT 1
-expect page Notes
+expect page Voice
 expect knobs vmode porta bend oct
 turn SELECT 1
 expect page Output
@@ -116,7 +116,7 @@ knob 3 engine acid
 turn SELECT 1
 expect page Sub
 turn SELECT 1
-expect page Notes
+expect page Voice
 expect knobs vmode porta bend oct
 turn SELECT 1
 expect page Output
@@ -126,7 +126,7 @@ expect page Engine
 # the others: Engine, Play, Play 2
 knob 3 engine jacquard
 turn SELECT 1
-expect page Notes
+expect page Voice
 expect knobs vmode porta bend oct
 turn SELECT 1
 expect page Output
@@ -140,24 +140,24 @@ turn SELECT 1
 expect page Engine
 knob 3 engine cane
 turn SELECT 1
-expect page Notes
+expect page Voice
 turn SELECT 2
 expect page Engine
 knob 3 engine voile
 turn SELECT 1
-expect page Notes
+expect page Voice
 turn SELECT 2
 expect page Engine
 knob 3 engine slice
 turn SELECT 1
-expect page Notes
+expect page Voice
 expect knobs vmode porta bend oct
 turn SELECT 2
 expect page Engine
 # the sample: one-shot three pages, looping its Loop page second
 knob 3 engine sample
 turn SELECT 1
-expect page Notes
+expect page Voice
 expect knobs vmode porta bend oct
 turn SELECT 1
 expect page Output
@@ -168,7 +168,7 @@ knob 3 e4 loop
 turn SELECT 1
 expect page Loop
 turn SELECT 1
-expect page Notes
+expect page Voice
 expect knobs vmode porta bend oct
 turn SELECT 1
 expect page Output
@@ -179,7 +179,7 @@ knob 3 engine midi
 turn SELECT 1
 expect page Engine_2
 turn SELECT 1
-expect page Notes
+expect page Voice
 expect knobs vmode porta bend volume
 turn SELECT 1
 expect page Output
@@ -232,7 +232,7 @@ expect par3.ksweep 60
 wait 40
 shot tulle_grain.png
 turn SELECT 1
-expect page Notes
+expect page Voice
 turn SELECT 1
 expect page Output
 turn SELECT 1

@@ -6446,7 +6446,7 @@ static void action_run(int a)
         break;
     }
     case A_PRESET:
-        if (NPRESETS) {
+        if (NPRESETS && !(proj.trk[sel_trk()].par[TP_ENGINE] == EG_CIRCUIT && ui.pick_preset == ui.preset_i)) {
             load_preset(sel_trk(), &PRESETS[ui.pick_preset % NPRESETS]);
             ui.preset_i = ui.pick_preset;
             say_bs(S_PRESET_3, PRESETS[ui.pick_preset % NPRESETS].name);
