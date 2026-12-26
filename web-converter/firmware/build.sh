@@ -27,5 +27,5 @@ mkdir -p "$HERE/../site"
 cp "$FW/app/build/emu/app.wasm" "$HERE/../site/firmware.wasm"
 cp "$FW/app/web/card_samples/csp.js" "$HERE/../site/js/vendor/csp.js"      # (the sample packer: the bytes the firmware makes)
 printf '{"commit": "%s", "branch": "%s", "built": "%s"}\n' "$(git -C "$FW" rev-parse --short HEAD)" \
-  "${FW_BRANCH:-claude/project-thread-i9imv3}" "$(date -u +%Y-%m-%dT%H:%MZ)" > "$HERE/../site/firmware.json"
+  "${FW_BRANCH:-claude/project-thread-8q5ux4}" "$(date -u +%Y-%m-%dT%H:%MZ)" > "$HERE/../site/firmware.json"
 ls -l "$HERE/../site/firmware.wasm"

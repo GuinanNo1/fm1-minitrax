@@ -4,7 +4,6 @@ keep their order of use as their places, none is left out and none is normalised
 import json, os, sys
 sys.path.insert(0, os.path.join(sys.argv[1], "tools", "ct2mtx"))
 import ct2mtx as C, ctpack
-C.KNIT = True                            # (the page's synths are knit's)
 out = []
 for path in sys.argv[2:]:
     pack = ctpack.Pack(path)

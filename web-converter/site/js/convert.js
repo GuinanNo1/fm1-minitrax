@@ -3,7 +3,7 @@
 // the firmware itself then runs and saves (firmware.js). The rules are tools/ct2mtx/ct2mtx.py's; test/parity.mjs
 // compares the commands.
 import { TP, DP, tpDrum, VM, DM_SAMPLE, PM_CHOKE1, SC_MULTIPLY, AUX_FX1, AUX_FX2, RV_LUSH_S, TS, LIMIT, pyRound } from './consts.js';
-import { toKnit, patchName, resolve, noteVelocity } from './knit.js';
+import { patchParams, patchName } from './patch.js';
 import { reverb, reverbSend, delay } from './fx.js';
 
 export const TRACKS = ['Synth 1', 'Synth 2', 'MIDI 1', 'MIDI 2', 'Drum 1', 'Drum 2', 'Drum 3', 'Drum 4'];
@@ -312,11 +312,8 @@ export function usedSamples(project) {
 /** a mixer level as a track's LEVEL, whose gain is (v / 100) cubed: the gain level / 100, as the drums' are taken */
 const fader = (level) => clamp(pyRound(100 * (Math.max(0, level) / 100) ** (1 / 3)), 0, 127);
 const dbVolume = (gain) => clamp(pyRound(76 + 20 * Math.log10(Math.max(gain, 1e-4)) * 127 / 50), 0, 127);
-/** the velocity synth track t's notes mostly have (the median): what its patch's velocity settings are taken at */
-function synthVelocity(ncs, t) {
-  const vs = ncs.patterns[t].flatMap((p) => p.steps.flatMap((s) => s.notes.filter((n, k) => s.mask >> k & 1 && n.velocity).map((n) => n.velocity)));
-  return vs.length ? vs.sort((a, b) => a - b)[Math.floor(vs.length / 2)] : 100;
-}
+// synths against drums as loud as on the Circuit (ct2mtx.py SYNTH_GAIN)
+const SYNTH_GAIN = 10 ** (-5.2 / 20), DRUM_GAIN = 10 ** (1.6 / 20);
 const word = (s) => s.trim().replace(/\s+/g, '_').replace(/[^\x21-\x7e]/g, '').slice(0, 11) || 'song';
 
 /** the commands that make the project the firmware's open one.
@@ -328,13 +325,11 @@ export function projectScript(project, { sampleAt, sampleBase, peak = () => 1, s
   const stats = newStats();
   const sounds = [];
   out.push('mtclear', `bpm ${tempoOf(ncs)}`, 'mtgroove 0');
-  const gains = [1, 1, 1, 1], patches = project.patches.slice(0, 2).map((p) => resolve(p));
   for (let s = 0; s < 2; s++) {
-    const { params, notes, gain } = toKnit(project.patches[s], tempoOf(ncs), synthVelocity(ncs, s)), name = patchName(project.patches[s]);
-    gains[s] = gain;
-    for (const [p, v] of params) out.push(`param ${s + 1} ${p} ${v}`);
+    const name = patchName(project.patches[s]);
+    for (const [p, v] of patchParams(project.patches[s])) out.push(`param ${s + 1} ${p} ${v}`);
     out.push(`mtname ${s + 1} ${name.toLowerCase().replaceAll(' ', '_').slice(0, 11)}`);
-    sounds.push({ track: s, name, notes });
+    sounds.push({ track: s, name });
   }
   for (let t = 2; t < 4; t++) {
     const notes = ncs.patterns[t].flatMap((p) => p.steps.flatMap((s) => s.notes.filter((_, k) => s.mask >> k & 1).map((n) => n.note)));
@@ -347,7 +342,7 @@ export function projectScript(project, { sampleAt, sampleBase, peak = () => 1, s
   const send = (i) => (fx.fxBypass ? 0 : fx.delaySends[i]);
   for (let t = 0; t < 4; t++) {
     const i = [0, 1, 6, 7][t];           // (the Circuit's send order: S1 S2 D1 D2 D3 D4 M1 M2)
-    out.push(`param ${t + 1} ${TP.LEVEL} ${fader(ncs.mixerLevels[t] * gains[t])}`, `param ${t + 1} ${TP.PAN} ${clamp(ncs.mixerPans[t], 0, 127)}`,
+    out.push(`param ${t + 1} ${TP.LEVEL} ${fader(ncs.mixerLevels[t] * SYNTH_GAIN)}`, `param ${t + 1} ${TP.PAN} ${clamp(ncs.mixerPans[t], 0, 127)}`,
       `param ${t + 1} ${TP.SEND1} ${send(i)}`, `param ${t + 1} ${TP.SEND2} ${reverbSend(fx, i)}`);
   }
   const [size, decay, damp] = reverb(fx.reverbType, fx.reverbDecay, fx.reverbDamping);
@@ -382,7 +377,7 @@ export function projectScript(project, { sampleAt, sampleBase, peak = () => 1, s
     keys.forEach(({ at, semis, decay: fall }, k) => {
       const set = (p, v) => out.push(`param ${t} ${tpDrum(k, p)} ${v}`);
       set(DP.MODEL, DM_SAMPLE); set(DP.K1, sampleBase + at); set(DP.K2, 64 + semis);
-      set(DP.VOLUME, dbVolume(cfg.level / 100 * peak(at))); set(DP.PAN, clamp(cfg.pan, 0, 127));
+      set(DP.VOLUME, dbVolume(cfg.level / 100 * DRUM_GAIN * peak(at))); set(DP.PAN, clamp(cfg.pan, 0, 127));
       set(DP.DECAY, fall); set(DP.MODE, PM_CHOKE1);
     });
     for (let k = 0; k < LIMIT.KEYS; k++) {               // (every key, with a sample or not: the FX page shows the most)
@@ -398,7 +393,7 @@ export function projectScript(project, { sampleAt, sampleBase, peak = () => 1, s
     for (const [st, e] of steps) {
       if (t < 4) {
         if (!e.notes.length) continue;
-        out.push(`mtstep ${at} ${st + 1} ${e.len || 2} ${t < 2 ? noteVelocity(patches[t], e.vel || 100) : e.vel || 100} ${e.nudge} ${e.notes.join(' ')}`);
+        out.push(`mtstep ${at} ${st + 1} ${e.len || 2} ${e.vel || 100} ${e.nudge} ${e.notes.join(' ')}`);
       } else out.push(`mtkit ${at} ${st + 1} ${e.key} ${e.vel} ${e.nudge} ${e.comp} ${e.cval}`);
       if (e.cond) out.push(`mtcond ${at} ${st + 1} ${e.cond}`);
     }

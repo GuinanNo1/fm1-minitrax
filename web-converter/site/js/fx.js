@@ -1,8 +1,17 @@
 // SPDX-License-Identifier: MPL-2.0
 // The Circuit's reverb and delay as MiniTraxFM's: tools/ct2mtx/fxmap.py in JavaScript, which says where each curve was
-// measured (test/parity.mjs compares the two).
+// measured (test/fx.mjs compares the two).
 import { pyRound } from './consts.js';
-import { interp } from './knit.js';
+
+/** a measured curve ([x, y] pairs) at x, its ends held */
+function interp(rows, x) {
+  if (x <= rows[0][0]) return rows[0][1];
+  for (let i = 1; i < rows.length; i++) {
+    const [x0, y0] = rows[i - 1], [x1, y1] = rows[i];
+    if (x <= x1) return y0 + (y1 - y0) * (x - x0) / (x1 - x0);
+  }
+  return rows[rows.length - 1][1];
+}
 
 const RT60 = [0.25, 0.69, 0.91, 1.41, 1.29, 1.96];       // seconds at decay 64, by type
 const RT60_BY_DECAY = [[0, 0.12], [32, 0.25], [64, 1], [96, 1.67], [127, 3.67]].map(([x, y]) => [x, Math.log(y)]);

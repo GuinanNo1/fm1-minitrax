@@ -123,7 +123,6 @@ function showNotes(r) {
   if (s.rollsApprox) add(`${count(s.rollsApprox, 'drum roll')} changed to the nearest even roll.`);
   if (s.timingMerged) add(`${count(s.timingMerged, 'note')} moved a little, to start with another note.`);
   for (const x of r.sounds) if (x.track > 1) add(`${TRACKS[x.track]} played another instrument on the Circuit, so it gets a ${x.name} here.`);
-  add('Synth sounds are the nearest MiniTraxFM can make, not exact copies.');
   $('notes').replaceChildren(...n);
 }
 
