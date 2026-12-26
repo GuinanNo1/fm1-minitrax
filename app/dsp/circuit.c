@@ -168,6 +168,7 @@ static uint32_t tab_key[NTAB];                   /* what each was made from (0: 
 static float tab_g[NTAB];                        /* its unit */
 
 #define SHAPE_N 128
+#define PH_N 6                                   /* the phaser's all-passes */
 typedef struct { int16_t c[SHAPE_N + 1]; float g; uint32_t key; } shape_t;   /* key 0: off */
 typedef struct { uint8_t src[2], dst; float scale; } route_t;
 
@@ -183,7 +184,7 @@ typedef struct {
     float lfo_hz[2], lfo_ph0[2], lfo_delay[2], glide, pre_glide;
     route_t route[20];
     uint8_t eq_on;
-    float eq[3][5], post, wet, rate, mean, swing, feed, depth, pole[4];
+    float eq[3][5], post, wet, rate, mean, swing, feed;
     shape_t drive, dist;
 } set_t;
 
@@ -194,7 +195,7 @@ typedef struct {
     float lfo[2], fx_ph;
     int16_t *mem;                                /* the chorus's two lines */
     uint32_t w;
-    float ap[4][2], ez[3][2][2];
+    float ap[2][PH_N + 1], ez[3][2][2];          /* the phaser's all-passes and its last output, left and right; the EQ's */
 } track_t;
 static track_t trk_c[CT_NTRK];
 
@@ -528,11 +529,12 @@ static void make_set(set_t *p, const set_t *was, const uint8_t *b, float bpm)
         p->swing = swing * (SR * .001f);
         p->feed = fm_clampf((float)(b[121] - 64) * (1.0f / 64.0f), -1.0f, 1.0f) * .85f;
     } else {
-        p->wet = (float)b[102] * (.9f / 127.0f);
-        p->rate = x > 0.0f ? x : fm_maxf(.02f, .0013f * (float)(b[119] * b[119]));
-        p->depth = (100.0f + (float)b[122] * (500.0f / 127.0f)) * (1.0f / 1200.0f);
-        for (i = 0; i < 4; i++)
-            p->pole[i] = (390.0f + (float)b[123] * (810.0f / 127.0f)) * (1.0f + (float)i * .7f);
+        const float depth = (float)b[122] * (1.0f / 128.0f);
+        p->wet = (float)b[102] * (1.0f / 128.0f);
+        p->rate = x > 0.0f ? x : .0003177f * (float)(b[119] * b[119]);
+        p->swing = .5f * depth;
+        p->mean = (1.0f - depth) * (.526f / 63.5f) * (float)(b[123] - 64);
+        p->feed = (float)(b[121] - 64) * (.9f / 64.0f);
     }
     p->rate = fm_minf(p->rate, 40.0f);
 }
@@ -1024,27 +1026,35 @@ static void chorus(track_t *t, const set_t *p, const float *x, float *l, float *
 #undef TAP
     t->w = w;
 }
-/* the phaser: four all-passes in a row */
-static void phaser(track_t *t, const set_t *p, float *x, float *l, int n)
+/* the phaser: six equal all-passes in a row on each side, fed back, and heard a sample late; a triangle sweeps the two
+ * sides against each other. Its laws follow recordings of a Circuit Tracks (a saw through 13 settings, noise through 7)
+ * to a few hundredths of a dB; how Delay moves the sweep was only heard at Depth 64. */
+static float ph_coef(float at) { return .5897f - (1.0196f + .4694f * at) * at; }   /* at -.53..+.53: from 30 Hz up to 14 kHz */
+static void phaser(track_t *t, const set_t *p, const float *x, float *l, float *r, int n)
 {
-    const float m = fm_exp2f(fm_sin_turns(t->fx_ph) * p->depth);
-    int i, c;
-    t->fx_ph = frac(t->fx_ph + p->rate * (float)n * DT);
-    for (c = 0; c < 4; c++) {
-        const float w = FM_TWO_PI * DT * fm_minf(p->pole[c] * m, 21000.0f), al = fm_sinf(w) * (1.0f / 1.2f), g = 1.0f / (1.0f + al),
-                    a1 = -2.0f * fm_cosf(w) * g, a2 = (1.0f - al) * g;
-        float z0 = fm_flush(t->ap[c][0]), z1 = fm_flush(t->ap[c][1]);
-        for (i = 0; i < n; i++) {
-            const float y = a2 * x[i] + z0;
-            z0 = a1 * x[i] - a1 * y + z1;
-            z1 = x[i] - a2 * y;
-            x[i] = y;
+    const float to = frac(t->fx_ph + p->rate * (float)n * DT);
+    const float s0 = p->swing * (1.0f - 4.0f * fm_fabsf(frac(t->fx_ph + .25f) - .5f));
+    const float s1 = p->swing * (1.0f - 4.0f * fm_fabsf(frac(to + .25f) - .5f));
+    int i, c, k;
+    t->fx_ph = to;
+    for (c = 0; c < 2; c++) {
+        float *z = t->ap[c], *out = c ? r : l;
+        float a = ph_coef(p->mean + (c ? -s0 : s0)), y = z[PH_N];
+        const float d = (ph_coef(p->mean + (c ? -s1 : s1)) - a) / (float)n;
+        for (k = 0; k < PH_N; k++)
+            z[k] = fm_flush(z[k]);
+        for (i = 0; i < n; i++, a += d) {
+            float u = x[i] + p->feed * y;
+            out[i] = x[i] + p->wet * y;
+            for (k = 0; k < PH_N; k++) {
+                const float v = z[k] - a * u;
+                z[k] = u + a * v;
+                u = v;
+            }
+            y = u;
         }
-        t->ap[c][0] = z0;
-        t->ap[c][1] = z1;
+        z[PH_N] = fm_flush(y);
     }
-    for (i = 0; i < n; i++)
-        l[i] += x[i] * p->wet;
 }
 void circuit_fx(int trk, float *l, float *r, uint32_t n)
 {
@@ -1063,11 +1073,11 @@ void circuit_fx(int trk, float *l, float *r, uint32_t n)
             if (p->fx == 1 && t->mem) {
                 chorus(t, p, x, l, r, m);
                 two = 1;
-            } else {
+            } else if (p->fx == 2) {
+                phaser(t, p, x, l, r, m);
+                two = 1;
+            } else
                 memcpy(l, x, (size_t)m * sizeof *l);
-                if (p->fx == 2)
-                    phaser(t, p, x, l, m);
-            }
             for (c = 0; c <= two; c++) {
                 float *y = c ? r : l;
                 for (b = 0; b < 3; b++) {
