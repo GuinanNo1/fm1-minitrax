@@ -80,3 +80,16 @@ Candidates, roughly biggest first. Check each before removing it.
 - **Drum row names** should show the pack's sample names when the bank is loaded; this hasn't been checked on the emulator yet.
 - **The `FM-1_13` device identity** is a placeholder.
 - **Docs:** update the MANUAL as each stage lands.
+
+## The morning build (27 Dec 2026)
+
+- **A song over USB** has its own screens: `app/songload.c`. The restore belongs to fm1-base, so its hooks are a patch,
+  `base-patches/restore-screens.patch`, which `build.sh` puts on `base/` once. The frames, the file and the error codes
+  are as before.
+- **Scenes come back as they were** (`seq.c` `bar_end`, `ui.c` `scene_edited`): changes are only heard until STORE SCENE,
+  or a new scene, keeps them. `SCENES_RETURN 0` in `ui.c` keeps every change in the scene again. A project with one
+  scene always keeps them.
+- **Tied notes**: `step_ties` in `pattern.h`; `ct2mtx.py` writes them with `mttie`. An older firmware strikes them again.
+- **Six notes a step**: not done. Two more bytes a step is 10 KB of RAM (80 pages of 64 steps), and the standard build
+  has 4.8 KB free, the SD build 7.2 KB. It needs memory taken from elsewhere, or the extra notes kept only for the steps
+  that have them (a lane, as a kit's own velocities are).

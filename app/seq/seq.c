@@ -569,6 +569,36 @@ static void add_off(seq_t *s, int t, uint32_t tag, int kind, int note, uint32_t 
     tr->off_mask |= (uint16_t)(1u << (e - tr->off));
 }
 
+/* a tied note (pattern.h step_ties) at a step: 1 when the sequencer holds it already, its off moved to the new end; it is
+ * marked (used 2), as it keeps the tag of the step that struck it */
+static int tie_on(seq_t *s, int t, int note, uint32_t at_q8)
+{
+    seq_trk_t *tr = &s->t[t];
+    for (uint32_t m = tr->off_mask; m; m &= m - 1u) {
+        seq_off_t *e = &tr->off[__builtin_ctz(m)];
+        if (e->kind == OFF_NOTE && e->note == note && e->tag >= TAG_STEP) {
+            e->off_at = at_q8 < SEQ_DUE ? SEQ_DUE : at_q8;
+            e->used = 2;
+            return 1;
+        }
+    }
+    return 0;
+}
+/* the tag for a note about to be struck: its step's (tag), or while a tied note still has that one another of the step's
+ * (bits 14 and 15, past any step's and ratchet's own), so each ends by itself */
+static uint32_t tie_tag(const seq_t *s, int t, uint32_t tag)
+{
+    const seq_trk_t *tr = &s->t[t];
+    for (uint32_t alt = 0; alt < 4u; alt++) {
+        uint32_t m = tr->off_mask;
+        while (m && !(tr->off[__builtin_ctz(m)].used == 2 && tr->off[__builtin_ctz(m)].tag == (tag | alt << 14)))
+            m &= m - 1u;
+        if (!m)
+            return tag | alt << 14;
+    }
+    return tag;
+}
+
 static void cancel_offs(seq_t *s, int t, const seq_sink_t *o)   /* everything pending goes off now */
 {
     uint32_t m;
@@ -832,7 +862,7 @@ static void fire_notes(seq_t *s, int t, const step_t *st, int p, uint32_t L, int
     const tpat_t *tp = tpat(s, t);
     const uint8_t *act = tr->act;
     int vel = groove_vel(s, t, p, st->vel ? st->vel : 100), i, glide = 0, n = 0, tv = (int)act[SC_TONALITY] - 1;
-    uint32_t len_q8;
+    uint32_t len_q8, ties = ratchet ? 0u : step_ties(st);
     if (act[SC_VELOCITY]) {
         int k = act[SC_VELOCITY] - 1;
         if (k == SC_RANDOM_VAL)
@@ -863,14 +893,17 @@ static void fire_notes(seq_t *s, int t, const step_t *st, int p, uint32_t L, int
         if (pv < 8)                   /* 8 = off */
             glide = (int)((L >> 8) * (uint32_t)(pv * 10 + 10) / 4410u);   /* ms: samples * pct / 100 / 44.1 */
     }
+    /* the tied notes first: a note struck before them could take over a held one's off */
+    for (i = 0; ties >> i; i++)
+        if (ties >> i & 1u && (!st->note[i] || skip_has(tr, p, st->note[i]) || !tie_on(s, t, step_note(s, t, st->note[i], tv), len_q8)))
+            ties &= ~(1u << i);
     for (i = 0; i < SN; i++) {
         int note = st->note[i];
-        uint32_t tag;
         if (!note || skip_has(tr, p, note))
             continue;
         note = step_note(s, t, note, tv);
-        tag = TAG_STEP | (uint32_t)(p * 16 + i + ratchet * 1024);
-        emit_note(s, t, note, vel, glide, tag, len_q8, o);
+        if (!(ties >> i & 1u))
+            emit_note(s, t, note, vel, glide, tie_tag(s, t, TAG_STEP | (uint32_t)(p * 16 + i + ratchet * 1024)), len_q8, o);
         tr->last_note[n++] = (uint8_t)note;
     }
     tr->nlast = (uint8_t)n;

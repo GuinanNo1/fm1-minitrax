@@ -147,11 +147,11 @@ def prob_cond(p):
 
 class Ev:
     """one MiniTraxFM step being built"""
-    __slots__ = ("notes", "vel", "len", "nudge", "cond", "key", "comp", "cval")
+    __slots__ = ("notes", "vel", "len", "nudge", "cond", "key", "comp", "cval", "ties")
 
     def __init__(self):
         self.notes, self.vel, self.len, self.nudge, self.cond = [], 0, 0, 0, 0
-        self.key, self.comp, self.cval = 0, 0, 0
+        self.key, self.comp, self.cval, self.ties = 0, 0, 0, []
 
 
 def place(evs, pos_ticks, nsteps):
@@ -185,7 +185,39 @@ def keep4(notes, root):
     return sorted(keep + rest[:SN - 2])
 
 
-def synth_events(seq, scale16, root, stats, nsteps):
+def tied_notes(pr):
+    """the notes a tie goes on into, by the pack's step (its id): {id: {note number}}. A tied note carries on into the same
+    note where it ends (or up to a step later), in the next pattern or scene too, so that one isn't struck again. Parts
+    whose track is muted hold nothing"""
+    into, parts = {}, song_part_scenes(pr)
+    runs = [[chain_sequence(pr.ncs, t, a, b, lambda s: None) for t, (a, b) in enumerate(chains)] for chains, _ in parts]
+    for t in range(4):
+        held, at = {}, 0.0                       # held: note -> where its tie ends
+        for i in list(range(len(parts))) * 2:    # (the song goes round)
+            span = max(len(s) * SYNC_16THS[r] for s, r in runs[i]) or 16
+            dur = math.ceil(span / 16.0) * 16 if len(parts) > 1 else span
+            seq, rate = runs[i][t]
+            k16 = SYNC_16THS[rate]
+            if parts[i][1] >> t & 1:
+                held = {}
+            elif seq:
+                for m in range(int(math.ceil(dur / k16 - 1e-9))):
+                    s = seq[m % len(seq)]
+                    if s is None or not s.assigned_note_mask:
+                        continue
+                    on = [n for k, n in enumerate(s.notes) if s.assigned_note_mask >> k & 1 and n.note_number > 0]
+                    for n in sorted(on, key=lambda n: n.delay):
+                        pos = at + (m + n.delay / 6.0) * k16
+                        end = held.pop(n.note_number, None)
+                        if end is not None and end - 0.01 < pos < end + k16 - 0.01:
+                            into.setdefault(id(s), set()).add(n.note_number)
+                        if n.gate & 0x80:
+                            held[n.note_number] = pos + (n.gate & 0x7F) / 6.0 * k16
+            at += dur
+    return into
+
+
+def synth_events(seq, scale16, root, stats, nsteps, tied):
     """a synth / MIDI track's run of steps (each scale16 MiniTraxFM steps long; nsteps of those in all) as MiniTraxFM
     steps. A Circuit step's notes each have a micro-step of their own: those at the same one go together"""
     evs = {}
@@ -213,6 +245,10 @@ def synth_events(seq, scale16, root, stats, nsteps):
                     ev.notes.append(m)
                 else:
                     stats["notes_dropped"] += 1
+            for n in notes:
+                m = max(1, min(127, n.note_number - 12 + root))
+                if n.note_number in tied.get(id(s), ()) and m in ev.notes and m not in ev.ties:
+                    ev.ties.append(m)
             ev.vel = max(ev.vel, max(n.velocity for n in notes))
             gate = max(n.gate & 0x7F for n in notes) + (6 if any(n.gate & 0x80 for n in notes) else 0)
             ev.len = max(ev.len, len_code(gate * 4.0 / 6.0 * scale16))
@@ -306,8 +342,8 @@ class Layout:
 
     def pattern(self, t, length, scale, evs, straight=False):
         """the slot of a track's pattern, one it has already when it is the same (straight: the swing leaves it alone)"""
-        h = (length, scale, straight, tuple(sorted((k, tuple(e.notes), e.vel, e.len, e.nudge, e.cond, e.key, e.comp, e.cval)
-                                                   for k, e in evs.items())))
+        h = (length, scale, straight, tuple(sorted((k, tuple(e.notes), e.vel, e.len, e.nudge, e.cond, e.key, e.comp, e.cval,
+                                                    tuple(e.ties)) for k, e in evs.items())))
         if h in self.keys[t]:
             return self.keys[t][h]
         if len(self.pats[t]) >= NPATT:
@@ -347,6 +383,7 @@ def build_layout(pr, key_maps, rep, stats):
             rep(f"  ~ {s}")
 
     lay = Layout(rep)
+    key_maps = [*key_maps, tied_notes(pr)]           # (after the four drum tracks' maps)
     for (chains, mute), drum in zip(song_part_scenes(pr), drum_parts(pr)):
         seqs = [chain_sequence(ncs, t, a, b, warn) for t, (a, b) in enumerate(chains)]
         seqs = seqs[:4] + [(steps, seqs[4 + d][1]) for d, steps in enumerate(drum)]
@@ -396,7 +433,7 @@ def build_layout(pr, key_maps, rep, stats):
 
 def events_for(t, seq, scale16, root, key_maps, stats, nsteps):
     if t < 4:
-        return synth_events(seq, scale16, root, stats, max(1, nsteps))
+        return synth_events(seq, scale16, root, stats, max(1, nsteps), key_maps[4])
     km = key_maps[t - 4]
     return drum_events(seq, scale16, lambda p: km.get(p, 0), stats, max(1, nsteps))
 
@@ -899,6 +936,8 @@ def project_script(pr, slot, slot_to, peaks, rep, stats):
                     vel = knitmap.note_velocity(patches[t], e.vel or 100) if KNIT and t < 2 else e.vel or 100
                     lines.append(f"mtstep {t + 1} {i + 1} {st + 1} {e.len or 2} {vel} {e.nudge} "
                                  + " ".join(str(n) for n in e.notes))
+                    if e.ties:
+                        lines.append(f"mttie {t + 1} {i + 1} {st + 1} " + " ".join(str(n) for n in e.ties))
                 else:
                     lines.append(f"mtkit {t + 1} {i + 1} {st + 1} {e.key} {e.vel} {e.nudge} {e.comp} {e.cval}")
                 if e.cond:

@@ -458,6 +458,7 @@ static tpat_t *pat_of(int t, int p)             /* track T, pattern P (1-based; 
  *                                    pattern.h's longer codes, velocity 1..127, nudge -12..12 ticks
  *   mtkit T PAT S KEY VEL NUDGE [COMP CVAL]           a drum step: key 1..11 (the sample it plays), its trick (SC_*)
  *   mtcond T PAT S COND              a step's condition (pattern.h COND_*: 1..99 a chance in %)
+ *   mttie T PAT S N1 [N2 ..]         the notes of a synth step that go on from the same note held before it (step_ties)
  *   mtscene N P1 P2 .. P8 [MUTE]     scene N used, each track's pattern, the tracks muted (bits)
  *   mtsong LEN LOOP                  the song's length in slots and whether it loops
  *   mtslot I SCENE BARS              song slot I plays scene SCENE for BARS bars
@@ -517,6 +518,17 @@ static int mt_import_cmd(const char *cmd)
         if (!tp || s < 0 || s >= NSTEP || n < 4)
             host_die("mtcond T PAT S COND", l);
         pat_stw(&pats, tp, s)->cond = (uint8_t)(v[3] < 0 ? 0 : v[3] > 99 ? 99 : v[3]);
+    } else if (!strcmp(cmd, "mttie")) {
+        tpat_t *tp = pat_of(v[0], v[1]);
+        int s = v[2] - 1;
+        if (!tp || s < 0 || s >= NSTEP || n < 4 || host_kit(v[0] - 1))
+            host_die("mttie T PAT S N1..", l);
+        step_t *st = pat_stw(&pats, tp, s);
+        if (!st->comp2)
+            for (int i = 3; i < n; i++)
+                for (int k = 0; k < SN; k++)
+                    if (st->note[k] && st->note[k] == v[i])
+                        st->cval2 = (uint8_t)(TIES | step_ties(st) | 1u << k);
     } else if (!strcmp(cmd, "mtscene")) {
         int sc = v[0] - 1;
         if (sc < 0 || sc >= NSCENE || n < 9)

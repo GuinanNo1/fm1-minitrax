@@ -81,8 +81,10 @@ room, and `--no-alt` leaves a missing drum silent where it would otherwise get a
 **2. Load it.** Any of these:
 
 - **On the FM-1, from the browser.** Open the [backup page](https://guinanno1.github.io/fm1-minitrax/backup/) in Chrome or Edge with the FM-1
-  connected by USB and stopped. Pick the `.mtx` file and **Restore**. MiniTraxFM asks on its screen: press **SEL**
-  for yes. The page then sends the samples, which takes about 20 seconds. This replaces all three projects.
+  connected by USB and stopped. Pick the `.mtx` file and **Restore**. MiniTraxFM names each song on its
+  screen, with the project it goes to and what it replaces: press **SEL** to load or **HOME** to keep what's there.
+  The samples follow, counted on the screen, in about 20 seconds. Then the song is open on Scenes: press **PLAY**. If
+  something goes wrong, the screen says what, and whether to send it again.
 - **In the emulator.** Open the [emulator](https://guinanno1.github.io/fm1-minitrax/emu/), switch it on and press **Load converted pack…**.
 - **From a terminal**, in the source folder: `python3 base/tools/fm1_backup.py restore "My Pack.mtx"`, then
   `python3 tools/loom_samples.py restore "My Pack.mtx"`.
@@ -748,8 +750,8 @@ lag at 0, decay off, no filter and no drive. The next two pages are for the whol
 - **Kit filter**: the kit's bus, after the keys are mixed together, with low cut, compression, drive and hi cut.
   **PRESETS** turns it on or off.
 
-Each key has its own sends. Press **FX** and turn **SELECT** to Sends to see the shown key's sends to FX I and
-FX II. A black key or **PRESETS** picks the key. This lets you send the clap into the reverb and keep the kick and
+Each key has its own sends. Press **EDIT** and turn **SELECT** to Sends to see the shown key's sends to the delay
+and the reverb. A black key or **PRESETS** picks the key. This lets you send the clap into the reverb and keep the kick and
 the hats dry. A kit has no sends of its own besides those of its keys. In a new kit, the clap and the fm key send a
 little to the reverb, and the rest are dry.
 
@@ -885,6 +887,7 @@ cued scene starts, or which part of the song is playing.
 - When stopped, press a scene's key and it switches at once.
 - While playing, the scene starts at the next bar line. Press its key again to switch at once, or press the
   playing scene's key to cancel the cue.
+- With nothing cued, press the playing scene's key to bring it back as it was saved, at the next bar line.
 - To make a key wait for the end of T1's pattern instead, set SCENES SWITCH in the **SEL** list to "pattern end".
   The tracks can have different lengths and drift apart, so T1's pattern sets the scene's length. On a 64-step T1,
   that's up to four bars.
@@ -915,8 +918,10 @@ and one that is cued has a white frame.
 - The black keys 1 to 8 mute the tracks.
 - **KNOB 3** sets how many patterns the chain has, and **KNOB 4** or **PRESET** its first one.
 
-The patterns, chains and mutes you change belong to the scene that is playing, and **SAVE** keeps them in the project.
-To try something without losing the scene, press an empty scene's key first: you're then playing a copy.
+The patterns, chains and mutes you change while playing are for now: the scene comes back as it was the next time it
+starts, from its key or in the song. Scenes says "changed" while what you hear differs from the scene. To keep the
+changes, pick STORE SCENE in the **SEL** list, or press an empty scene's key to keep them as a new scene. In a project
+with only one scene, the changes are always kept.
 
 <img src="img/screen-song.png" width="240" alt="The Song page: S1, S1 and S2 in a row, a bar each, looping" title="The song">
 

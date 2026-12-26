@@ -1,0 +1,44 @@
+# MiniTraxFM: a song restored over USB (app/songload.c): what it replaces is asked, the project that changed opens on Scenes
+wait 200
+mtclear
+mtstep 1 1 1 4 100 0 60
+mtscene 1 1 1 1 1 1 1 1 1
+mtscene 2 1 1 1 1 1 1 1 1
+mtsong 2 1
+mtslot 1 1 1
+mtslot 2 2 1
+projsave 2 First_song
+wait 100
+backup out:one.mtx
+mtsong 0 1
+projsave 2 Second_song
+wait 100
+restore out:one.mtx out:songload_ask.png
+expect restore_rc 0
+wait 100
+shot songload_wait.png
+# nothing more comes: ready; PLAY is PLAY
+wait 6500
+shot songload_ready.png
+tap PLAY
+wait 300
+expect page Scenes
+expect playing 1
+expect songlen 2
+# playing: not now, and the song goes on
+restore out:one.mtx
+expect restore_rc 10
+wait 100
+expect page Scenes
+expect playing 1
+tap PLAY
+wait 300
+# samples begun and no more of them: said, any key puts it away
+sysex F0 7D 46 4C 0B 00 F7
+wait 11000
+shot songload_stalled.png
+key w0 down
+wait 50
+key w0 up
+wait 100
+shot songload_away.png

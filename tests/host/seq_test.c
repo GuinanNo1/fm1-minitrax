@@ -1235,6 +1235,89 @@ static void t_song_end(void)
     printf("ok %s\n", cur);
 }
 
+static void t_ties(void)              /* a tied note goes on from the same one held; one not held is struck */
+{
+    cur = "ties";
+    for (int tied = 0; tied < 2; tied++) {
+        reset();                      /* a 16-step pattern going round: 60 held for all of it and tied into itself, 64 not */
+        note(0, 0, 60, 100);
+        st(0, 0)->note[1] = 64;
+        st(0, 0)->len = 65;           /* 17 steps: over the loop's end */
+        if (tied)
+            st(0, 0)->cval2 = TIES | 1u;
+        start();
+        run_blocks(L16 * 40);
+        int n60 = 0, n64 = 0, off = 0;
+        for (int i = 0; i < nev; i++) {
+            n60 += ev[i].kind == E_ON && ev[i].a == 60;
+            n64 += ev[i].kind == E_ON && ev[i].a == 64;
+            off += ev[i].kind == E_OFF && ev[i].tag == nth(E_ON, 0, 0)->tag;
+        }
+        CHECK(n60 == (tied ? 1 : 3) && n64 == 3 && !off);
+        stop();
+        CHECK(count(E_OFF, 0) >= 2);
+        for (int i = 0; tied && i < nev; i++)
+            off += ev[i].kind == E_OFF && ev[i].tag == nth(E_ON, 0, 0)->tag;
+        CHECK(off == tied);           /* (it ends once, when the sequencer stops) */
+    }
+    reset();                          /* 60 held from step 1, tied at step 5 (its second note there); the second pass
+                                       * strikes another pitch with the tag 60 still has: each keeps its own */
+    note(0, 4, 72, 100);
+    st(0, 4)->note[1] = 60;
+    st(0, 4)->len = 64;
+    st(0, 4)->cval2 = TIES | 2u;
+    note(0, 0, 60, 100);
+    st(0, 0)->len = 20;               /* 5 steps */
+    start();
+    run_blocks(L16 * 8);
+    CHECK(count(E_ON, 0) == 2 && nth(E_ON, 0, 1)->a == 72 && count(E_OFF, 0) == 0);
+    P.pat[0][1] = P.pat[0][0];
+    st(0, 0)->note[0] = 62;           /* (the pattern's second pass: step 1 with another pitch) */
+    run_blocks(L16 * 9);
+    CHECK(count(E_ON, 0) == 3 && nth(E_ON, 0, 2)->a == 62);
+    for (int i = 0; i < nev; i++)     /* (60 keeps its tag and its end, step 21; 62, struck with that step's, has its own) */
+        CHECK(ev[i].kind != E_OFF || ev[i].tag != nth(E_ON, 0, 0)->tag);
+    CHECK(nth(E_ON, 0, 2)->tag != nth(E_ON, 0, 0)->tag);
+    /* over a song part's change: scene 0's 60 goes on in scene 1's pattern, and into scene 0 again as the song goes round;
+     * scene 1 muted: struck again after it; and nothing is left sounding once the sequencer stops */
+    for (int mute = 0; mute < 2; mute++) {
+        reset();
+        for (int p = 0; p < 2; p++) {
+            step_t *a = pat_stw(&P, &P.pat[0][p], 0);
+            a->note[p] = 60;          /* (its second note in scene 1) */
+            a->note[1 - p] = (uint8_t)(64 + p);
+            a->vel = 100;
+            a->len = 65;
+            a->cval2 = (uint8_t)(TIES | 1u << p);
+        }
+        P.scene[0].used = P.scene[1].used = 1;
+        P.scene[1].pat[0] = 1;
+        P.scene[1].mute = (uint16_t)mute;
+        P.song.len = 2;
+        P.song.loop = 1;
+        P.song.slot[0].rep = P.song.slot[1].rep = 1;
+        P.song.slot[1].scene = 1;
+        S.song_on = 1;
+        start();
+        run_blocks(L16 * 70);
+        stop();
+        int n60 = 0, others = 0;
+        for (int i = 0; i < nev; i++) {
+            n60 += ev[i].kind == E_ON && ev[i].a == 60;
+            others += ev[i].kind == E_ON && ev[i].a != 60;
+        }
+        CHECK(n60 == (mute ? 3 : 1) && others == (mute ? 3 : 5));
+        for (int i = 0; i < nev; i++) {   /* every note struck has its off after it */
+            int off = ev[i].kind != E_ON;
+            for (int k = i + 1; k < nev && !off; k++)
+                off = ev[k].kind == E_OFF && ev[k].tag == ev[i].tag;
+            CHECK(off);
+        }
+        CHECK(!S.t[0].off_mask);
+    }
+    printf("ok ties\n");
+}
+
 static void t_drum_off(void)
 {
     cur = "drum-off";
@@ -3751,6 +3834,7 @@ int main(void)
     t_song();
     t_song_bars();
     t_song_end();
+    t_ties();
     t_drum_off();
     t_record();
     t_rec_wait();

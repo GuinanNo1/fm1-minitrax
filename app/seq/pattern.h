@@ -94,7 +94,8 @@ typedef struct {
     uint8_t comp;                     /* SC_* */
     uint8_t cval;                     /* the component's value 0..9 (skips: SK_VAL) */
     uint8_t cond;                     /* see COND_* */
-    uint8_t comp2, cval2;             /* a second component on the same step (SC_NONE = none) */
+    uint8_t comp2, cval2;             /* a second component on the same step (SC_NONE = none); with none, a synth step's
+                                       * cval2 is its ties (step_ties) */
 } step_t;                             /* 12 bytes */
 /* a kit track's step: any of its NDRUM sounds (1..11), a bit each (bit k: sound k + 1) in note[0] (sounds 1-8) and
  * note[1] (9-11); note[2] and note[3] stay 0, so step_empty holds */
@@ -109,6 +110,14 @@ static inline int step_len_code(int q)   /* quarter steps (1..NSTEP * 4) to a le
 {
     int st = (q + 3) / 4;
     return q <= 64 ? (q < 1 ? 1 : q) : st <= 64 ? st + 48 : (st - 64 + 3) / 4 + 112 > LEN_MAX ? LEN_MAX : (st - 64 + 3) / 4 + 112;
+}
+/* a synth step's tied notes, bit k: note[k] goes on from the same note still held by the sequencer, not struck again (one
+ * not held is struck as any other). They lie in cval2, with TIES, while the step has no second trick (whose values never have
+ * that bit); a firmware before 2026-12-27 takes them for nothing and strikes the note */
+#define TIES 0x80u
+static inline uint32_t step_ties(const step_t *st)
+{
+    return st->comp2 || !(st->cval2 & TIES) ? 0u : (uint32_t)st->cval2 & ((1u << SN) - 1u);
 }
 static inline uint32_t kit_mask(const step_t *st) { return ((uint32_t)st->note[0] | (uint32_t)st->note[1] << 8) & KIT_ALL; }
 static inline int kit_has(const step_t *st, int sound) { return sound >= 1 && sound <= NDRUM && (kit_mask(st) >> (sound - 1) & 1u); }

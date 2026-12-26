@@ -66,7 +66,7 @@ static void ld_draw(void)
     for (int s = 0; s < 3; s++)
         n += ld.chg >> s & ld.have >> s & 1;
     cv_begin(240, 40, K_BG);                         /* (bands of 40 lines: the canvas's room) */
-    ui_t(12, 12, ld.on == LD_ASK && n > 1 ? "Load these songs?" : TITLE[ld.on], FSPEC(FT_B, AL_L, ld.on == LD_FAIL ? CK_REC : CK_TEXT));
+    ui_t(12, 12, ld.on == LD_ASK && n > 1 ? "Load these songs?" : ld.on == LD_FAIL && ld.rc >= 100 ? "Samples missing" : TITLE[ld.on], FSPEC(FT_B, AL_L, ld.on == LD_FAIL ? CK_REC : CK_TEXT));
     cv_blit(0, 0);
     for (int s = 0; s < 3; s++) {                    /* the three projects: what each is after this, and what that does */
         const int have = ld.have >> s & 1, had = ld.had >> s & 1, chg = ld.chg >> s & 1;
@@ -260,7 +260,7 @@ static int ld_frame(void)
         ui.btn_used |= b;
         ld_go(LD_OFF);
         return 1;
-    } else if ((ld.on == LD_DONE && gone >= LD_DONE_MS) || ((ld.on == LD_WAIT || ld.on == LD_DONE) && in))
+    } else if ((ld.on == LD_DONE && gone >= LD_DONE_MS) || ((ld.on == LD_WAIT || ld.on == LD_DONE) && (in || seq.playing)))
         ld_go(LD_OFF);                               /* (any key or button: it does what it always does) */
     if (ld.on == LD_OFF)
         return 0;
