@@ -260,7 +260,7 @@ async function save(files, name) {
   return hand(zip instanceof Blob ? zip : new Blob([zip], { type: 'application/zip' }), name);
 }
 async function hand(data, name) {
-  if (window.claude?.use) {
+  if (!oneFile && window.claude?.use) {
     const downloads = await window.claude.use('downloads');
     if (!downloads) throw new Error('Downloads are not available in this view.');
     await downloads.save({ filename: name, data });
@@ -384,7 +384,7 @@ const read = () => transfer('baseinfo', async () => {
 $('readfm1').onclick = read;
 $('getpage').onclick = async () => {
   $('getpage').disabled = true;
-  try { await hand(new Blob([await file('Circuit2FM1.html')], { type: 'text/html' }), 'Circuit2FM1.html'); } catch (e) { say('mtxstate', `The page was not saved: ${e.message}`, true); }
+  try { await hand(new Blob([JSON.parse(new TextDecoder().decode(await file('onefile.json')))], { type: 'text/html' }), 'Circuit2FM1.html'); } catch (e) { say('mtxstate', `The page was not saved: ${e.message}`, true); }
   $('getpage').disabled = false;
 };
 usbHere();

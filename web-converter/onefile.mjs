@@ -2,6 +2,8 @@
 // The whole page as one HTML file that opens from the disk, where it may use USB: site/ with its scripts bundled and its
 // firmware inside.
 //   node onefile.mjs ESBUILD OUT.html       (ESBUILD: the esbuild 0.25 program)
+// It also writes site/onefile.json, the same page as a JSON string: what the served page hands out. (claude.ai adds its own
+// code to every .html it serves.)
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
@@ -19,4 +21,5 @@ const put = (from, to) => { if (html.split(from).length !== 2) throw new Error(`
 put('<link rel="stylesheet" href="page.css">', `<style>\n${readFileSync(`${site}page.css`, 'utf8')}</style>`);
 put('<script type="module" src="js/page.js"></script>', `<script>globalThis.CIRCUIT2FM1 = ${JSON.stringify(kept).replaceAll('<', '\\u003c')};</script>\n<script>${safe(bundle('page'))}</script>`);
 writeFileSync(out, html);
+writeFileSync(`${site}onefile.json`, JSON.stringify(html));
 console.log(`${out}: ${(html.length / 1048576).toFixed(1)} MB`);

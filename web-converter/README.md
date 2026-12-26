@@ -5,7 +5,7 @@ The page turns the song into the host commands `tools/ct2mtx` writes; the firmwa
 
 - `site/`: the page. Serve it as it is (`python3 -m http.server -d site`).
 - `firmware/build.sh CHECKOUT`: makes `site/standard.wasm` and `site/firmware.wasm` (the SD version) from a checkout of the firmware (its submodules there, emsdk 6.0.10 on PATH), and copies the parts of the page that are the firmware's: `vendor/csp.js`, `vendor/loom_samples.js`, and `vendor/fm1usb.js` (by `firmware/usb.mjs`).
-- `onefile.mjs ESBUILD OUT.html`: the page as one file that opens from the disk. A page published on claude.ai can't use USB MIDI, so it hands out this copy: make it as `site/Circuit2FM1.html` before publishing `site/` (it is not kept in the repository). ESBUILD: esbuild 0.25's program.
+- `onefile.mjs ESBUILD OUT.html`: the page as one file that opens from the disk. A page published on claude.ai can't use USB MIDI, so it hands out this copy: run this before publishing `site/`, since it also writes `site/onefile.json`, which the page hands out (not kept in the repository). ESBUILD: esbuild 0.25's program.
 - `test/parity.mjs REPO PACK ...`: the commands against `tools/ct2mtx`.
 - `test/fx.mjs REPO`: the reverb and delay settings against `fxmap.py`.
 - `test/notes.mjs PACK ...`: every note and drum hit of a song's parts, straight from the pack, against the commands' patterns.
@@ -15,6 +15,6 @@ The page turns the song into the host commands `tools/ct2mtx` writes; the firmwa
 - `test/keep.mjs PACK BASE.mtx ...`: a song put beside what an FM-1 already has.
 - `test/usb.mjs SONG.mtx [FULLER.mtx]`: sending and reading over USB, and what can go wrong, with a simulated FM-1 (`test/fm1sim.mjs`).
 - `test/page.mjs PACK SHOTS_DIR [SONG]`: the page in a browser.
-- `test/onefile.mjs PACK SHOTS_DIR`: the one-file page from the disk with the simulated FM-1, and the served one where USB isn't allowed.
+- `test/onefile.mjs PACK SHOTS_DIR OUT.html`: the one-file page from the disk with the simulated FM-1, and the served one where USB isn't allowed.
 
 Packs are not in the repository: they belong to whoever made them.

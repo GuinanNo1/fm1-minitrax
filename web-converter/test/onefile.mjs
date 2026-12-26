@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: MPL-2.0
 // The one-file page opened from the disk, with a simulated FM-1 on USB: read what is on it, add a song, send, play; and
 // the served page where USB is not allowed, which hands out the one file.
-//   node test/onefile.mjs PACK SHOTS_DIR      (site/Circuit2FM1.html made by onefile.mjs)
+//   node test/onefile.mjs PACK SHOTS_DIR OUT.html      (made by onefile.mjs)
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { SimFM1 } from './fm1sim.mjs';
 import { readMtx } from '../site/js/standard.js';
 const { chromium } = createRequire('/')('playwright');
-const [pack, shots] = process.argv.slice(2), site = new URL('../site/', import.meta.url), one = new URL('Circuit2FM1.html', site);
+const [pack, shots] = process.argv.slice(2), site = new URL('../site/', import.meta.url), one = pathToFileURL(resolve(process.argv[4]));
 let bad = 0;
 const check = (ok, what) => { if (!ok) bad++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); };
 const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] }), errors = [];
