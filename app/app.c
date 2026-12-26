@@ -17,6 +17,7 @@ extern cs_stream_t smp_cs[NCS];                       /* (dsp/synth.c: the voice
 extern volatile uint32_t cs_play_t, cs_play_n;        /* (dsp/synth.c: measuring) */
 #include "lcard.c"                                    /* the card build: fm1-base's card samples (lib/cards) as LOOM-8's */
 #endif
+#include "songload.c"                                 /* a song arriving over USB: its screens */
 #include "samples.c"
 #ifdef PLAT_WEB
 #include "render.c"                                   /* the WAV export page's render (the browser build only) */
@@ -876,6 +877,7 @@ void app_backup_restored(void)
 #endif
     memset(stored_known, 0, sizeof stored_known);  /* (what project.c knew of the flash is stale) */
     slot_known = 0;
+    proj_slot = (uint8_t)ld_open(proj_slot);        /* (the song that came: songload.c) */
     if (project_load(proj_slot) != 0)
         proj_slot = 0;
     presets_load();

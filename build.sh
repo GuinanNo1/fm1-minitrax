@@ -26,6 +26,12 @@ for x in "$@"; do
 done
 export LOOM_RELEASE
 [ -f base/tools/build.py ] || { echo "build.sh: no fm1-base in base/ (git submodule update --init --recursive)"; exit 1; }
+# MiniTraxFM's own changes to fm1-base (base-patches/*.patch), put on the submodule's files once: a song arriving over
+# USB has the app's screens (app/songload.c). git shows base/ as changed; "git -C base checkout ." takes them off
+for p in base-patches/*.patch; do
+    git -C base apply --check -R "../$p" 2>/dev/null || git -C base apply "../$p" ||
+        { echo "build.sh: $p does not fit fm1-base (git -C base checkout . and again; a newer fm1-base needs it redone)"; exit 1; }
+done
 "$PY" -c 'import PIL' 2>/dev/null || { echo "build.sh: $PY has no Pillow (pip3 install Pillow)"; exit 1; }
 case " $* " in                              # --dev: no Bluetooth, the screen mirrored (fm1-base's web/mirror/)
     *" --dev "*)

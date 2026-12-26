@@ -2610,6 +2610,8 @@ static void t_chain(void)
     P.song.slot[0].scene = 0;
     P.song.slot[1].scene = 1;
     P.song.slot[0].rep = P.song.slot[1].rep = 3;
+    seq_set_scene(&S, 0);
+    run(1);
     S.song_on = 1;
     start();
     run_to(T16(81) + 100);

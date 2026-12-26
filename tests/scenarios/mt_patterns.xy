@@ -134,6 +134,7 @@ key w3 up
 key w1 up
 wait 50
 expect chain1 24
+storescene
 projsave 2
 wait 300
 projnew

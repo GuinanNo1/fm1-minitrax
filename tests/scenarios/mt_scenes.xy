@@ -1,0 +1,93 @@
+# MiniTraxFM: a scene comes back as it was kept. Patterns and mutes changed while it plays are heard, not kept, till
+# STORE SCENE; a project with one scene keeps them as they are made
+wait 200
+mtclear
+mtstep 1 1 1 4 100 0 60
+mtstep 1 2 1 4 100 0 62
+mtstep 2 1 1 4 100 0 48
+mtscene 1 1 1 1 1 1 1 1 1
+mtstart 1
+wait 100
+tap HOME
+wait 50
+expect page Scenes
+# one scene: kept as it is made
+key b0 down
+wait 30
+key b0 up
+wait 50
+expect mute 1
+expect smute1 1
+key b0 down
+wait 30
+key b0 up
+wait 50
+expect smute1 0
+# three scenes and a song: heard, not kept
+mtscene 2 2 1 1 1 1 1 1 1
+mtscene 3 1 1 1 1 1 1 1 1 2
+mtsong 3 1
+mtslot 1 1 2
+mtslot 2 2 1
+mtslot 3 3 1
+key b0 down
+wait 30
+key b0 up
+wait 50
+expect mute 1
+expect smute1 0
+shot mt_scenes_changed.png
+# muted before PLAY: it stays muted, and through the scene's bars
+tap PLAY
+wait 1000
+expect mute 1
+wait 2000
+expect scene 1
+expect mute 1
+# the song's next part: its own, and the first again as it was kept
+wait 2000
+expect scene 2
+expect mute 0
+expect ppat1 2
+wait 2000
+expect scene 3
+expect mute 2
+wait 2000
+expect scene 1
+expect mute 0
+# its key again while it plays: at the bar line it is back
+key b1 down
+wait 30
+key b1 up
+wait 50
+expect mute 2
+key w0 down
+wait 30
+key w0 up
+wait 100
+expect mute 2
+wait 2000
+expect scene 1
+expect mute 0
+tap PLAY
+wait 200
+# a new scene is what plays; STORE SCENE keeps it
+key b2 down
+wait 30
+key b2 up
+wait 50
+expect smute1 0
+key w4 down
+wait 30
+key w4 up
+wait 50
+expect scene 5
+expect smute5 4
+key b2 down
+wait 30
+key b2 up
+wait 50
+expect smute5 4
+storescene
+wait 50
+expect smute5 0

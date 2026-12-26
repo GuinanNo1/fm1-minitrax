@@ -471,7 +471,7 @@ enum { A_CLEAR_NOTES, A_CLEAR_LOCKS, A_CLEAR_BOTH, A_COPY_PAT, A_PASTE_PAT, A_DU
        A_COPY_STEP, A_PASTE_BAR, A_PASTE_STEP, A_PASTE_LOCKS, A_DOUBLE, A_CLEAR_STEP_LOCKS, A_CC_OUT, A_SCENES_OUT,
        A_KIT, A_SAVE_KIT, A_MIDI_CC, A_USB_HOST, A_BT_MIDI, A_BT_AUDIO, A_BT_ADEV, A_BT_DEVICE, A_BT_DEV, A_BT_LOOK,
        A_BT_FORGET, A_BT_DISCONNECT, A_CLEAR, A_ROTATE, A_PASTE, A_COPY_EMPTY, A_CLEAR_BAR,
-       A_COPY_SOUND, A_PASTE_SOUND, A_COPY_KEY, A_PASTE_KEY, A_COPY_SCENE, A_PASTE_SCENE, A_DUP_SLOT, A_KIT_FILTER,
+       A_COPY_SOUND, A_PASTE_SOUND, A_COPY_KEY, A_PASTE_KEY, A_COPY_SCENE, A_PASTE_SCENE, A_STORE_SCENE, A_DUP_SLOT, A_KIT_FILTER,
        A_SHIFT, A_LARGE_TYPE, A_CC_IN, A_OTHER_CH, A_MOD_VIEW, A_CPU, A_PROJ1, A_PROJ_LAST = A_PROJ1 + NPROJ - 1,
        A_MOD_LANE, A_MOD_REMOVE, A_MOD_CLEAR, A_MOD_TRK, A_MOD_PG, A_MOD_KNOB, A_MOD_ADD, A_MOD_LEARN,
        A_MOD_KIND, A_MOD_TTRK, A_MOD_TPG, A_MOD_TKNOB, A_MOD_TLEARN, A_GO_FX1, A_GO_FX2, A_K1LEVEL, A_KSWTO, A_SLOT_X1, A_SLOT_X2, A_SLOT_X3, A_SLOT_X4,
@@ -1074,7 +1074,9 @@ static char *chain_text(char *t, int c)              /* "3", a chain "3-5"; its 
     t = num_s((uint32_t)CH_P(c) + 1u, t);
     return CH_N(c) > 1 ? s_num(t, "-", (uint32_t)(CH_P(c) + CH_N(c))) : t;
 }
-static __attribute__((noinline)) int pat_none(int t) { return t >= 0 && t < NTRK && pats.scene[cur_scene()].pat[t] == PAT_NONE; }   /* ("-": no pattern) */
+static int scene_keeps(void);
+static int scene_changed(void);
+static __attribute__((noinline)) int pat_none(int t) { return t >= 0 && t < NTRK && (seq.off >> t & 1u); }   /* ("-": no pattern) */
 static tpat_t *tpat(int t) { return &pats.pat[is_seqt(t) ? t : 0][cur_pat(t)]; }
 /* Global-free UI-layer wrappers for &pats / pats.lane (eliminates 6 B address loads, 5th-arg spills, and pat_st inlining). */
 static __attribute__((noinline)) const step_t *pst(const tpat_t *tp, int i) { return pat_st(&pats, tp, i); }
@@ -4478,6 +4480,9 @@ static void list_home(int keep)
             list_head("scenes");
             list_pick_b(A_SCENE_AT, scene_at() == 3 ? S_T1_END : scene_at_name(SCENE_AT[scene_at()]));
             list_pick(A_METER, METER_NAME[pats.song.meter % NMETER]);
+            list_act0(A_STORE_SCENE);
+            if (!scene_changed())
+                list_off();
             list_act0(A_COPY_SCENE);
             scl_t[0] = 0;
             if (scene_clip && scene_clip - 1 != cur_scene() && pats.scene[scene_clip - 1].used) {
@@ -5309,6 +5314,7 @@ static void draw_arrange(void)
                                           (uint32_t)sel_trk() << 20 | (uint32_t)seq.cue_end << 26 |
                                           (uint32_t)ui.scene_pg << 25);
     h = hash_u(h, (uint32_t)(left + 1) | (uint32_t)meter_of(pats.song.meter) << 16);
+    h = hash_u(h, (uint32_t)seq.off | (uint32_t)seq.song_pos << 16 | (uint32_t)scene_changed() << 24);
     for (int k = 0; k < NKITM; k++)
         h = hash_u(h, seq.kmute[k]);
     a_last = now;
@@ -5361,6 +5367,8 @@ static void draw_arrange(void)
             s_num(s_num(s_cat(e, "song, part "), "", (uint32_t)seq.song_pos + 1u), " of ", (uint32_t)pats.song.len);
         else if (pats.song.len > 1)
             s_num_s(s_cat(e, "PLAY plays the song, "), (uint32_t)pats.song.len, " parts");
+        if (cue >= NSCENE && !scene_keeps() && scene_changed())   /* (its key brings it back; the list keeps it) */
+            s_num_s(s_cat(w, "changed, tap "), (uint32_t)sc + 1u, " to bring it back");
         ui_t(6, 57, w, FSPEC(FT_XS, AL_L, CK_DIM));
         s_cat(t, ui.scene_pg ? "17-32" : "1-16");
         ui_t(234, 57, t, FSPEC(FT_XS, AL_R, CK_DIM));

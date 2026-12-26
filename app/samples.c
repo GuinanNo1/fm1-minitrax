@@ -606,6 +606,7 @@ static int smp_frame(const uint8_t *p, uint32_t n)
             rp_byte(2);
             break;
         }
+        ld_smp_begin();
         smp_user_drop();                             /* nothing may read the bank from here */
         sb_open = 1;
         {
@@ -616,6 +617,7 @@ static int smp_frame(const uint8_t *p, uint32_t n)
         }
         if (cmd == SB_ERASE) {
             sb_open = 0;
+            ld_smp_end(rc);
             ui_say("SAMPLES", "user bank erased");
         }
         rp_byte(rc);
@@ -626,6 +628,7 @@ static int smp_frame(const uint8_t *p, uint32_t n)
         rp_byte(a[0]);
         rp_num(rp_arg(a + 1, 3), 3);                 /* (the offset, back as it came) */
         rp_byte(sb_page(rp_arg(a + 1, 3), rp_unpack(a + 4, na - 4u, sb_buf, 256u)));
+        ld_smp_page(rp_arg(a + 1, 3));
         break;
     case SB_READ: {
         uint32_t off, len, j;
@@ -679,6 +682,7 @@ static int smp_frame(const uint8_t *p, uint32_t n)
         rp_byte(a[0]);
         rc = !sb_flash() ? 3u : !sb_open ? 4u : sb_end();
         rp_byte(rc);
+        ld_smp_end(rc);
         if (!rc) {
             char t[16];
             char *e = t;

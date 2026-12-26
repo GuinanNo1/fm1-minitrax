@@ -171,6 +171,7 @@ typedef struct {
     volatile uint8_t ppat[NSEQT];     /* each track's pattern (the scene's, or cued per track) */
     volatile uint8_t chain[NSEQT];    /* the chain it is one of (pattern.h CH_MK) */
     uint16_t bring;                  /* MiniTraxFM: tracks the scene mutes, brought in on the mixer till another scene (bits) */
+    uint16_t off;                     /* MiniTraxFM: bit t = no pattern now ("-"), as the scene was launched or since changed */
     volatile uint16_t mute;           /* bit t */
     volatile uint8_t ext, clock, send_notes;   /* clock: SEQ_CLK_* */
     volatile uint8_t metronome;       /* SEQ_METRO_*: 0 off, 1 while recording, 2 on, 3 count-in only */

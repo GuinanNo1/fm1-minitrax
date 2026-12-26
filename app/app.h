@@ -169,6 +169,12 @@ const char *card_pick_name(int trk, int p);      /* the file the sample knob sho
 #define APP_BACKUP_MAGIC 0x4258544Du     /* "MTXB" */
 #define APP_BACKUP_VERSION 2u            /* 2: the user presets' objects at the end (OBJ_UP0, OBJ_UP1) */
 #define APP_BACKUP_VERSION_MIN 1u        /* 1's backups restore too: their presets in the presets object, moved at load */
+#define APP_RESTORE_SCREENS              /* the restore's screens are the app's (songload.c; base-patches/) */
+void app_restore_begin(void);
+void app_restore_object(uint32_t obj, const uint8_t *p, uint32_t n, int changed);
+int app_restore_show(int pct);
+int app_restore_ask(void);
+int app_restore_result(int rc);
 #define APP_BACKUP_WHAT "replaces projects, presets"
 #define APP_BACKUP_BUF loom_io_buf      /* project.c's object buffer, lent to a restore (fm1-base's own: 3.8 KB of the pool) */
 extern uint8_t loom_io_buf[];

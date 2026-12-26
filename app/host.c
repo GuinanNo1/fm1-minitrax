@@ -525,6 +525,8 @@ static int mt_import_cmd(const char *cmd)
         for (int t = 0; t < NSEQT; t++)
             pats.scene[sc].pat[t] = (uint8_t)(t < NTRK && v[1 + t] >= 1 && v[1 + t] <= NPATT ? v[1 + t] - 1 : 0);
         pats.scene[sc].mute = (uint16_t)(n >= 10 ? v[9] : 0);
+        if (sc == cur_scene() && !playing())
+            engine_scene(sc, SCENE_NOW);
     } else if (!strcmp(cmd, "mtsong")) {
         pats.song.len = (uint8_t)(v[0] < 0 ? 0 : v[0] > NSONG ? NSONG : v[0]);
         pats.song.loop = (uint8_t)(v[1] != 0);
@@ -734,7 +736,9 @@ int app_expect(const char *what, int *got)
             return 0;
         *got = tp_len(tpat(t));
     } else if (!strcmp(what, "pat2"))               /* track 2's pattern in the scene playing, from 1 */
-        *got = pats.scene[seq.scene % NSCENE].pat[1] == PAT_NONE ? 256 : CH_P(pats.scene[seq.scene % NSCENE].pat[1]) + 1;
+        *got = pat_none(1) ? 256 : CH_P(cued_chain(1)) + 1;
+    else if (!strncmp(what, "smute", 5) && isnum(what + 5))   /* smuteS: scene S's mutes as it is kept */
+        *got = pats.scene[(atoi(what + 5) - 1) & (NSCENE - 1)].mute;
     else if (!strncmp(what, "spat", 4) && strchr(what, '.')) {   /* spatS.T: scene S's pattern for track T, both
                                                      * from 1 */
         int sc = atoi(what + 4) - 1, t = atoi(strchr(what, '.') + 1) - 1;
@@ -2436,7 +2440,8 @@ static int song_cmd(const char *cmd)
                                               : n > 2 + t && atoi(w[2 + t]) > 0 ? scene_pat_of(w[2 + t]) : 0);
         pats.scene[sc].used = 1;
         pats.scene[sc].brain_key = seq.brain_key;
-        pats.scene[sc].brain_scale = seq.brain_scale;
+        pats.scene[sc].brain_scale = seq.brain_scale;        if (sc == cur_scene() && !playing())
+            engine_scene(sc, SCENE_NOW);
     } else if (!strcmp(cmd, "scenemute")) {         /* scenemute N MASK */
         int sc = atoi(w[1]) - 1;
         uint16_t m = 0;
@@ -2445,7 +2450,10 @@ static int song_cmd(const char *cmd)
         for (t = 0; t <= MOD_BIT && w[2][t]; t++)
             if (w[2][t] == 'x')
                 m |= (uint16_t)(1u << t);
-        pats.scene[sc].mute = m;
+        pats.scene[sc].mute = m;        if (sc == cur_scene() && !playing())
+            engine_scene(sc, SCENE_NOW);
+    } else if (!strcmp(cmd, "storescene")) {      /* the list's STORE SCENE */
+        act_store_scene();
     } else if (!strcmp(cmd, "track")) {             /* track N: track N picked, as ALGORITHM picks it (14: MOD) */
         t = atoi(w[1]) - 1;
         if (t < 0 || t > AUX_MOD)

@@ -26,7 +26,7 @@ wait 100
 expect listopen 0
 expect pat2 2
 expect spat1.2 1
-expect spat2.2 2
+expect pat2 2
 expect note 2 2 1 60
 expect note 2 2 17 64
 expect lane 2 2 e1 1
@@ -132,7 +132,7 @@ tap SEL
 row SAVE TO
 tap SEL
 wait 100
-expect spat2.2 2
+expect pat2 2
 expect theme 0
 expect sendnotes 0
 reboot

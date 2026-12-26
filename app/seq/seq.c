@@ -193,8 +193,8 @@ static void midi(const seq_sink_t *o, uint8_t st, uint8_t d1, uint8_t d2)
         o->midi(o->ctx, st, d1, d2);
 }
 
-/* the scene playing has no pattern for track t ("-" on Arrange): the track stands still, nothing underneath */
-static int trk_off(const seq_t *s, int t) { return t < NTRK && s->P->scene[s->scene % NSCENE].pat[t] == PAT_NONE; }
+/* no pattern playing for track t ("-" on Scenes): the track stands still, nothing underneath */
+static int trk_off(const seq_t *s, int t) { return t < NTRK && (s->off >> t & 1u); }
 static tpat_t *tpat(const seq_t *s, int t) { return &s->P->pat[t][s->ppat[t] < NPATT ? s->ppat[t] : 0]; }
 static int pat_len(const tpat_t *p) { return tp_len(p) < 1 ? 1 : tp_len(p) > NSTEP ? NSTEP : tp_len(p); }
 /* the pattern's loop (a crop of it: pat_loop): its steps, and the one after p (wrapping at the loop's end) */
@@ -1506,16 +1506,23 @@ static void bend_tick(seq_t *s, int t, uint32_t k, const seq_sink_t *o)
 }
 
 /* ------------------------------------------------------------ the bar --- */
-/* scene k's patterns and mutes; with harmony, its key and scale too */
+static uint16_t scene_off(const scene_t *sc)
+{
+    uint16_t m = 0;
+    for (int t = 0; t < NTRK; t++)
+        m |= (uint16_t)((sc->pat[t] == PAT_NONE) << t);
+    return m;
+}
+/* scene k launched: its patterns and mutes as they are kept; with harmony, its key and scale too */
 static void scene_read(seq_t *s, int k, uint8_t *next, int harmony)
 {
     const scene_t *sc = &s->P->scene[k];
     int t;
     for (t = 0; t < NSEQT; t++)
         next[t] = CH_OK(sc->pat[t]) ? sc->pat[t] : 0;
-    if (k != s->scene)
-        s->bring = 0;
-    s->mute = (uint16_t)(sc->mute & ~s->bring);
+    s->bring = 0;
+    s->off = scene_off(sc);
+    s->mute = sc->mute;
     for (t = 0; t < NKITM; t++)
         s->kmute[t] = sc->kmute[t];
     if (harmony) {
@@ -1666,6 +1673,7 @@ static uint32_t bar_end(seq_t *s, int start, const seq_sink_t *o, int *end)
     uint8_t next[NSEQT];
     uint32_t changed = 0, part_new = 0;
     int t, scene_now = -1;
+    const int again = !start && s->cue == s->scene;   /* MiniTraxFM: the scene playing launched again (its key) */
     for (t = 0; t < NSEQT; t++)
         next[t] = s->chain[t];
     if (!start && s->cue < NSCENE && s->cue != s->scene && song_plays(s)) {   /* a scene's key while the song plays:
@@ -1701,9 +1709,11 @@ static uint32_t bar_end(seq_t *s, int start, const seq_sink_t *o, int *end)
     }
     if (scene_now >= 0 && mod_want(s, scene_now) != mod_cur(s))   /* (the same MOD pattern: it carries on) */
         s->mod_new = 1;
-    if (scene_now >= 0 && (start || scene_now != s->scene || song_plays(s))) {
-        /* a song reads its scene every bar: the chord playing stays until the scene changes */
-        scene_read(s, scene_now, next, start || scene_now != s->scene);
+    /* MiniTraxFM: a scene is read when it is launched (another one, the song's next part, its key again), so patterns
+     * and mutes changed since stay till then, and it comes back as it was kept */
+    if (scene_now >= 0 && (again || part_new || scene_now != s->scene)) {
+        /* (the chord playing stays until the scene changes) */
+        scene_read(s, scene_now, next, scene_now != s->scene);
         if (o->scene)
             o->scene(o->ctx, scene_now);
     }
@@ -3204,6 +3214,7 @@ void seq_init(seq_t *s, patterns_t *P, uint8_t (*par)[NTP_ALL])
         s->lrt[i].applied = LOCK_NONE;
     s->mod_pat = 0xFF;
     s->mute = P->scene[0].mute;
+    s->off = scene_off(&P->scene[0]);
     for (int k = 0; k < NKITM; k++)
         s->kmute[k] = P->scene[0].kmute[k];
     s->brain_scale = BS_MAJOR;
@@ -3510,7 +3521,8 @@ void seq_cue_scene(seq_t *s, int scene, int at)
         return;
     if (s->playing) {
         s->cue_end = (uint8_t)(song_plays(s) ? 0 : at);   /* (the song counts bars: a cue over it, the bar) */
-        s->cue = scene == s->scene ? 0xFF : (uint8_t)scene;   /* the scene playing: no cue */
+        /* the scene playing: the one waiting is off, or, none waiting, it comes again as it was kept */
+        s->cue = scene == s->scene && s->cue < NSCENE && s->cue != s->scene ? 0xFF : (uint8_t)scene;
     } else
         s->req_scene = (uint8_t)scene;
 }

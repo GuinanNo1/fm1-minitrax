@@ -326,6 +326,49 @@ static int kit_mute_hold(void)
             return i;
     return -1;
 }
+/* MiniTraxFM: a scene comes back as it was kept when it is launched again (seq.c bar_end): patterns and mutes changed
+ * while it plays are only heard, till STORE SCENE keeps them. A project with one scene has nothing to go back to: there
+ * they are kept as they are made. SCENES_RETURN 0: always kept as they are made, as LOOM-8 does */
+#define SCENES_RETURN 1
+static int scene_keeps(void)
+{
+    for (int i = 0; SCENES_RETURN && i < NSCENE; i++)
+        if (pats.scene[i].used && i != cur_scene())
+            return 0;
+    return 1;
+}
+static void scene_live(scene_t *s)               /* what plays now (a pattern cued: that one), into a scene */
+{
+    for (int t = 0; t < NSEQT; t++)
+        s->pat[t] = seq.off >> t & 1u ? PAT_NONE : seq.pcue[t] != 0xFF ? seq.pcue[t] : seq.chain[t];
+    s->mute = seq.mute;
+    for (int k = 0; k < NKITM; k++)
+        s->kmute[k] = seq.kmute[k];
+}
+static int scene_changed(void)                   /* what plays isn't what the scene keeps */
+{
+    const scene_t *c = &pats.scene[cur_scene()];
+    scene_t s = *c;
+    scene_live(&s);
+    return memcmp(s.pat, c->pat, sizeof s.pat) || s.mute != c->mute || memcmp(s.kmute, c->kmute, sizeof s.kmute);
+}
+static void scene_edited(void)                   /* a pattern or mute changed: kept, or only heard */
+{
+    if (scene_keeps()) {
+        scene_live(&pats.scene[cur_scene()]);
+        mark_dirty();
+    }
+}
+static void act_store_scene(void)
+{
+    char t[8];
+    undo_arr();
+    scene_live(&pats.scene[cur_scene()]);
+    seq.bring = 0;
+    mark_dirty();
+    s_num(t, "S", (uint32_t)cur_scene() + 1u);
+    say("STORED", t);
+}
 static void kit_sound_mute(int trk, int snd)     /* kit track trk's sound muted or back in the scene playing */
 {
     int k = kit_slot(trk);
@@ -336,8 +379,7 @@ static void kit_sound_mute(int trk, int snd)     /* kit track trk's sound muted 
     }
     m = (uint16_t)(seq.kmute[k] ^ (1u << snd));
     seq.kmute[k] = m;
-    pats.scene[cur_scene()].kmute[k] = m;
-    mark_dirty();
+    scene_edited();
     say_bs(m >> snd & 1u ? S_MUTED : S_UNMUTED, DL_SOUND_NAME[snd]);
 }
 static void set_mute(int trk, int on)            /* a track's note mute, in the scene playing (Arrange, CC 9) */
@@ -350,8 +392,7 @@ static void set_mute(int trk, int on)            /* a track's note mute, in the 
         m &= (uint16_t)~(1u << trk);
     seq.mute = m;
     seq.bring &= (uint16_t)~(1u << trk);
-    pats.scene[cur_scene()].mute = m;
-    mark_dirty();
+    scene_edited();
 }
 /* the Mix page's audio mutes (proj.mixm, mixk: the project's, never the scenes'): a track's channel on, muted (its dry
  * and its sends off: FX I and II ring out what they have) or wet only (its dry off, its sends on); a kit's keys one by
@@ -906,7 +947,8 @@ static __attribute__((noinline)) void do_undo(int redo)
             meter_fit(&pats, &l, met, pats.song.meter, 0);
         }
         swap_bytes(pats.scene, undo.u.a.scene, sizeof pats.scene);
-        {                                        /* the scene playing keeps its patterns and mutes: they are live */
+        pats.scene[cur_scene()].used = 1;
+        if (scene_keeps()) {                     /* the only scene keeps its patterns and mutes: they are live */
             scene_t *c = &pats.scene[cur_scene()];
             memcpy(c->pat, live.pat, sizeof c->pat);
             c->mute = live.mute;
@@ -928,6 +970,12 @@ static __attribute__((noinline)) void do_undo(int redo)
     say(redo ? "REDO" : "UNDO", t);
 }
 
+/* the scene the song starts on, at once; there already: as it is now (a mute made before PLAY stays) */
+static void song_scene(int slot)
+{
+    if (pats.song.slot[slot].scene != cur_scene() || !SCENES_RETURN)
+        engine_scene(pats.song.slot[slot].scene % NSCENE, SCENE_NOW);
+}
 /* -------------------------------------------------------- transport --- */
 #define PLAY_TWICE_MS 400u
 /* the count-in: REC's knobs; 0, 1 or 2 bars, or CIN_NOTE: the transport waits for the first note, which lands on step 1 */
@@ -987,7 +1035,7 @@ static void play_press(void)
         seq.song_on = 1;
         seq.song_pos = 0;
         seq.song_rep = 0;
-        engine_scene(pats.song.slot[0].scene % NSCENE, 0);
+        song_scene(0);
     } else if (ui.page == P_SONG) {
         if (!pats.song.len) {
             say_no_bb(S_NO_SONG, S_PRESS_A_WHITE_KEY);
@@ -997,7 +1045,7 @@ static void play_press(void)
         seq.song_on = 1;
         seq.song_pos = (uint8_t)from;
         seq.song_rep = 0;
-        engine_scene(pats.song.slot[from].scene % NSCENE, 0);
+        song_scene(from);
     } else if (!twice)
         seq.song_on = 0;
     if (rec_down) {                              /* REC + PLAY stopped: live recording from step 1, at once */
@@ -2000,6 +2048,7 @@ static void scene_go(int n, int when)
     if (!pats.scene[n].used) {
         undo_arr();
         pats.scene[n] = pats.scene[cur];
+        scene_live(&pats.scene[n]);              /* (as it sounds now) */
         pats.scene[n].used = 1;
         pats.scene_mod[n] = 0;                   /* (a new scene's MOD: none, "-") */
         mark_dirty();
@@ -3111,7 +3160,6 @@ static int cued_pat(int trk)                     /* the pattern cued to come nex
  * stopped from the next bar, and out of it that pattern from step 1 */
 static __attribute__((noinline)) void pattern_step(int trk, int d)
 {
-    uint8_t *sp = &pats.scene[cur_scene()].pat[trk];
     const int now = pat_none(trk) ? -1 : cued_pat(trk), to = clampi(now + d, trk < NTRK ? -1 : 0, NPATT - 1);
     if (to == now)
         return;
@@ -3120,7 +3168,7 @@ static __attribute__((noinline)) void pattern_step(int trk, int d)
         return;
     }
     undo_arr();
-    *sp = (uint8_t)(to < 0 ? PAT_NONE : to);
+    seq.off = (uint16_t)(to < 0 ? seq.off | 1u << trk : seq.off & ~(1u << trk));
     seq.pcue[trk] = 0xFF;
     if (to >= 0 && to != cur_pat(trk))
         seq_cue_pattern(&seq, trk, to);
@@ -3129,7 +3177,7 @@ static __attribute__((noinline)) void pattern_step(int trk, int d)
         char pn[4] = {'P', (char)('1' + (to < 0 ? 0 : to)), 0, 0};
         say_bs(S_PATTERN, to < 0 ? "none" : pn);
     }
-    mark_dirty();
+    scene_edited();
 }
 static void pattern_pick(int trk, int p)
 {
@@ -3140,13 +3188,13 @@ static __attribute__((noinline)) void pattern_chain(int trk, int p, int n)   /* 
     const int c = CH_MK(p, n);
     if (c == cued_chain(trk) && !pat_none(trk))
         return;
-    pats.scene[cur_scene()].pat[trk] = (uint8_t)c;
+    seq.off &= (uint16_t)~(1u << trk);
     if (playing() && c == seq.chain[trk])
         seq.pcue[trk] = 0xFF;                    /* back to the one playing: nothing to cue */
     else
         seq_cue_pattern(&seq, trk, c);
     ui.bar = 0;
-    mark_dirty();
+    scene_edited();
 }
 /* the pattern's notes N semitones up or down: a kit's (its sounds) not, and nothing when a note
  * would leave MIDI's range. 1: moved. ms: the undo's run (0: a stage of its own) */
@@ -6364,6 +6412,7 @@ static void action_run(int a)
         break;
     }
     case A_PASTE_SCENE: act_paste_scene(); break;
+    case A_STORE_SCENE: act_store_scene(); break;
     case A_DUP_SLOT: case A_INSERT_SLOT: case A_DELETE_SLOT:
         if (!song_slot_edit(a))
             return;
@@ -7696,7 +7745,7 @@ void ui_init(void)
 #if defined(PLAT_HOST) && !defined(PLAT_WEB)
     cards_audit();
 #endif
-    ui.page = P_STEPS;
+    ui.page = pats.song.len ? P_ARRANGE : P_STEPS;   /* (a song: its scenes, ready for PLAY) */
     ui.rem[0] = 60;
     ui.nrem = 1;
     ui.act_t = plat_ms();
@@ -7736,6 +7785,7 @@ static void autosave(void)
     else
         ui.act_t = plat_ms();                    /* (a failed or held write: try again later) */
 }
+static int ld_frame(void);
 void ui_frame(void)
 {
 #if LOOM_CARD
@@ -7745,6 +7795,10 @@ void ui_frame(void)
         fb_done();                                 /* (another page, the list closed, the card out) */
 #endif
 #endif
+    if (ld_frame()) {                            /* (a song arriving: its screens, songload.c) */
+        ui.btn = plat_buttons();
+        return;
+    }
     input();
 #if FM1B_MAPPS
     sampler_take();
