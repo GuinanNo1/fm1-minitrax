@@ -41,10 +41,12 @@
       <label class="check"><input type="checkbox" id="advanced"> Advanced</label></div>
     <div class="standard slots" id="places" role="group" aria-label="The FM-1's three projects"></div>
     <details class="standard" id="keep"><summary>Keep what's on your FM-1</summary>
-      <p class="hint">Loading a song file replaces the projects, presets and samples on the FM-1. To add a song instead, save what's there with <b>Save to a file</b> on the Load a song page, then open that file here.</p>
-      <div class="row"><label class="btn file" for="basefile">Open a .mtx file</label><input type="file" id="basefile" accept=".mtx" class="away">
-        <button class="btn" id="baseoff" type="button" hidden>Don't keep it</button></div>
+      <p class="hint">Loading a song file replaces the projects, presets and samples on the FM-1. To add a song instead, open what's there first. <span class="usb">Connect the FM-1 by USB and stop it, then press Read from the FM-1. </span><span class="nousb">Save it with <b>Save to a file</b> on the Load a song page, then open that file here.</span></p>
+      <div class="row"><button class="btn usb" id="readfm1" type="button">Read from the FM-1</button><label class="btn file" for="basefile">Open a .mtx file</label><input type="file" id="basefile" accept=".mtx" class="away">
+        <button class="btn" id="baseoff" type="button" hidden>Don't keep it</button>
+        <button class="btn" id="basesave" type="button" hidden>Save a copy</button></div>
       <p class="status" id="baseinfo" role="status"></p>
+      <div class="row" id="baseinfoports"></div>
     </details>
     <div class="meters" id="meters"></div>
     <div class="sounds" id="sounds" hidden></div>
@@ -75,9 +77,18 @@
 
   <section class="standard" id="s-usb" hidden>
     <h2>5. Load it onto the FM-1</h2>
-    <div class="row"><button class="btn primary" id="savemtx" type="button">Download .mtx file</button></div>
+    <div class="row"><button class="btn primary usb" id="send" type="button">Send to the FM-1</button>
+      <button class="btn" id="savemtx" type="button">Download .mtx file</button></div>
+    <progress id="sendbar" max="1" value="0" aria-label="Sent" hidden></progress>
     <p class="status" id="mtxstate" role="status"></p>
-    <ol class="hint">
+    <div class="row" id="mtxstateports"></div>
+    <div class="nousb row boxed"><p id="nousb"></p><button class="btn" id="getpage" type="button">Download the page</button></div>
+    <ol class="hint usb">
+      <li>Connect the FM-1 by USB and stop it, then press Send to the FM-1. The browser may ask to allow MIDI.</li>
+      <li>When the FM-1 asks RESTORE FROM USB?, press SEL.</li>
+      <li>When this page says Done, press PLAY on the FM-1.</li>
+    </ol>
+    <ol class="hint nousb">
       <li>Connect the FM-1 by USB and stop it.</li>
       <li>Open <b>Load a song (standard).html</b> from the MiniTraxFM test package, in Chrome or Edge, and choose the file.</li>
       <li>When the FM-1 asks, press SEL. When the page says Done, press PLAY.</li>

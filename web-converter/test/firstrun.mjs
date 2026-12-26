@@ -20,7 +20,10 @@ const store = own.store(), stick = own.files().filter((f) => f.data);
 const { files } = await convertSong(pack, pack.projects[0], wasm, { slot: 1 });
 let bad = 0;
 const check = (ok, what) => { if (!ok) bad++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); };
-const songOf = (f) => bytes(files, at(1, 1)).length === f.file(at(1, 1))?.length;
+const alone = await Firmware.start(wasm, { files });
+alone.run('wait 4000'); alone.run('projload 1');
+const notes = (f) => [1, 2, 3, 4, 5, 6, 7, 8].map((t) => f.run(`steps ${t} 1`)).join('\n'), song = notes(alone);
+const songOf = (f) => { f.run('projload 1'); return notes(f) === song && !!f.file(at(1, 1)); };
 
 for (const marked of [true, false]) {
   const put = files.filter((f) => marked || !isMarker(f));

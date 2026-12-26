@@ -4,7 +4,7 @@
 import { sampleRows, projectScript, fineTunes } from './convert.js';
 import { category, make } from './pool.js';
 import { Firmware } from './firmware.js';
-import { userBank, keptOf, isFactory, sampleBytes, atRate, resample, crc32, TooLong, BANK_MAX_DATA, BANK_HDR, BANK_MAGIC, BANK_VER, BANK_SIZE, BANK_N } from './vendor/loom_samples.js';
+import { userBank, keptOf, imaEncode, isFactory, sampleBytes, atRate, resample, crc32, TooLong, BANK_MAX_DATA, BANK_HDR, BANK_MAGIC, BANK_VER, BANK_SIZE, BANK_N } from './vendor/loom_samples.js';
 
 export const SONGS = 3;                  // the projects an FM-1 has room for
 const RATE = 22050, SAMPLE_BASE = 17;    // (the firmware's number for the bank's first sample)
@@ -52,11 +52,30 @@ function bankCopy(s, frames, to) {
 
 const bytesOf = (x) => (x.adpcm ? x.ckb.length + ((x.adpcm.length + 3) & ~3) : sampleBytes(x.frames.length));
 
+/** a sample as the bank keeps it: { item, peak } (normalised; the kit's key volume puts its level back) */
+function stored(x, i) {
+  let peak = 1e-6;
+  for (const v of x.frames) peak = Math.max(peak, Math.abs(v));
+  const pcm = x.frames.map((v) => Math.max(-32767, Math.min(32767, Math.trunc(v / peak * 30000))) / 32768);
+  return { peak, item: { name: plain(x.name) || `s${i}`, s: atRate(pcm, x.rate, null, x.rate).s, root: 60, loop: null, bars: 0, rate: x.rate } };
+}
+/** the place of the same sample among those already there, -1 for none (a song from a pack the FM-1 has another song of) */
+function already(x, there, peaks) {
+  return there.findIndex((y, i) => {
+    if (!y?.adpcm || y.rate !== x.rate || y.loop || y.cuts || y.root !== 60 || Math.abs(y.n - x.frames.length) > 1) return false;
+    const { item, peak } = stored(x, i), { adpcm } = imaEncode(item.s);
+    if (item.s.length !== y.n || adpcm.length !== y.adpcm.length || adpcm.some((v, k) => v !== y.adpcm[k])) return false;
+    peaks[i] = peak;
+    return true;
+  });
+}
+
 /** what goes in the bank. kept: the FM-1's own samples, { user: [stored or null], factory: [stored] }; a null is a place
  *  free to take. -> rows (one a sample the songs play: state 'in', 'alt', 'out', 'off' or 'missing'), entries (the
- *  user samples in order: { name, frames, rate }, stored or null), at (pack slot -> its place), used (bytes) */
+ *  user samples in order: { name, frames, rate }, stored or null), at (pack slot -> its place), used (bytes),
+ *  peaks (by place, of the stored ones the songs play too) */
 async function plan(pack, projects, kept, { choice, rate, rates, standins, all }, less) {
-  const fine = fineTunes(projects), entries = [...kept.user], at = new Map(), alts = new Map(), rows = [];
+  const fine = fineTunes(projects), entries = [...kept.user], at = new Map(), alts = new Map(), rows = [], peaks = [];
   let used = [...kept.user, ...kept.factory].reduce((n, x) => n + (x ? bytesOf(x) : 0), 0);
   for (const u of songsSamples(projects, all)) {
     let s = null, error = '';
@@ -68,28 +87,30 @@ async function plan(pack, projects, kept, { choice, rate, rates, standins, all }
       s, frames, long: frames.length / s.rate > LONG, kept: rates[u.slot] ?? rate });
   }
   const place = () => { const k = entries.indexOf(null); return k < 0 ? entries.length : k; };
-  const add = (x) => {
-    const n = bytesOf(x), k = place();
-    if (used + n > ROOM - less || k >= BANK_N) return false;
+  const add = (x) => {                 // -> its place, -1 when there is no room
+    const has = already(x, kept.user, peaks), n = bytesOf(x), k = place();
+    if (has >= 0) return has;
+    if (used + n > ROOM - less || k >= BANK_N) return -1;
     entries[k] = x; used += n;
-    return true;
+    return k;
   };
   // the stand-in for a sample left out
   const instead = (r) => {
     const cat = standins && category(r.name);
     if (!cat) return;
-    if (!alts.has(cat)) { const k = place(); if (!add({ name: `alt ${cat}`.slice(0, 11), frames: make(cat), rate: RATE })) return; alts.set(cat, k); }
+    if (!alts.has(cat)) { const k = add({ name: `alt ${cat}`.slice(0, 11), frames: make(cat), rate: RATE }); if (k < 0) return; alts.set(cat, k); }
     r.state = 'alt'; r.alt = cat; at.set(r.slot, alts.get(cat));
   };
   const order = [...rows.filter((x) => !x.long), ...rows.filter((x) => x.long)];
   for (const r of [...order.filter((x) => x.hits), ...order.filter((x) => !x.hits)]) {     // (one no step plays: only if there is room)
     if (r.state === 'off' || r.missing) continue;
-    const frames = bankCopy(r.s, r.frames, r.kept / 2 ** ((fine.get(r.slot) ?? 0) / 12)), k = place(), x = { name: r.name.slice(0, 11).toLowerCase(), frames, rate: r.kept };
+    const frames = bankCopy(r.s, r.frames, r.kept / 2 ** ((fine.get(r.slot) ?? 0) / 12)), x = { name: r.name.slice(0, 11).toLowerCase(), frames, rate: r.kept };
     r.bytes = bytesOf(x);
-    if (!add(x)) { instead(r); continue; }
+    const k = add(x);
+    if (k < 0) { instead(r); continue; }
     at.set(r.slot, k); r.state = 'in';
   }
-  return { rows, entries, at, fine, used };
+  return { rows, entries, at, fine, used, peaks };
 }
 
 const plain = (s) => s.replace(/[^\p{L}\p{N} -]/gu, ' ').trim();
@@ -98,17 +119,15 @@ function emptyBank() {
   v.setUint32(0, BANK_MAGIC, true); v.setUint16(4, BANK_VER, true); v.setUint32(16, BANK_SIZE, true);
   return b;
 }
-/** the bank's image, and each new sample's peak (they are stored normalised; the kit's key volume puts their level back) */
-function makeBank(entries, factory) {
+/** the bank's image, and each new sample's peak */
+function makeBank(entries, factory, known) {
   while (entries.length && !entries.at(-1)) entries.pop();
-  const peaks = [], samples = entries.map((x, i) => {
+  const peaks = [...known], samples = entries.map((x, i) => {
     if (!x) return { name: 'free', s: new Int16Array(64), root: 60, loop: null, bars: 0, rate: RATE };      // (a place between others: silence)
     if (x.adpcm) return x;
-    let peak = 1e-6;
-    for (const v of x.frames) peak = Math.max(peak, Math.abs(v));
+    const { item, peak } = stored(x, i);
     peaks[i] = peak;
-    const pcm = x.frames.map((v) => Math.max(-32767, Math.min(32767, Math.trunc(v / peak * 30000))) / 32768);
-    return { name: plain(x.name) || `s${i}`, s: atRate(pcm, x.rate, null, x.rate).s, root: 60, loop: null, bars: 0, rate: x.rate };
+    return item;
   });
   const list = [...samples, ...factory];
   return { bank: list.length ? userBank(list) : emptyBank(), peaks };
@@ -174,7 +193,7 @@ export async function convertStandard(pack, songs, wasm, { choice = {}, rate = R
   let p, made;
   for (let less = 0; ; less += 4096) {   // (the bank's exact layout decides: past it, a little less room and again)
     p = await plan(pack, projects, kept, { choice, rate, rates, standins, all }, less);
-    try { made = makeBank(p.entries, kept.factory); break; } catch (e) { if (!(e instanceof TooLong) || less > 65536) throw e; }
+    try { made = makeBank(p.entries, kept.factory, p.peaks); break; } catch (e) { if (!(e instanceof TooLong) || less > 65536) throw e; }
   }
   const { bank, peaks } = made, fw = await Firmware.start(wasm, { bank, backup: base?.backup }), done = [];
   const names = new Map([...p.at].map(([slot, i]) => [slot, p.entries[i].name]));

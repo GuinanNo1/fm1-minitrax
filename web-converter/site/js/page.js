@@ -5,6 +5,8 @@ import { writeZip } from './vendor/zip.js';
 import { TRACKS } from './convert.js';
 import { isMarker } from './job.js';
 import { GM } from './vendor/gm.js';
+import { file, oneFile, script } from './inline.js';
+import { readAll, sendAll, tryPort, usable } from './usb.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -13,16 +15,16 @@ const count = (n, one, many = `${one}s`) => `${n.toLocaleString('en')} ${n === 1
 const SLOTS = 16, PLACES = 3;                          // the songs the SD version holds, and the standard one
 
 // ---- the worker
-const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }), waiting = new Map();
+const worker = new Worker(script('worker', () => new URL('./worker.js', import.meta.url)), { type: oneFile ? 'classic' : 'module' }), waiting = new Map();
 let calls = 0;
 worker.onmessage = ({ data: m }) => { const w = waiting.get(m.id); waiting.delete(m.id); if (m.error) w.bad(new Error(m.error)); else w.ok(m.ok); };
-worker.onerror = (e) => { for (const w of waiting.values()) w.bad(new Error(e.message || 'the converter did not start')); waiting.clear(); };
-const ask = (what, args = {}, move = []) => new Promise((ok, bad) => { waiting.set(++calls, { ok, bad }); worker.postMessage({ ...args, id: calls, do: what }, move); });
-const get = (file) => fetch(file).then((r) => { if (!r.ok) throw new Error('The firmware could not be loaded.'); return r.arrayBuffer(); });
-const firmware = Promise.all([get('firmware.wasm'), get('standard.wasm')]).then(([sd, standard]) => ({ sd, standard }));
+let broken = null;
+worker.onerror = (e) => { broken = new Error(e.message || 'the converter did not start'); for (const w of waiting.values()) w.bad(broken); waiting.clear(); };
+const ask = (what, args = {}, move = []) => new Promise((ok, bad) => { if (broken) { bad(broken); return; } waiting.set(++calls, { ok, bad }); worker.postMessage({ ...args, id: calls, do: what }, move); });
+const firmware = Promise.all([file('firmware.wasm'), file('standard.wasm')]).then(([sd, standard]) => ({ sd, standard }));
 const sent = firmware.then((wasm) => worker.postMessage({ wasm }));
 sent.catch(() => {});
-fetch('firmware.json').then((r) => r.json()).then((b) => { $('build').textContent = `Firmware build ${b.commit}, ${b.built.slice(0, 10)}.`; }).catch(() => {});
+file('firmware.json').then((b) => JSON.parse(new TextDecoder().decode(b))).then((b) => { $('build').textContent = `Firmware build ${b.commit}, ${b.built.slice(0, 10)}.`; }).catch(() => {});
 
 // ---- what is open
 let pack = null, song = null, rows = [], choice = {}, rates = {}, result = null, round = 0, player = null, playing = null;
@@ -32,16 +34,16 @@ let picks = {};                                        // song -> the sounds of 
 
 function say(id, text, error = false) { $(id).textContent = text; $(id).classList.toggle('error', error); }
 
-async function open(file) {
-  if (!file) return;
+async function open(from) {
+  if (!from) return;
   const mine = ++round;
-  say('packinfo', `Reading ${file.name}…`);
+  say('packinfo', `Reading ${from.name}…`);
   for (const s of ['s-song', 's-size', 's-play', 's-card', 's-usb']) $(s).hidden = true;
   player?.stop(); hush();
   pack = song = result = null;
   try {
     await sent;
-    const buffer = await file.arrayBuffer(), p = await ask('open', { buffer, name: file.name }, [buffer]);
+    const buffer = await from.arrayBuffer(), p = await ask('open', { buffer, name: from.name }, [buffer]);
     if (mine !== round) return;
     if (!p.projects.length) throw new Error('This pack has no songs with notes in it.');
     pack = p; choice = {}; rates = {}; picks = {}; places = Array(PLACES).fill(null);
@@ -60,11 +62,18 @@ function pick(i) {
   song = i; result = null;
   if (!standard) choice = {};
   const there = places.indexOf(i);
-  if (there >= 0) place = there; else places[place] = i;
+  if (there >= 0) place = there; else { const h = home(i); if (h >= 0 && places[h] === null) place = h; places[place] = i; }
   marks();
   $('slot').value = pack.projects[i].slot % SLOTS + 1;
   player?.stop(); hush();
   return update();
+}
+
+/** the project that already holds this song on the FM-1, by its name; -1 when none does, or more songs of the pack are called that */
+function home(i) {
+  const short = (n) => n.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 9), name = short(pack.projects[i].name);
+  if (!base || !name || pack.projects.filter((p) => short(p.name) === name).length > 1) return -1;
+  return base.projects.findIndex((n) => n !== null && short(n) === name);
 }
 
 function marks() { [...$('songs').children].forEach((b, k) => b.setAttribute('aria-pressed', standard ? places.includes(k) : k === song)); }
@@ -74,7 +83,7 @@ async function update() {
   if (!pack || song === null) return;
   const mine = ++round, loop = $('loop').checked;
   result = null;
-  for (const b of ['play', 'save', 'savemtx']) $(b).disabled = true;
+  for (const b of ['play', 'save', 'savemtx', 'send']) $(b).disabled = true;
   showPlaces(); showSounds();
   try {
     if (standard) {
@@ -85,7 +94,7 @@ async function update() {
       result = r;
       showMemory(r.report); showSamples(); showSongNotes(r.report);
       const kept = base?.projects.filter((n, k) => n !== null && places[k] === null).length;
-      $('replaces').textContent = base ? `The file holds everything in your .mtx file, with ${count(songs.length, 'song')} put in${kept ? ` beside ${count(kept, 'project')} of yours` : ''}.` : 'It replaces the projects, presets and samples on the FM-1. To keep them, see step 3.';
+      $('replaces').textContent = base ? `This holds everything you kept, with ${count(songs.length, 'song')} put in${kept ? ` beside ${count(kept, 'project')} of yours` : ''}.` : 'It replaces the projects, presets and samples on the FM-1. To keep them, see step 3.';
     } else {
       const trim = $('trim').checked, list = await ask('list', { project: song, trim });
       if (mine !== round) return;
@@ -97,8 +106,8 @@ async function update() {
     }
     for (const s of ['s-size', 's-play', 's-card', 's-usb']) $(s).hidden = false;
     player ??= new Player($('device'), playerState);
-    for (const b of ['play', 'save', 'savemtx']) $(b).disabled = false;
-    say('savestate', ''); say('mtxstate', '');
+    for (const b of ['play', 'save', 'savemtx', 'send']) $(b).disabled = busy;
+    say('savestate', ''); if (!busy) say('mtxstate', '');
     if (playing) say('playstate', 'The song has changed. Press Load and play to hear it.');
   } catch (e) {
     if (mine !== round) return;
@@ -283,32 +292,102 @@ $('saveall').onclick = () => saving(async () => {
   say('savestate', `Saved ${count(list.length - failed.length, 'song')} in slots 1 to ${list.length}, ${kb(size)}.${failed.length ? ` Not converted: ${failed.join(', ')}.` : ''}`, failed.length > 0);
 });
 
+const mtxName = () => { const names = places.filter((p) => p !== null).map((p) => pack.projects[p].name); return `${plain(names.length > 1 ? pack.name : names[0])}.mtx`; };
 $('savemtx').onclick = async () => {
-  const { mtx } = result, names = places.filter((p) => p !== null).map((p) => pack.projects[p].name), name = `${plain(names.length > 1 ? pack.name : names[0])}.mtx`;
+  const { mtx } = result, name = mtxName();
   $('savemtx').disabled = true;
   try { say('mtxstate', `Saved ${name}, ${kb(await hand(new Blob([mtx], { type: 'application/octet-stream' }), name))}.`); } catch (e) { say('mtxstate', `Not saved: ${e.message}`, true); }
   $('savemtx').disabled = !result;
 };
 
 // ---- the FM-1's own projects, kept
-async function openBase(file) {
-  if (!file) return;
+async function keepBase(bytes, name) {
   try {
     await sent;
-    base = await ask('base', { buffer: await file.arrayBuffer() });
+    base = await ask('base', { buffer: bytes.slice().buffer });
+    base.file = bytes;
     const n = base.projects.filter((x) => x !== null);
-    say('baseinfo', `${file.name}: ${n.length ? `projects ${n.join(', ')}` : 'no projects'}, ${count(base.samples, 'sample')}, ${kb(base.bytes)}.`);
-    // the songs picked so far go to the empty places first
+    say('baseinfo', `${name}: ${n.length ? `projects ${n.join(', ')}` : 'no projects'}, ${count(base.samples, 'sample')}, ${kb(base.bytes)}.`);
+    // the songs picked so far go where they already are, else to the empty places first
     const songs = places.filter((p) => p !== null), free = [0, 1, 2].sort((a, b) => (base.projects[a] !== null) - (base.projects[b] !== null) || a - b);
     places = Array(PLACES).fill(null);
-    songs.forEach((p, i) => { places[free[i]] = p; });
+    const rest = songs.filter((p) => { const h = home(p); if (h < 0 || places[h] !== null) return true; places[h] = p; return false; });
+    for (const p of rest) places[free.find((k) => places[k] === null)] = p;
     place = Math.max(0, places.indexOf(song));
-  } catch (e) { base = null; say('baseinfo', `This file can't be used: ${e.message}`, true); }
-  $('baseoff').hidden = !base;
+  } catch (e) { base = null; say('baseinfo', `This can't be used: ${e.message}`, true); }
+  $('baseoff').hidden = $('basesave').hidden = !base;
   update();
 }
+const openBase = async (from) => { if (from) await keepBase(new Uint8Array(await from.arrayBuffer()), from.name); };
 $('basefile').onchange = (e) => { openBase(e.target.files[0]); e.target.value = ''; };
-$('baseoff').onclick = () => { base = null; ask('base'); $('baseoff').hidden = true; say('baseinfo', ''); update(); };
+$('baseoff').onclick = () => { base = null; ask('base'); $('baseoff').hidden = $('basesave').hidden = true; say('baseinfo', ''); update(); };
+$('basesave').onclick = async () => {
+  const d = new Date(), day = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => `${n}`.padStart(2, '0')).join('-');
+  try { await hand(new Blob([base.file], { type: 'application/octet-stream' }), `minitraxfm-backup-${day}.mtx`); } catch (e) { say('baseinfo', `Not saved: ${e.message}`, true); }
+};
+
+// ---- the FM-1 over USB
+let busy = false;
+addEventListener('beforeunload', (e) => { if (busy) e.preventDefault(); });
+
+function usbHere() {
+  const can = usable();
+  document.body.classList.toggle('no-usb', can !== 'yes');
+  $('nousb').textContent = can === 'browser' ? 'This browser can\'t talk to the FM-1. Open this page in Chrome or Edge to send songs straight to it.'
+    : 'This copy of the page isn\'t allowed to use USB. Download the page, open the downloaded file in Chrome or Edge, and it can send songs straight to the FM-1 and read what\'s on it.';
+  $('getpage').hidden = oneFile || can !== 'page';
+}
+const pct = (f) => `${Math.floor(f * 100)}%`;
+/** one transfer at a time; into: the id of its words */
+async function transfer(into, act, again) {
+  if (busy) return;
+  busy = true;
+  for (const b of ['send', 'readfm1', 'savemtx']) $(b).disabled = true;
+  $(`${into}ports`).replaceChildren();
+  try { await act(); } catch (e) {
+    if (e.code === 'page') { document.body.classList.add('no-usb'); $('getpage').hidden = oneFile; }
+    say(into, e.message, true);
+    // other MIDI ports, one of which may be the FM-1 under another name
+    if (e.ports?.length) $(`${into}ports`).replaceChildren('Is it one of these? ', ...e.ports.map((name) => el('button', { type: 'button', className: 'btn', textContent: name, onclick: async () => {
+      say(into, `Asking ${name}…`);
+      try { await tryPort(name); again(); } catch (x) { say(into, x.code === 'notfound' ? `No FM-1 answered on ${name}.` : x.message, true); }
+    } })));
+  }
+  $('sendbar').hidden = true;
+  busy = false;
+  $('readfm1').disabled = false;
+  $('send').disabled = $('savemtx').disabled = !result;
+}
+
+const send = () => transfer('mtxstate', async () => {
+  const { mtx } = result, at = places.flatMap((p, k) => (p === null ? [] : [k + 1])), bar = $('sendbar');
+  const show = (text, f) => { say('mtxstate', text); bar.hidden = f === undefined; if (f !== undefined) bar.value = f; };
+  await sendAll(mtx, (step, f) => ({
+    find: () => show('Looking for the FM-1…'),
+    song: () => show(`Sending the ${at.length > 1 ? 'songs' : 'song'}: ${pct(f)}`, f),
+    ask: () => show('Look at the FM-1. It asks RESTORE FROM USB? Press SEL to load, or HOME to keep what you have.'),
+    samples: () => show(`Loaded. Now sending the samples: ${pct(f)}. Leave the FM-1 connected.`, f),
+  })[step]());
+  if (base) {                                          // (what the next song goes beside)
+    const kept = await ask('base', { buffer: mtx.slice().buffer });
+    if (base) { base = { ...kept, file: mtx }; say('baseinfo', `On your FM-1 now: projects ${base.projects.filter((x) => x !== null).join(', ')}.`); showPlaces(); }
+  }
+  show(`Done. The FM-1 has ${at.length > 1 ? `the songs in projects ${at.join(' and ')}` : `the song in project ${at[0]}`}. Press PLAY on it.`);
+}, send);
+$('send').onclick = send;
+
+const read = () => transfer('baseinfo', async () => {
+  const { file: bytes, playing: on } = await readAll((step, f) => say('baseinfo', step === 'find' ? 'Looking for the FM-1…' : step === 'song' ? `Reading its projects and presets: ${kb(f)}` : `Reading its samples: ${pct(f)}`));
+  await keepBase(bytes, 'From your FM-1');
+  if (on && base) $('baseinfo').append(' It was playing, so changes it had not saved yet are not in this.');
+}, read);
+$('readfm1').onclick = read;
+$('getpage').onclick = async () => {
+  $('getpage').disabled = true;
+  try { await hand(new Blob([await file('Circuit2FM1.html')], { type: 'text/html' }), 'Circuit2FM1.html'); } catch (e) { say('mtxstate', `The page was not saved: ${e.message}`, true); }
+  $('getpage').disabled = false;
+};
+usbHere();
 
 // ---- the controls
 function setVersion(v) {

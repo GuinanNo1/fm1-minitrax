@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // The FM-1's panel on the page (the drawing is fm1-base's fm1panel.js) and its sound (player-worklet.js).
 import { fm1Panel, PANEL_BTN, PANEL_ENC } from './vendor/fm1panel.js';
+import { script } from './inline.js';
 
 const RATE = 44100;
 
@@ -20,7 +21,7 @@ export class Player {
   async load({ wasm, files, bank, backup, slot, cardMB }) {
     if (!this.ctx) {
       this.ctx = new AudioContext({ sampleRate: RATE });
-      this.ready = this.ctx.audioWorklet.addModule(new URL('./player-worklet.js', import.meta.url));
+      this.ready = this.ctx.audioWorklet.addModule(script('worklet', () => new URL('./player-worklet.js', import.meta.url)));
     }
     this.ctx.resume();
     await this.ready;
