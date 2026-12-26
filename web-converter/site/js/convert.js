@@ -4,7 +4,7 @@
 // compares the commands.
 import { TP, DP, tpDrum, VM, DM_SAMPLE, PM_CHOKE1, SC_MULTIPLY, AUX_FX1, AUX_FX2, RV_LUSH_S, TS, LIMIT, pyRound } from './consts.js';
 import { toKnit, patchName, resolve, noteVelocity } from './knit.js';
-import { reverb, delay } from './fx.js';
+import { reverb, reverbSend, delay } from './fx.js';
 
 export const TRACKS = ['Synth 1', 'Synth 2', 'MIDI 1', 'MIDI 2', 'Drum 1', 'Drum 2', 'Drum 3', 'Drum 4'];
 const SIXTEENTHS = [1 / 3, 0.5, 2 / 3, 1, 4 / 3, 2, 8 / 3, 4];
@@ -83,30 +83,34 @@ function keep4(notes, root) {            // the lowest, the highest, then the lo
   return [ms[0], ms[ms.length - 1], ...rest].sort((a, b) => a - b);
 }
 
+/** a synth or MIDI track's run of steps, each `scale` MiniTraxFM steps long, as MiniTraxFM steps (n in all). A Circuit
+ *  step's notes each have a micro-step of their own: those at the same one go together */
 function synthEvents(seq, scale, root, stats, n) {
   const evs = new Map();
   seq.forEach((s, i) => {
     if (!s.mask) return;
-    const notes = s.notes.filter((x, k) => s.mask >> k & 1 && x.note > 0);
-    if (!notes.length) return;
-    const [ev, nud] = place(evs, (i * 24 + Math.min(...notes.map((x) => x.delay)) * 4) * scale, n);
-    if (!ev.notes.length) ev.nudge = nud;
-    else if (nud !== ev.nudge) { stats.timingMerged++; if (nud === 0) ev.nudge = 0; }
-    const kept = keep4(notes, root);
-    stats.notesDropped += new Set(notes.map((x) => midiNote(x.note, root))).size - kept.length;
-    for (const m of kept) {
-      if (ev.notes.includes(m)) continue;
-      if (ev.notes.length < LIMIT.NOTES) ev.notes.push(m); else stats.notesDropped++;
+    const at = new Map();
+    s.notes.forEach((x, k) => { if (s.mask >> k & 1 && x.note > 0) at.set(x.delay, [...(at.get(x.delay) ?? []), x]); });
+    for (const [delay, notes] of [...at].sort((a, b) => a[0] - b[0])) {
+      const [ev, nud] = place(evs, (i * 24 + delay * 4) * scale, n);
+      if (!ev.notes.length) ev.nudge = nud;
+      else if (nud !== ev.nudge) { stats.timingMerged += notes.length; if (nud === 0) ev.nudge = 0; }   // (one nudge a step)
+      const kept = keep4(notes, root);
+      stats.notesDropped += new Set(notes.map((x) => midiNote(x.note, root))).size - kept.length;
+      for (const m of kept) {
+        if (ev.notes.includes(m)) continue;
+        if (ev.notes.length < LIMIT.NOTES) ev.notes.push(m); else stats.notesDropped++;
+      }
+      ev.vel = Math.max(ev.vel, ...notes.map((x) => x.velocity));
+      const gate = Math.max(...notes.map((x) => x.gate & 0x7f)) + (notes.some((x) => x.gate & 0x80) ? 6 : 0);
+      ev.len = Math.max(ev.len, lenCode(gate * 4 / 6 * scale));
+      ev.cond = chance(s.probability);
     }
-    ev.vel = Math.max(ev.vel, ...notes.map((x) => x.velocity));
-    const gate = Math.max(...notes.map((x) => x.gate & 0x7f)) + (notes.some((x) => x.gate & 0x80) ? 6 : 0);
-    ev.len = Math.max(ev.len, lenCode(gate * 4 / 6 * scale));
-    ev.cond = chance(s.probability);
   });
   return evs;
 }
 
-const hitBits = (s) => (s.micro ? s.micro.flatMap((on, i) => (on ? [i] : [])) : [0]);
+const hitBits = (s) => { const on = (s.micro ?? []).flatMap((x, i) => (x ? [i] : [])); return on.length ? on : [0]; };
 
 /** a drum's Pitch knob (64: as recorded) as a playback speed, as measured on a Circuit Tracks */
 const drumRate = (pitch) => 0.25 + 0.75 * clamp(pitch, 0, 127) / 64;
@@ -134,7 +138,7 @@ function drumParts(project) {
       let steps = [];
       for (let k = !muted && run > 0 && run < span ? 2 : 1; k; k--) {   // (a run that loops: as its second time round)
         steps = seq.map((s) => {
-          const first = hitBits(s)[0] ?? 0;
+          const first = hitBits(s)[0];
           for (const [at, name, v] of s.locks) if (at <= first) now[name] = v;
           const slot = s.drumChoice === 0xff ? project.defaultDrums[d] : s.drumChoice, { pitch, decay } = now;
           for (const [, name, v] of s.locks) now[name] = v;
@@ -146,13 +150,23 @@ function drumParts(project) {
   });
 }
 
+const EVEN_ROLLS = new Set(['0,3', '0,2,4', '0,1,2,3,4,5']);   // the micro-steps a multiply trick plays as they are
+
+/** a drum track's run of steps (as synthEvents'). A step's roll is the multiply trick where a step is as long as the
+ *  Circuit's; on a finer grid each of its hits has a step */
 function drumEvents(seq, scale, keyOf, stats, n) {
-  const evs = new Map();
-  const on = seq.map((s, i) => i).filter((i) => seq[i].active);
-  const late = (i) => (hitBits(seq[i])[0] !== 0 ? 1 : 0);
-  on.sort((a, b) => late(a) - late(b) || a - b);
-  for (const i of on) {
-    const s = seq[i], bits = hitBits(s), pos = pyRound((i * 24 + bits[0] * 4) * scale);
+  const evs = new Map(), hits = [];                      // hits: [micro-step, step, the hits it stands for]
+  seq.forEach((s, i) => {
+    if (!s.active) return;
+    const bits = hitBits(s);
+    if (scale <= 1) hits.push([bits[0], i, bits]); else for (const b of bits) hits.push([b, i, [b]]);
+  });
+  const late = (h) => (h[0] ? 1 : 0);                    // (a late hit never takes a step's own hit's place)
+  hits.sort((a, b) => late(a) - late(b) || a[1] - b[1] || a[0] - b[0]);
+  for (const [first, i, bits] of hits) {
+    const s = seq[i], key = keyOf(s.play);
+    if (!key) { stats.hitsSilent++; continue; }
+    const pos = pyRound((i * 24 + first * 4) * scale);
     let [ev, nud] = place(evs, pos, n);
     if (ev.key) {
       const st = mod(Math.floor(pos / 24), n), there = evs.get(st);
@@ -162,32 +176,46 @@ function drumEvents(seq, scale, keyOf, stats, n) {
       nud = Math.min(12, pos - Math.floor(pos / 24) * 24);
       stats.hitsEarly++;
     }
-    const key = keyOf(s.play);
-    if (!key) {
-      stats.hitsSilent++;
-      if (!ev.notes.length && !ev.key) for (const [k, v] of evs) if (v === ev) { evs.delete(k); break; }
-      continue;
-    }
     ev.key = key; ev.vel = Math.max(1, s.velocity); ev.nudge = nud; ev.cond = chance(s.probability);
     if (bits.length > 1) {
       ev.comp = SC_MULTIPLY; ev.cval = Math.min(8, bits.length - 1);
-      if (![2, 3, 6].includes(bits.length) || bits[0]) stats.rollsApprox++;
+      if (!EVEN_ROLLS.has(`${bits}`)) stats.rollsApprox++;
     }
   }
   return evs;
 }
 
+const newStats = () => ({ notesDropped: 0, timingMerged: 0, hitsMerged: 0, hitsEarly: 0, hitsSilent: 0, rollsApprox: 0 });
+const GRIDS = [[4, TS.X4], [2, TS.X2], [1, TS.X1], [0.5, TS.HALF]];   // a MiniTraxFM step's sixteenths, and its scale
+
+/** a run of steps in a pattern n16 sixteenths long, on the coarsest grid that gives every note and hit its own time (a
+ *  MiniTraxFM step has one time, a Circuit step six micro-steps). events(scale, steps, stats) lays the run out */
+function gridEvents(events, coarsest, n16, stats) {
+  let best = null;
+  for (const [g, scale] of GRIDS) {
+    const n = Math.ceil(n16 / g - 1e-9);
+    if (g > coarsest || n > LIMIT.STEPS) continue;
+    const st = newStats(), evs = events(g, Math.max(1, n), st);
+    if (scale === TS.HALF) for (const e of evs.values()) e.nudge = clamp(2 * e.nudge, -12, 12);   // (the firmware halves it there)
+    const bad = st.timingMerged + st.hitsEarly + st.hitsMerged + st.rollsApprox;
+    if (!best || bad < best.bad) best = { bad, n: Math.max(1, n), scale, evs, st };
+    if (!bad) break;
+  }
+  for (const [k, v] of Object.entries(best.st)) stats[k] += v;
+  return best;
+}
+
 function buildLayout(project, drums, keyMaps, stats, warn) {
   const { ncs } = project, root = ncs.scaleRoot % 12;
   const pats = TRACKS.map(() => []), seen = TRACKS.map(() => new Map()), scenes = [], song = [];
-  const pattern = (t, length, scale, evs) => {
-    const steps = [...evs].sort((a, b) => a[0] - b[0]), key = JSON.stringify([length, scale, steps]);
+  const pattern = (t, length, scale, evs, straight = false) => {   // (straight: the swing leaves it alone)
+    const steps = [...evs].sort((a, b) => a[0] - b[0]), key = JSON.stringify([length, scale, straight, steps]);
     if (seen[t].has(key)) return seen[t].get(key);
     if (pats[t].length >= LIMIT.PATTERNS) {
       warn(`${TRACKS[t]} needs more than ${LIMIT.PATTERNS} different patterns; the extra ones replay pattern ${LIMIT.PATTERNS}.`, true);
       return LIMIT.PATTERNS - 1;
     }
-    pats[t].push({ length, scale, steps });
+    pats[t].push({ length, scale, straight, steps });
     seen[t].set(key, pats[t].length - 1);
     return pats[t].length - 1;
   };
@@ -203,20 +231,26 @@ function buildLayout(project, drums, keyMaps, stats, warn) {
     song.push({ scene: i, bars: clamp(bars, 1, 64) });
     return true;
   };
-  const events = (t, seq, scale, n) => (t < 4 ? synthEvents(seq, scale, root, stats, Math.max(1, n))
-    : drumEvents(seq, scale, (p) => keyMaps[t - 4].get(p.id) ?? 0, stats, Math.max(1, n)));
+  const events = (t, seq, scale, n, st) => (t < 4 ? synthEvents(seq, scale, root, st, n)
+    : drumEvents(seq, scale, (p) => keyMaps[t - 4].get(p.id) ?? 0, st, n));
+  const gridded = (t, seq, k, coarsest, n16) => {        // (swing moves a sixteenth's steps, not an eighth's or longer)
+    const { n, scale, evs } = gridEvents((g, steps, st) => events(t, seq, k / g, steps, st), coarsest, n16, stats);
+    return pattern(t, n, scale, evs, k >= 2);
+  };
   song: for (const [i, part] of songParts(project).entries()) {
     const seqs = part.chains.map((c, t) => chainSequence(ncs, t, c, warn)).map(([s, r], t) => [t < 4 ? s : drums[i][t - 4], r]);
     const span = Math.max(...seqs.map(([s, r]) => s.length * SIXTEENTHS[r]));
     if (seqs.every(([s]) => s.length <= LIMIT.STEPS)) {
       const slots = seqs.map(([s, r], t) => {
-        if (r % 2 === 0) warn(`${TRACKS[t]}: the triplet rate ${RATE_NAME[r]} plays straight.`);
-        return pattern(t, Math.max(1, s.length), SCALE[r], events(t, s, 1, s.length));
+        const n = Math.max(1, s.length), k = SIXTEENTHS[r];
+        if (r % 2) return gridded(t, s, k, k, n * k);
+        warn(`${TRACKS[t]}: the triplet rate ${RATE_NAME[r]} plays straight.`);
+        return pattern(t, n, SCALE[r], events(t, s, 1, n, stats));
       });
       if (!scene(slots, part.mutes, Math.ceil(span / 16))) break;
       continue;
     }
-    // longer than 64 steps: everything on sixteenths in 4-bar blocks, each track looping its own run
+    // longer than a pattern can be: everything on sixteenths in 4-bar blocks, each track looping its own run
     seqs.forEach(([, r], t) => { if (r % 2 === 0) warn(`${TRACKS[t]}: the triplet rate ${RATE_NAME[r]} is set on sixteenths.`); });
     for (let bk = 0; bk < Math.ceil(span / 64); bk++) {
       const n16 = Math.min(64, Math.ceil(span - bk * 64));
@@ -225,7 +259,7 @@ function buildLayout(project, drums, keyMaps, stats, warn) {
         if (!s.length) return pattern(t, n16, TS.X1, new Map());
         const m0 = Math.ceil(bk * 64 / k - 1e-9), m1 = Math.ceil((bk * 64 + n16) / k - 1e-9), sub = [];
         for (let m = m0; m < m1; m++) sub.push(s[m % s.length]);
-        return pattern(t, n16, TS.X1, events(t, sub, k, n16));
+        return gridded(t, sub, k, 1, n16);
       });
       if (!scene(slots, part.mutes, Math.ceil(n16 / 16))) break song;
     }
@@ -291,7 +325,7 @@ const word = (s) => s.trim().replace(/\s+/g, '_').replace(/[^\x21-\x7e]/g, '').s
 export function projectScript(project, { sampleAt, sampleBase, peak = () => 1, sampleName = () => '' }) {
   const { ncs } = project, fx = ncs.fx, warnings = [], out = [];
   const warn = (text, strong = false) => { if (!warnings.some((w) => w.text === text)) warnings.push({ text, strong }); };
-  const stats = { notesDropped: 0, timingMerged: 0, hitsMerged: 0, hitsEarly: 0, hitsSilent: 0, rollsApprox: 0 };
+  const stats = newStats();
   const sounds = [];
   out.push('mtclear', `bpm ${tempoOf(ncs)}`, 'mtgroove 0');
   const gains = [1, 1, 1, 1], patches = project.patches.slice(0, 2).map((p) => resolve(p));
@@ -310,11 +344,11 @@ export function projectScript(project, { sampleAt, sampleBase, peak = () => 1, s
       `mtname ${t + 1} ${low ? 'bass' : 'poly'}`);
     sounds.push({ track: t, name: low ? 'plain bass' : 'plain poly', notes: ['this track played another instrument on the Circuit'] });
   }
-  const send = (list, i) => (fx.fxBypass ? 0 : list[i]);
+  const send = (i) => (fx.fxBypass ? 0 : fx.delaySends[i]);
   for (let t = 0; t < 4; t++) {
     const i = [0, 1, 6, 7][t];           // (the Circuit's send order: S1 S2 D1 D2 D3 D4 M1 M2)
     out.push(`param ${t + 1} ${TP.LEVEL} ${fader(ncs.mixerLevels[t] * gains[t])}`, `param ${t + 1} ${TP.PAN} ${clamp(ncs.mixerPans[t], 0, 127)}`,
-      `param ${t + 1} ${TP.SEND1} ${send(fx.delaySends, i)}`, `param ${t + 1} ${TP.SEND2} ${send(fx.reverbSends, i)}`);
+      `param ${t + 1} ${TP.SEND1} ${send(i)}`, `param ${t + 1} ${TP.SEND2} ${reverbSend(fx, i)}`);
   }
   const [size, decay, damp] = reverb(fx.reverbType, fx.reverbDecay, fx.reverbDamping);
   const dly = delay(fx.delayTime, fx.delaySync, fx.delayFeedback, fx.delayWidth, tempoOf(ncs));
@@ -352,15 +386,15 @@ export function projectScript(project, { sampleAt, sampleBase, peak = () => 1, s
       set(DP.DECAY, fall); set(DP.MODE, PM_CHOKE1);
     });
     for (let k = 0; k < LIMIT.KEYS; k++) {               // (every key, with a sample or not: the FX page shows the most)
-      out.push(`param ${t} ${tpDrum(k, DP.SEND1)} ${send(fx.delaySends, 2 + d)}`, `param ${t} ${tpDrum(k, DP.SEND2)} ${send(fx.reverbSends, 2 + d)}`);
+      out.push(`param ${t} ${tpDrum(k, DP.SEND1)} ${send(2 + d)}`, `param ${t} ${tpDrum(k, DP.SEND2)} ${reverbSend(fx, 2 + d)}`);
     }
     if (keys.length) out.push(`mtname ${t} ${(sampleName(def) || TRACKS[4 + d].toLowerCase()).replaceAll(' ', '_').slice(0, 11)}`);
   }
   const lay = buildLayout(project, drums, keyMaps, stats, warn);
   const swing = clamp(pyRound((ncs.swing - 50) * 3.3), -99, 99);
-  lay.pats.forEach((list, t) => list.forEach(({ length, scale, steps }, i) => {
+  lay.pats.forEach((list, t) => list.forEach(({ length, scale, straight, steps }, i) => {
     const at = `${t + 1} ${i + 1}`;
-    out.push(`mtpat ${at} ${length} ${scale} 50 ${swing}`);
+    out.push(`mtpat ${at} ${length} ${scale} 50 ${straight ? 0 : swing}`);
     for (const [st, e] of steps) {
       if (t < 4) {
         if (!e.notes.length) continue;

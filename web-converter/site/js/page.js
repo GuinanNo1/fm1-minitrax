@@ -121,7 +121,7 @@ function showNotes(r) {
   if (s.notesDropped) add(`${count(s.notesDropped, 'note')} dropped from chords of more than four notes.`);
   if (s.hitsMerged) add(`${count(s.hitsMerged, 'drum hit')} too close together to keep apart.`);
   if (s.rollsApprox) add(`${count(s.rollsApprox, 'drum roll')} changed to the nearest even roll.`);
-  if (s.timingMerged) add(`${count(s.timingMerged, 'chord')} with notes at different times now start together.`);
+  if (s.timingMerged) add(`${count(s.timingMerged, 'note')} moved a little, to start with another note.`);
   for (const x of r.sounds) if (x.track > 1) add(`${TRACKS[x.track]} played another instrument on the Circuit, so it gets a ${x.name} here.`);
   add('Synth sounds are the nearest MiniTraxFM can make, not exact copies.');
   $('notes').replaceChildren(...n);

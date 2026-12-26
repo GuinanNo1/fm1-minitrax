@@ -26,7 +26,7 @@ export const EF = { CRUSH: 4, PHASER: 11, CHORUS: 13 };
 export const DM_SAMPLE = 10, PM_CHOKE1 = 3, SC_MULTIPLY = 3;
 export const AUX_FX1 = 10, AUX_FX2 = 11, RV_LUSH_S = 12;   // the delay's and the reverb's tracks
 export const TS = { HALF: 0, X1: 1, X2: 2, X3: 3, X4: 4 };
-export const LIMIT = { STEPS: 64, PATTERNS: 8, SCENES: 32, SONG: 64, KEYS: 11, NOTES: 4, SAMPLES: 32, SONGS: 16 };
+export const LIMIT = { STEPS: 256, PATTERNS: 8, SCENES: 32, SONG: 64, KEYS: 11, NOTES: 4, SAMPLES: 32, SONGS: 16 };
 
 /** Python's round(): halves to the even number */
 export function pyRound(x) {

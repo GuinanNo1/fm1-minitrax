@@ -7,6 +7,7 @@ import { interp } from './knit.js';
 const RT60 = [0.25, 0.69, 0.91, 1.41, 1.29, 1.96];       // seconds at decay 64, by type
 const RT60_BY_DECAY = [[0, 0.12], [32, 0.25], [64, 1], [96, 1.67], [127, 3.67]].map(([x, y]) => [x, Math.log(y)]);
 const SIZE = [0, 20, 40, 64, 80, 110];
+const SEND_BY_TYPE = [1.9, 2.3, 0.86, 0.86, 0.86, 0.86];   // a send's gain, by the reverb's type
 const LUSH_T = [[0, 0.56], [45, 0.9], [64, 1.4], [100, 3.7], [127, 7.2]].map(([k, s]) => [Math.log(s), k]);
 const SYNC_BEATS = [0, 1 / 12, 1 / 8, 1 / 6, 1 / 4, 1 / 3, 3 / 8, 1 / 2, 2 / 3, 3 / 4, 1, 4 / 3, 3 / 2, 2, 8 / 3, 3, 4, 16 / 3, 6, 8];
 const DELAY_MAX = 0.68, FREE_STEP = 0.0053;              // seconds
@@ -18,6 +19,13 @@ const knob = (v) => Math.max(0, Math.min(127, pyRound(v)));
 export function reverb(type, decay, damping) {
   const t = Math.max(0, Math.min(5, type)), secs = RT60[t] * Math.exp(interp(RT60_BY_DECAY, decay));
   return [SIZE[t], knob(interp(LUSH_T, Math.log(secs))), knob(damping * 0.5)];
+}
+
+/** entry i of a project's reverb sends as a track's or key's, to come back as loud as on the Circuit (whose Damping at 0
+ *  leaves no reverb at all) */
+export function reverbSend(fx, i) {
+  if (fx.fxBypass || !fx.reverbDamping) return 0;
+  return knob(fx.reverbSends[i] * SEND_BY_TYPE[Math.max(0, Math.min(5, fx.reverbType))]);
 }
 
 /** [time, repeats, fine, ping width] of the delay */
