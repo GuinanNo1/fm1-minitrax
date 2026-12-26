@@ -10,7 +10,7 @@ Object.defineProperty(globalThis, 'navigator', { value: { requestMIDIAccess: asy
 globalThis.window = { top: null }; window.top = window;
 Object.assign(PB.DELAY, { poll: 20, idle: 400, first: 400, ask: 800, hs: 100, hsFull: 100 });
 const fresh = async (devices) => { access = fakeAccess(devices); return import(`../site/js/usb.js?${Math.random()}`); };
-const wasm = readFileSync(new URL('../site/standard.wasm', import.meta.url));
+const wasm = readFileSync(process.env.WASM ?? new URL('../site/standard.wasm', import.meta.url));      // (WASM: an older package's firmware on the FM-1)
 const [songPath, fullPath = songPath] = process.argv.slice(2), bytes = (p) => Uint8Array.from(readFileSync(p));
 const song = bytes(songPath), full = readMtx(bytes(fullPath));
 let bad = 0;

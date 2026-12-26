@@ -365,7 +365,7 @@ const send = () => transfer('mtxstate', async () => {
   await sendAll(mtx, (step, f) => ({
     find: () => show('Looking for the FM-1…'),
     song: () => show(`Sending the ${at.length > 1 ? 'songs' : 'song'}: ${pct(f)}`, f),
-    ask: () => show('Look at the FM-1. It asks RESTORE FROM USB? Press SEL to load, or HOME to keep what you have.'),
+    ask: () => show('Look at the FM-1. Its screen asks whether to load this. Press SEL to load, or HOME to keep what you have.'),
     samples: () => show(`Loaded. Now sending the samples: ${pct(f)}. Leave the FM-1 connected.`, f),
   })[step]());
   if (base) {                                          // (what the next song goes beside)
