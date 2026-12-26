@@ -625,8 +625,21 @@ BANK_MARGIN = 6 * 1024                   # the bank's layout (a sample's checkpo
 #                                          than sample_bytes adds up: room kept for it
 
 
-def plan_bank(pack, projects, max_len, alt, rep, fill=False, budget_cut=0):
-    """which samples go in the bank: [(name, frames at RATE, source)], slot -> bank index (None: silent)"""
+def sample_rates(pack, specs):
+    """--rate NAME=HZ: sample name -> the rate its bank copy is kept at"""
+    rates = {}
+    for spec in specs or []:
+        name, _, hz = spec.rpartition("=")
+        if name not in pack.sample_names or not hz.isdigit() or int(hz) not in sio.RATES:
+            sys.exit(f"ct2mtx: --rate {spec}: no sample {name!r} in the pack, or not one of "
+                     f"{', '.join(map(str, sio.RATES))}")
+        rates[name] = int(hz)
+    return rates
+
+
+def plan_bank(pack, projects, max_len, alt, rep, fill=False, budget_cut=0, rates=None):
+    """which samples go in the bank: [(name, frames, source, rate)], slot -> bank index (None: silent). rates: those
+    of the samples not kept at RATE, by name (sample_rates)"""
     use = used_samples(projects)
     heard = audible_seconds(projects)
     _fine.clear()
@@ -637,12 +650,18 @@ def plan_bank(pack, projects, max_len, alt, rep, fill=False, budget_cut=0):
     used_bytes = 0
     rep("Samples")
     cands, longs = [], []
+
+    def kept(slot, s, frames):
+        """the bank copy's frames and rate"""
+        rate = (rates or {}).get(s.name, RATE)
+        return sio.resample(frames, s.rate, rate / 2 ** (_fine.get(slot, 0.0) / 12.0)), rate
+
     cut_notes = {}
     for slot, hits in sorted(use.items(), key=lambda kv: -kv[1]):
         s = pack.sample(slot)
         name = (pack.sample_names[slot] if slot < len(pack.sample_names) else "") or f"slot {slot + 1}"
         if s is None:
-            cands.append((slot, hits, name, None, "an empty slot in the pack: silent on the Circuit too"))
+            cands.append((slot, hits, name, None, RATE, "an empty slot in the pack: silent on the Circuit too"))
             continue
         frames = trim(list(s.frames), s.rate)
         full = len(frames) / float(s.rate)
@@ -656,13 +675,13 @@ def plan_bank(pack, projects, max_len, alt, rep, fill=False, budget_cut=0):
         secs = len(frames) / float(s.rate)
         if secs > max_len:
             if fill:                     # (--fill: a second pass, once the short ones are in)
-                longs.append((slot, hits, name, frames, s.rate, secs))
+                longs.append((slot, hits, name, *kept(slot, s, frames), f"{secs:.1f} s"))
             else:
-                cands.append((slot, hits, name, None, f"{secs:.1f} s, longer than {max_len:g} s"))
+                cands.append((slot, hits, name, None, RATE, f"{secs:.1f} s, longer than {max_len:g} s"))
             continue
-        cands.append((slot, hits, name, sio.resample(frames, s.rate, RATE / 2 ** (_fine.get(slot, 0.0) / 12.0)), ""))
-    for slot, hits, name, frames, rate, secs in longs:
-        cands.append((slot, hits, name, sio.resample(frames, rate, RATE / 2 ** (_fine.get(slot, 0.0) / 12.0)), f"{secs:.1f} s"))
+        cands.append((slot, hits, name, *kept(slot, s, frames), ""))
+    cands += longs
+    cands.sort(key=lambda c: not c[1])       # (a track's own sample that no step plays: only if there is room)
 
     def add_alt(slot, name, why):
         nonlocal used_bytes
@@ -678,13 +697,13 @@ def plan_bank(pack, projects, max_len, alt, rep, fill=False, budget_cut=0):
                 slot_to[slot] = None
                 rep(f"  - {name}: left out ({why}); no room for an alternate either")
                 return
-            entries.append((f"alt {cat}"[:11], frames, "pool"))
+            entries.append((f"alt {cat}"[:11], frames, "pool", RATE))
             used_bytes += nb
             pool_index[cat] = len(entries) - 1
         slot_to[slot] = pool_index[cat]
         rep(f"  ~ {name}: {why}; the pool's {cat} plays instead")
 
-    for slot, hits, name, frames, why in cands:
+    for slot, hits, name, frames, rate, why in cands:
         if frames is None:
             add_alt(slot, name, why)
             continue
@@ -692,13 +711,13 @@ def plan_bank(pack, projects, max_len, alt, rep, fill=False, budget_cut=0):
         if used_bytes + nb > budget or len(entries) >= sio.BANK_N:
             add_alt(slot, name, (why + ", " if why else "") + "no room left in the bank")
             continue
-        entries.append((name[:11].lower(), frames, f"slot {slot + 1}"))
+        entries.append((name[:11].lower(), frames, f"slot {slot + 1}", rate))
         used_bytes += nb
         slot_to[slot] = len(entries) - 1
         cut = cut_notes.get(slot)
-        rep(f"  + {name}: {len(frames) / RATE:.2f} s, {hits} hit{'s' if hits != 1 else ''}"
+        rep(f"  + {name}: {len(frames) / rate:.2f} s, {hits} hit{'s' if hits != 1 else ''}"
             + (f" (of {cut[0]:.1f} s: never heard past {cut[1]:.2f} s, the track's next hit cuts it)" if cut else "")
-            + (" (long: kept by --fill)" if why else ""))
+            + (" (long: kept by --fill)" if why else "") + (f" (at {rate} Hz)" if rate != RATE else ""))
     rep(f"  bank: {len(entries)} samples, {used_bytes / 1024:.1f} of {budget / 1024:.1f} KB "
         f"({used_bytes * 100 // budget} %)")
     rep()
@@ -706,20 +725,20 @@ def plan_bank(pack, projects, max_len, alt, rep, fill=False, budget_cut=0):
 
 
 def write_bank(entries, workdir):
-    """the bank's image (tools/loom_samples.py's build, every sample at 22050 Hz, no factory set) and each sample's
+    """the bank's image (tools/loom_samples.py's build, each sample at its own rate, no factory set) and each sample's
     peak (the build normalises them: the kit's key volume puts their level back)"""
     specs, peaks = [], []
-    for i, (name, frames, _) in enumerate(entries):
+    for i, (name, frames, _, rate) in enumerate(entries):
         peak = max(1e-6, max(abs(v) for v in frames))
         peaks.append(peak)
         path = os.path.join(workdir, f"s{i:02d}.wav")
         with wave.open(path, "wb") as w:
             w.setnchannels(1)
             w.setsampwidth(2)
-            w.setframerate(RATE)
+            w.setframerate(rate)
             w.writeframes(b"".join(struct.pack("<h", max(-32767, min(32767, int(v / peak * 30000)))) for v in frames))
         safe = "".join(c if c.isalnum() or c in " -" else " " for c in name).strip() or f"s{i}"
-        specs.append(f"{safe}={path}%{RATE}")
+        specs.append(f"{safe}={path}%{rate}")
     if not specs:
         return ls.empty_bank(), peaks
     return ls.build(specs, rate=RATE, quiet=True, factory=False), peaks
@@ -936,6 +955,9 @@ def main(argv=None):
     ap.add_argument("--repeat", action="append", metavar="NAME=BARS[:LETTERS]",
                     help="a long sample that repeats itself every BARS bars: its parts kept once and hit again "
                          "(\"Vocal=2:AAAB\": three times the first part, then the fourth's own)")
+    ap.add_argument("--rate", action="append", metavar="NAME=HZ",
+                    help=f"keep a sample at another rate than {RATE} Hz (16000: a quarter less room, for one with "
+                         "little above 7 kHz)")
     ap.add_argument("--knit", action="store_true", help="Synth 1 and 2 approximated on MiniTraxFM's own synth, for "
                                                         "firmware without the engine \"circuit\"")
     ap.add_argument("--wav", action="store_true", help="also render each project (8 bars) to OUT-N.wav")
@@ -957,10 +979,11 @@ def main(argv=None):
     chosen = choose_projects(projects, a.projects, rep)
     if a.repeat:
         repeat_samples(pack, chosen, a.repeat, rep)
+    rates = sample_rates(pack, a.rate)
     cut = 0
     while True:                          # (the bank's exact layout decides: past it, a little less room and again)
         trial = Report()
-        entries, slot_to = plan_bank(pack, chosen, a.max_len, not a.no_alt, trial, a.fill, cut)
+        entries, slot_to = plan_bank(pack, chosen, a.max_len, not a.no_alt, trial, a.fill, cut, rates)
         try:
             with tempfile.TemporaryDirectory() as wd:
                 write_bank(entries, wd)
