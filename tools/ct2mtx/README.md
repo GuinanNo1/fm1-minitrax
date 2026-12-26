@@ -51,6 +51,8 @@ hit (one hit a step: the early one plays up to 1/3 step early; the report counts
   virtual sync, pulse width, drive, LFO rates and envelope decays. Its drift from TracksDECK (weighted third octaves,
   28 phrases from converted songs, the whole firmware in the simulator): 2.5 dB, of which the free-running chorus and
   phaser are most; knit's was 5.5 dB. Its speed is not measured on an FM-1.
+- Synths and drums keep the balance measured on a Circuit Tracks, and the reverb sends are scaled to come back as loud as
+  its reverb did (`fxmap.py`). The delay's left-right ratio is not converted: both sides echo at the same time.
 - With `--knit`, synth patches are approximations, by measurement (`knitmap.py`). The macro knobs' saved positions are applied first,
   then the filter, envelopes, LFO rate, glide, levels and velocity are set to the same hertz, seconds and decibels
   as RosettaGM measured on a Circuit Tracks. Knit has two oscillators (saw, square, pulse, triangle, sine; the first in

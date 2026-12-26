@@ -702,6 +702,12 @@ def fader(level):
     return max(0, min(127, int(round(100.0 * (max(0, level) / 100.0) ** (1 / 3.0)))))
 
 
+# Synths against drums as on the Circuit (RosettaGM's calibration sets 7 and 7c, master compressor off: at the same mixer
+# level a full oscillator peaks 13.7 dB under a full-scale drum sample). Here the engine "circuit" came 5.2 dB over the
+# recordings' scale and a kit 1.6 dB under it, which also drove the loud songs into the limiter.
+SYNTH_GAIN, DRUM_GAIN = 10 ** (-5.2 / 20), 10 ** (1.6 / 20)
+
+
 def synth_velocity(pr, t):
     """the velocity synth track t's notes mostly have (the median): what its patch's velocity settings are taken at"""
     vs = sorted(n.velocity for pat in circuit_track_patterns(pr.ncs, t) for st in pat.steps if st.assigned_note_mask
@@ -747,9 +753,10 @@ def sound_lines(pr, slot_to, peaks, key_maps, rep):
     for t in range(4):
         lv = fx.mixer_levels[t] if t < len(fx.mixer_levels) else 100
         pn = fx.mixer_pans[t] if t < len(fx.mixer_pans) else 64
-        out += [f"param {t + 1} {TP.LEVEL} {fader(lv * gains[t])}", f"param {t + 1} {TP.PAN} {max(0, min(127, pn))}",
+        gain = gains[t] * (1 if KNIT else SYNTH_GAIN)
+        out += [f"param {t + 1} {TP.LEVEL} {fader(lv * gain)}", f"param {t + 1} {TP.PAN} {max(0, min(127, pn))}",
                 f"param {t + 1} {TP.SEND1} {fx.delay_sends[send_ix[t]] if not fx.fx_bypass else 0}",
-                f"param {t + 1} {TP.SEND2} {fx.reverb_sends[send_ix[t]] if not fx.fx_bypass else 0}"]
+                f"param {t + 1} {TP.SEND2} {fxmap.reverb_send(fx, send_ix[t])}"]
     # the project's reverb (FX II) and delay (FX I): the values it stores, as near as MiniTraxFM's come
     size, decay, damp = fxmap.reverb(fx.reverb_type, fx.reverb_decay, fx.reverb_damping)
     dly = fxmap.delay(fx.delay_time, fx.delay_sync, fx.delay_feedback, fx.delay_width, max(40, min(240, ncs.timing.tempo)))
@@ -786,7 +793,7 @@ def sound_lines(pr, slot_to, peaks, key_maps, rep):
                 rep(f"  ! {TRACK_NAMES[t]}: more than {NDRUM} sounds (samples, pitches): {plays.get(play, 0)} hits play "
                     f"{'the nearest pitch' if near else 'key 1'}")
         key_maps[d] = km
-        lv = cfg.level / 100.0
+        lv = cfg.level / 100.0 * (1 if KNIT else DRUM_GAIN)
         for k, (b, semis, decay) in enumerate(keys):
             vol = db_volume(lv * peaks[b])
             out += [f"param {t + 1} {tp_drum(k, DP.MODEL)} {DM_SAMPLE}",
@@ -799,7 +806,7 @@ def sound_lines(pr, slot_to, peaks, key_maps, rep):
         # its sends on every key, the ones without a sample too: FX's page shows the key with the most
         for k in range(NDRUM):
             out += [f"param {t + 1} {tp_drum(k, DP.SEND1)} {fx.delay_sends[2 + d] if not fx.fx_bypass else 0}",
-                    f"param {t + 1} {tp_drum(k, DP.SEND2)} {fx.reverb_sends[2 + d] if not fx.fx_bypass else 0}"]
+                    f"param {t + 1} {tp_drum(k, DP.SEND2)} {fxmap.reverb_send(fx, 2 + d)}"]
         if keys:
             nm = (pr_sample_name(d, default, slot_to) or TRACK_NAMES[t]).replace(" ", "_")[:11]
             out.append(f"mtname {t + 1} {nm}")

@@ -21,6 +21,7 @@ DELAY_PRESETS = [(64, 20, 64, 127, 4, 5), (6, 0, 45, 104, 6, 26), (0, 2, 63, 62,
 RT60 = (0.25, 0.69, 0.91, 1.41, 1.29, 1.96)          # seconds at decay 64, by type
 RT60_BY_DECAY = ((0, 0.12), (32, 0.25), (64, 1), (96, 1.67), (127, 3.67))
 SIZE = (0, 20, 40, 64, 80, 110)                      # lush S's size for each type (by ear's order, small to large)
+SEND_BY_TYPE = (1.9, 2.3, 0.86, 0.86, 0.86, 0.86)     # a send's gain, by the reverb's type
 LUSH_T = ((0, 0.56), (45, 0.9), (64, 1.4), (100, 3.7), (127, 7.2))   # its decay knob: seconds, measured (efx.c)
 SYNC_BEATS = (0, 1 / 12, 1 / 8, 1 / 6, 1 / 4, 1 / 3, 3 / 8, 1 / 2, 2 / 3, 3 / 4, 1, 4 / 3, 3 / 2, 2, 8 / 3, 3, 4,
               16 / 3, 6, 8)
@@ -45,6 +46,15 @@ def reverb(rtype, decay, damping):
     rtype = max(0, min(5, rtype))
     t = RT60[rtype] * math.exp(_interp([(x, math.log(y)) for x, y in RT60_BY_DECAY], decay))
     return SIZE[rtype], _knob(_interp([(math.log(s), k) for k, s in LUSH_T], math.log(t))), _knob(damping * 0.5)
+
+
+def reverb_send(fx, i):
+    """entry i of a project's reverb sends as a track's or key's send. MiniTraxFM's lush S comes back louder than the
+    Circuit's reverb by about 1.3 dB, measured on a pluck at 22 settings; its shortest, longer than the Circuit's types 0
+    and 1, comes back softer. A Circuit's Damping at 0 leaves no reverb at all."""
+    if fx.fx_bypass or not fx.reverb_damping:
+        return 0
+    return _knob(fx.reverb_sends[i] * SEND_BY_TYPE[max(0, min(5, fx.reverb_type))])
 
 
 def _time_knob(d):                                   # efx.h fx_delay_at
