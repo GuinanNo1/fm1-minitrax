@@ -53,13 +53,14 @@ const settled = (page) => page.waitForFunction(() => !document.getElementById('p
   await settled(page);
   check(/From your FM-1/.test(await text(page, 'baseinfo')), `read: ${await text(page, 'baseinfo')}`);
   const picks = () => page.locator('#places select').evaluateAll((l) => l.map((s) => s.selectedOptions[0].textContent));
+  const own = !/^Keep/.test((await picks())[0]), before2 = d.fw.project(2);       // (the same song again goes where it is, unless its name could be another's)
   console.log('     projects:', (await picks()).join(' | '));
   const before = d.fw.backup();
   await page.screenshot({ path: `${shots}/onefile.png`, fullPage: true });
   await page.click('#send');
   await until(page, 'mtxstate', /^Done|stopped|not/);
-  check(d.fw.project(1) === first && d.fw.project(2), `sent beside it: ${[1, 2, 3].map((k) => d.fw.project(k)).filter(Boolean).join(', ')}`);
-  check(/projects .*,/.test(await text(page, 'baseinfo')) && Buffer.compare(before, d.fw.backup()), `then: ${await text(page, 'baseinfo')}`);
+  check(d.fw.project(1) === first && (own ? d.fw.project(2) === before2 : d.fw.project(2)), `sent ${own ? 'over itself' : 'beside it'}: ${[1, 2, 3].map((k) => d.fw.project(k)).filter(Boolean).join(', ')}`);
+  check(own || (/projects .*,/.test(await text(page, 'baseinfo')) && Buffer.compare(before, d.fw.backup())), `then: ${await text(page, 'baseinfo')}`);
   d.playing = true;
   await page.click('#send');
   await until(page, 'mtxstate', /playing/);
