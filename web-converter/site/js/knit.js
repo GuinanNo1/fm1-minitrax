@@ -316,7 +316,7 @@ function chorus(p, bpm) {
       [TP.S2MIX, mix], [TP.S2X1, 127]];
   }
   return [[TP.S2TYPE, EF.PHASER], [TP.S2K1, logKnob((300 + (0.003 + delay / 127 * 0.027) * 30000) * 1.5, 100, 5.64)],
-    [TP.S2K2, clamp((100 + depth / 127 * 500) / 1200 / 3 * 127, 0, 127)], [TP.S2K3, logKnob(synced || 0.0013 * rate * rate, 0.03, 8.06)],
+    [TP.S2K2, clamp((100 + depth / 127 * 500) / 1200 / 3 * 127, 0, 127)], [TP.S2K3, logKnob(synced || 0.0003177 * rate * rate, 0.03, 8.06)],
     [TP.S2MIX, mix], [TP.S2X1, clamp(fb * 127, 0, 127)]];
 }
 const chorusWet = (p) => (p[CHORUS] === 1 ? (p[CHORUS_LEVEL] / 127) ** 0.82 : 0.9 * p[CHORUS_LEVEL] / 127);
