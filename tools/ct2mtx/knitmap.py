@@ -473,7 +473,7 @@ def chorus(p, bpm):
     wet = 0.9 * level / 127.0
     return {TP.S2TYPE: EF.PHASER, TP.S2K1: log_knob((300 + (0.003 + delay / 127.0 * 0.027) * 30000) * 1.5, 100, 5.64),
             TP.S2K2: clamp((100 + depth / 127.0 * 500) / 1200.0 / 3.0 * 127, 0, 127),
-            TP.S2K3: log_knob(synced or 0.0013 * rate * rate, 0.03, 8.06),
+            TP.S2K3: log_knob(synced or 0.0003177 * rate * rate, 0.03, 8.06),
             TP.S2MIX: clamp(127 * wet / (1.0 + wet), 0, 127), TP.S2X1: clamp(fb * 127, 0, 127)}
 
 
