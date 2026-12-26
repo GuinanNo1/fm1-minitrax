@@ -27,10 +27,21 @@ export function songParts(project) {
   }));
 }
 
+/** a drum pattern's steps with its recorded Pitch and Decay moves: locks, [micro-step, name, value] */
+function lockedSteps(pat) {
+  const steps = pat.steps.map((s) => ({ ...s, locks: [] }));
+  for (const name of ['pitch', 'decay']) {
+    for (const [pos, v] of Object.entries(pat.paramLocks?.[name] ?? {}).map(([p, v]) => [pyRound(p * 6), v]).sort((a, b) => a[0] - b[0])) {
+      steps[Math.floor(pos / 6)]?.locks.push([pos % 6, name, v]);
+    }
+  }
+  return steps;
+}
+
 function patternSteps(pat, warn) {
   const st = pat.settings;
   const a = Math.max(0, Math.min(st.playbackStart, st.playbackEnd)), b = Math.min(31, Math.max(st.playbackStart, st.playbackEnd));
-  const steps = pat.steps.slice(a, b + 1);
+  const steps = (pat.kind === 'drum' ? lockedSteps(pat) : pat.steps).slice(a, b + 1);
   if (st.direction === 1) steps.reverse();
   else if (st.direction === 2 || st.direction === 3) warn(`A pattern that plays ${st.direction === 2 ? 'ping-pong' : 'at random'} on the Circuit plays forwards here.`);
   return [steps, st.syncRate < 8 ? st.syncRate : 3];
@@ -97,6 +108,44 @@ function synthEvents(seq, scale, root, stats, n) {
 
 const hitBits = (s) => (s.micro ? s.micro.flatMap((on, i) => (on ? [i] : [])) : [0]);
 
+/** a drum's Pitch knob (64: as recorded) as a playback speed, as measured on a Circuit Tracks */
+const drumRate = (pitch) => 0.25 + 0.75 * clamp(pitch, 0, 127) / 64;
+const drumSemis = (pitch) => 12 * Math.log2(drumRate(pitch));
+// a drum's Decay knob: seconds to fall 30 dB (ct2mtx.py DECAY_S)
+const DECAY_S = [[0, 0.062], [8, 0.083], [16, 0.106], [24, 0.148], [32, 0.188], [40, 0.257], [48, 0.337], [56, 0.444], [64, 0.61],
+  [72, 0.778], [80, 1.078], [88, 1.381], [96, 1.8], [126, 4.9]];
+/** a drum's Decay knob as a kit key's (its fall to -60 dB: 1 ms x 2^(v x 13.29 / 127); 127 none) */
+function keyDecay(decay) {
+  if (decay >= 127) return 127;
+  const i = DECAY_S.findIndex(([b]) => decay <= b) || 1, [a, x] = DECAY_S[i - 1], [b, y] = DECAY_S[i];
+  return clamp(pyRound(127 / 13.2877124 * Math.log2(2000 * x * (y / x) ** ((decay - a) / (b - a)))), 1, 126);
+}
+
+/** the song's parts, each the four drum tracks' steps with what every hit plays: play, { slot, pitch, decay, id }. A
+ *  recorded knob move holds until the next one, across steps, patterns and scenes, as on the Circuit */
+function drumParts(project) {
+  const { ncs } = project, held = ncs.drumConfigs.slice(0, 4).map(({ pitch, decay }) => ({ pitch, decay }));
+  return songParts(project).map(({ chains, mutes }) => {
+    const seqs = chains.map((c, t) => chainSequence(ncs, t, c, () => {}));
+    const span = Math.max(...seqs.map(([s, r]) => s.length * SIXTEENTHS[r])) || 16;
+    return [0, 1, 2, 3].map((d) => {
+      const [seq, rate] = seqs[4 + d], run = seq.length * SIXTEENTHS[rate], muted = mutes >> (4 + d) & 1;
+      const now = muted ? { ...held[d] } : held[d];       // (silent here: its steps as its knobs stand)
+      let steps = [];
+      for (let k = !muted && run > 0 && run < span ? 2 : 1; k; k--) {   // (a run that loops: as its second time round)
+        steps = seq.map((s) => {
+          const first = hitBits(s)[0] ?? 0;
+          for (const [at, name, v] of s.locks) if (at <= first) now[name] = v;
+          const slot = s.drumChoice === 0xff ? project.defaultDrums[d] : s.drumChoice, { pitch, decay } = now;
+          for (const [, name, v] of s.locks) now[name] = v;
+          return { ...s, play: { slot, pitch, decay, id: `${slot},${pitch},${decay}` } };
+        });
+      }
+      return steps;
+    });
+  });
+}
+
 function drumEvents(seq, scale, keyOf, stats, n) {
   const evs = new Map();
   const on = seq.map((s, i) => i).filter((i) => seq[i].active);
@@ -113,7 +162,7 @@ function drumEvents(seq, scale, keyOf, stats, n) {
       nud = Math.min(12, pos - Math.floor(pos / 24) * 24);
       stats.hitsEarly++;
     }
-    const key = keyOf(s.drumChoice);
+    const key = keyOf(s.play);
     if (!key) {
       stats.hitsSilent++;
       if (!ev.notes.length && !ev.key) for (const [k, v] of evs) if (v === ev) { evs.delete(k); break; }
@@ -128,7 +177,7 @@ function drumEvents(seq, scale, keyOf, stats, n) {
   return evs;
 }
 
-function buildLayout(project, keyMaps, stats, warn) {
+function buildLayout(project, drums, keyMaps, stats, warn) {
   const { ncs } = project, root = ncs.scaleRoot % 12;
   const pats = TRACKS.map(() => []), seen = TRACKS.map(() => new Map()), scenes = [], song = [];
   const pattern = (t, length, scale, evs) => {
@@ -155,9 +204,9 @@ function buildLayout(project, keyMaps, stats, warn) {
     return true;
   };
   const events = (t, seq, scale, n) => (t < 4 ? synthEvents(seq, scale, root, stats, Math.max(1, n))
-    : drumEvents(seq, scale, (c) => keyMaps[t - 4].get(c) ?? 0, stats, Math.max(1, n)));
-  song: for (const part of songParts(project)) {
-    const seqs = part.chains.map((c, t) => chainSequence(ncs, t, c, warn));
+    : drumEvents(seq, scale, (p) => keyMaps[t - 4].get(p.id) ?? 0, stats, Math.max(1, n)));
+  song: for (const [i, part] of songParts(project).entries()) {
+    const seqs = part.chains.map((c, t) => chainSequence(ncs, t, c, warn)).map(([s, r], t) => [t < 4 ? s : drums[i][t - 4], r]);
     const span = Math.max(...seqs.map(([s, r]) => s.length * SIXTEENTHS[r]));
     if (seqs.every(([s]) => s.length <= LIMIT.STEPS)) {
       const slots = seqs.map(([s, r], t) => {
@@ -185,10 +234,10 @@ function buildLayout(project, keyMaps, stats, warn) {
 }
 
 /** the samples a project plays: [{ slot, hits, tracks, heard }], most played first. heard: the longest any hit
- *  sounds in seconds (a drum track plays one hit at a time, so its next hit cuts it), or null for all of it.
+ *  sounds, in seconds of the sample (one pitched up runs through more of it; a drum track plays one hit at a time, so its next hit cuts it), or null for all of it.
  *  inSong: some part of the song plays it, or would with its track unmuted (the others are never converted) */
 export function usedSamples(project) {
-  const { ncs } = project, use = new Map(), ms16 = 60000 / tempoOf(ncs) / 4, parts = songParts(project);
+  const { ncs } = project, use = new Map(), ms16 = 60000 / tempoOf(ncs) / 4, parts = songParts(project), drums = drumParts(project);
   const row = (slot) => { if (!use.has(slot)) use.set(slot, { slot, hits: 0, tracks: new Set(), heard: 0, sounded: false, inSong: false }); return use.get(slot); };
   for (let d = 0; d < 4; d++) {
     const def = project.defaultDrums[d];
@@ -199,28 +248,28 @@ export function usedSamples(project) {
     row(def);
     const hits = [];
     let at = 0;
-    for (let round = 0; round < 2; round++) for (const part of parts) {
+    for (let round = 0; round < 2; round++) for (const [i, part] of parts.entries()) {
       const seqs = part.chains.map((c, k) => chainSequence(ncs, k, c, () => {}));
       const span = Math.max(...seqs.map(([s, r]) => s.length * SIXTEENTHS[r])) || 16;
       const len = parts.length > 1 ? Math.ceil(span / 16) * 16 : span;
-      const [seq, rate] = seqs[4 + d], k = SIXTEENTHS[rate];
+      const seq = drums[i][d], k = SIXTEENTHS[seqs[4 + d][1]];
       for (let m = 0; seq.length && m * k < len; m++) {
         const s = seq[m % seq.length];
         if (!s.active) continue;
-        const slot = s.drumChoice === 0xff ? def : s.drumChoice;
+        const { slot, pitch } = s.play;
         row(slot).inSong = true;
         if (part.mutes >> (4 + d) & 1) continue;         // (a muted hit neither sounds nor cuts the one before)
-        for (const b of hitBits(s)) hits.push([(at + (m + b / 6) * k) * ms16, slot]);
+        for (const b of hitBits(s)) hits.push([(at + (m + b / 6) * k) * ms16, slot, drumRate(pitch)]);
       }
       at += len;
     }
-    hits.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    hits.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
     for (let i = 0; i < (hits.length ? Math.floor(hits.length / 2) + 1 : 0); i++) {
       if (!hits[i]) break;
       const r = row(hits[i][1]);
       r.sounded = true;
       if (r.heard === null) continue;
-      r.heard = i + 1 < hits.length ? Math.max(r.heard, (hits[i + 1][0] - hits[i][0]) / 1000) : null;
+      r.heard = i + 1 < hits.length ? Math.max(r.heard, (hits[i + 1][0] - hits[i][0]) / 1000 * hits[i][2]) : null;
     }
   }
   return [...use.values()].map((r) => ({ ...r, heard: r.sounded ? r.heard : null })).sort((a, b) => b.hits - a.hits);
@@ -271,38 +320,43 @@ export function projectScript(project, { sampleAt, sampleBase, peak = () => 1, s
   const dly = delay(fx.delayTime, fx.delaySync, fx.delayFeedback, fx.delayWidth, tempoOf(ncs));
   for (const [p, v] of [[TP.S1X1, RV_LUSH_S], [TP.CAMT, size], [TP.CTONE, decay], [TP.S1X2, damp]]) out.push(`param ${AUX_FX2 + 1} ${p} ${v}`);
   [TP.CAMT, TP.CTONE, TP.S1X1, TP.S1X2].forEach((p, i) => out.push(`param ${AUX_FX1 + 1} ${p} ${dly[i]}`));
-  const keyMaps = [];
+  // a key for each sample a track's hits play at each Pitch and Decay; key 1 its own sample, as most of its hits have it
+  const drums = drumParts(project), keyMaps = [];
+  const byPlay = (a, b) => b.hits - a.hits || a.slot - b.slot || a.pitch - b.pitch || a.decay - b.decay;
   for (let d = 0; d < 4; d++) {
-    const t = 5 + d, cfg = ncs.drumConfigs[d], def = project.defaultDrums[d], counts = new Map();
-    for (const pat of ncs.patterns[4 + d]) for (const s of pat.steps) if (s.active && s.drumChoice !== 0xff) counts.set(s.drumChoice, (counts.get(s.drumChoice) ?? 0) + 1);
-    const order = [def, ...[...counts].sort((a, b) => b[1] - a[1]).map(([c]) => c).filter((c) => c !== def)];
-    const km = new Map(), keys = [];
-    for (const slot of order) {
-      const at = sampleAt.get(slot);
-      if (at === undefined) continue;
-      if (keys.includes(at)) { km.set(slot, keys.indexOf(at) + 1); continue; }
-      if (keys.length >= LIMIT.KEYS) {
-        warn(`${TRACKS[4 + d]} plays more than ${LIMIT.KEYS} samples; the rest play its first one.`, true);
-        km.set(slot, 1);
-        continue;
-      }
-      keys.push(at);
-      km.set(slot, keys.length);
+    const t = 5 + d, cfg = ncs.drumConfigs[d], def = project.defaultDrums[d], plays = new Map();
+    for (const part of drums) for (const { active, play } of part[d]) if (active) {
+      if (!plays.has(play.id)) plays.set(play.id, { ...play, hits: 0 });
+      plays.get(play.id).hits++;
     }
-    km.set(0xff, km.get(def) ?? 0);
+    const all = [...plays.values()].sort(byPlay), own = all.find((p) => p.slot === def);
+    const order = [own ?? { slot: def, pitch: cfg.pitch, decay: cfg.decay, id: `${def},${cfg.pitch},${cfg.decay}`, hits: 0 }, ...all.filter((p) => p !== own)];
+    const km = new Map(), keys = [];
+    for (const p of order) {
+      const at = sampleAt.get(p.slot);
+      if (at === undefined) continue;                    // (left out: its hits are silent)
+      const key = { at, semis: clamp(pyRound(drumSemis(p.pitch)), -24, 24), decay: keyDecay(p.decay) };
+      const same = keys.findIndex((k) => k.at === at && k.semis === key.semis && k.decay === key.decay);
+      if (same >= 0) { km.set(p.id, same + 1); continue; }
+      if (keys.length < LIMIT.KEYS) { keys.push(key); km.set(p.id, keys.length); continue; }
+      let near = -1;                                     // the nearest of the same sample, else key 1
+      keys.forEach((k, i) => { if (k.at === at && (near < 0 || Math.abs(k.semis - key.semis) < Math.abs(keys[near].semis - key.semis))) near = i; });
+      km.set(p.id, Math.max(near, 0) + 1);
+      warn(`${TRACKS[4 + d]} plays more than ${LIMIT.KEYS} different sounds (samples, pitches and decays); the rest play ${near >= 0 ? 'at the nearest pitch' : 'its first one'}.`, true);
+    }
     keyMaps.push(km);
-    keys.forEach((at, k) => {
+    keys.forEach(({ at, semis, decay: fall }, k) => {
       const set = (p, v) => out.push(`param ${t} ${tpDrum(k, p)} ${v}`);
-      set(DP.MODEL, DM_SAMPLE); set(DP.K1, sampleBase + at); set(DP.K2, clamp(cfg.pitch, 0, 127));
+      set(DP.MODEL, DM_SAMPLE); set(DP.K1, sampleBase + at); set(DP.K2, 64 + semis);
       set(DP.VOLUME, dbVolume(cfg.level / 100 * peak(at))); set(DP.PAN, clamp(cfg.pan, 0, 127));
-      set(DP.DECAY, clamp(cfg.decay, 1, 127)); set(DP.MODE, PM_CHOKE1);
+      set(DP.DECAY, fall); set(DP.MODE, PM_CHOKE1);
     });
     for (let k = 0; k < LIMIT.KEYS; k++) {               // (every key, with a sample or not: the FX page shows the most)
       out.push(`param ${t} ${tpDrum(k, DP.SEND1)} ${send(fx.delaySends, 2 + d)}`, `param ${t} ${tpDrum(k, DP.SEND2)} ${send(fx.reverbSends, 2 + d)}`);
     }
     if (keys.length) out.push(`mtname ${t} ${(sampleName(def) || TRACKS[4 + d].toLowerCase()).replaceAll(' ', '_').slice(0, 11)}`);
   }
-  const lay = buildLayout(project, keyMaps, stats, warn);
+  const lay = buildLayout(project, drums, keyMaps, stats, warn);
   const swing = clamp(pyRound((ncs.swing - 50) * 3.3), -99, 99);
   lay.pats.forEach((list, t) => list.forEach(({ length, scale, steps }, i) => {
     const at = `${t + 1} ${i + 1}`;
