@@ -60,7 +60,7 @@ function chainSequence(ncs, t, [start, end], warn) {
 }
 
 const chance = (p) => (p >= 7 ? 0 : clamp(pyRound((p + 1) * 12.5), 1, 99));
-const newStep = () => ({ notes: [], vel: 0, len: 0, nudge: 0, cond: 0, key: 0, comp: 0, cval: 0 });
+const newStep = () => ({ notes: [], ties: [], vel: 0, len: 0, nudge: 0, cond: 0, key: 0, comp: 0, cval: 0 });
 const mod = (a, n) => ((a % n) + n) % n;
 
 function place(evs, posTicks, n) {
@@ -83,9 +83,36 @@ function keep4(notes, root) {            // the lowest, the highest, then the lo
   return [ms[0], ms[ms.length - 1], ...rest].sort((a, b) => a - b);
 }
 
+/** the notes a tie goes on into, by the pack's step: Map step -> Set of its notes. A tied note carries on into the same note
+ *  where it ends (or up to a step later), in the next pattern or scene too, so that one isn't struck again. Parts whose
+ *  track is muted hold nothing */
+export function tiedNotes(project) {
+  const { ncs } = project, into = new Map(), parts = songParts(project);
+  for (let t = 0; t < 4; t++) {
+    const held = new Map();                               // note -> where its tie ends
+    let at = 0;
+    for (let round = 0; round < 2; round++) for (const part of parts) {     // (the song goes round)
+      const seqs = part.chains.map((c, k) => chainSequence(ncs, k, c, () => {}));
+      const span = Math.max(...seqs.map(([s, r]) => s.length * SIXTEENTHS[r])) || 16, len = parts.length > 1 ? Math.ceil(span / 16) * 16 : span;
+      const [seq, rate] = seqs[t], k = SIXTEENTHS[rate];
+      if (part.mutes >> t & 1) held.clear();
+      else for (let m = 0; seq.length && m * k < len; m++) {
+        const s = seq[m % seq.length], on = s.notes.filter((x, i) => s.mask >> i & 1 && x.note > 0).sort((a, b) => a.delay - b.delay);
+        for (const x of on) {
+          const pos = at + (m + x.delay / 6) * k, end = held.get(x.note);
+          if (end !== undefined && pos > end - 0.01 && pos < end + k - 0.01) { if (!into.has(s)) into.set(s, new Set()); into.get(s).add(x.note); }
+          if (x.gate & 0x80) held.set(x.note, pos + (x.gate & 0x7f) / 6 * k); else held.delete(x.note);
+        }
+      }
+      at += len;
+    }
+  }
+  return into;
+}
+
 /** a synth or MIDI track's run of steps, each `scale` MiniTraxFM steps long, as MiniTraxFM steps (n in all). A Circuit
  *  step's notes each have a micro-step of their own: those at the same one go together */
-function synthEvents(seq, scale, root, stats, n) {
+function synthEvents(seq, scale, root, stats, n, tied) {
   const evs = new Map();
   seq.forEach((s, i) => {
     if (!s.mask) return;
@@ -101,6 +128,7 @@ function synthEvents(seq, scale, root, stats, n) {
         if (ev.notes.includes(m)) continue;
         if (ev.notes.length < LIMIT.NOTES) ev.notes.push(m); else stats.notesDropped++;
       }
+      for (const x of notes) { const m = midiNote(x.note, root); if (tied.get(s)?.has(x.note) && ev.notes.includes(m) && !ev.ties.includes(m)) ev.ties.push(m); }
       ev.vel = Math.max(ev.vel, ...notes.map((x) => x.velocity));
       const gate = Math.max(...notes.map((x) => x.gate & 0x7f)) + (notes.some((x) => x.gate & 0x80) ? 6 : 0);
       ev.len = Math.max(ev.len, lenCode(gate * 4 / 6 * scale));
@@ -206,6 +234,7 @@ function gridEvents(events, coarsest, n16, stats) {
 }
 
 function buildLayout(project, drums, keyMaps, stats, warn) {
+  const tied = tiedNotes(project);
   const { ncs } = project, root = ncs.scaleRoot % 12;
   const pats = TRACKS.map(() => []), seen = TRACKS.map(() => new Map()), scenes = [], song = [];
   const pattern = (t, length, scale, evs, straight = false) => {   // (straight: the swing leaves it alone)
@@ -231,7 +260,7 @@ function buildLayout(project, drums, keyMaps, stats, warn) {
     song.push({ scene: i, bars: clamp(bars, 1, 64) });
     return true;
   };
-  const events = (t, seq, scale, n, st) => (t < 4 ? synthEvents(seq, scale, root, st, n)
+  const events = (t, seq, scale, n, st) => (t < 4 ? synthEvents(seq, scale, root, st, n, tied)
     : drumEvents(seq, scale, (p) => keyMaps[t - 4].get(p.id) ?? 0, st, n));
   // (swing moves a sixteenth's steps, not an eighth's or longer, nor a triplet's)
   const gridded = (t, seq, k, coarsest, n16) => {
@@ -425,6 +454,7 @@ export function projectScript(project, { sampleAt, sampleBase, peak = () => 1, f
       if (t < 4) {
         if (!e.notes.length) continue;
         out.push(`mtstep ${at} ${st + 1} ${e.len || 2} ${e.vel || 100} ${e.nudge} ${e.notes.join(' ')}`);
+        if (e.ties.length) out.push(`mttie ${at} ${st + 1} ${e.ties.join(' ')}`);
       } else out.push(`mtkit ${at} ${st + 1} ${e.key} ${e.vel} ${e.nudge} ${e.comp} ${e.cval}`);
       if (e.cond) out.push(`mtcond ${at} ${st + 1} ${e.cond}`);
     }
