@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
-// The FM-1 on the page: the firmware (firmware.wasm) in an AudioWorklet, with the card's files in its pretend card.
-// In: load { wasm, files, slot, cardMB }, buttons, keys (masks), enc { role, n }, master. Out: ready, failed, frame (screen, lights).
+// The FM-1 on the page: the firmware (firmware.wasm) in an AudioWorklet, with the card's files in its pretend
+// card, or (the standard firmware) a .mtx file's parts loaded.
+// In: load { wasm, files, bank, backup, slot, cardMB }, buttons, keys (masks), enc { role, n }, master. Out: ready, failed, frame (screen, lights).
+import { putBank } from './firmware.js';
+
 class Player extends AudioWorkletProcessor {
   constructor() {
     super();
@@ -17,7 +20,7 @@ class Player extends AudioWorkletProcessor {
     };
   }
 
-  async load({ wasm, files, slot, cardMB, master }) {
+  async load({ wasm, files = [], bank, backup, slot, cardMB, master }) {
     this.ex = null;
     let memory;
     const wasi = {
@@ -38,14 +41,19 @@ class Player extends AudioWorkletProcessor {
     ex._initialize?.();
     const bytes = (d) => { const p = ex.web_alloc(d.length); if (!p) throw new Error('not enough memory'); new Uint8Array(memory.buffer, p, d.length).set(d); return p; };
     const text = (s) => Uint8Array.from(`${s}\0`, (c) => c.charCodeAt(0));      // (no TextEncoder in a worklet; paths are ASCII)
-    if (ex.web_card_new(cardMB * 2048)) throw new Error('the pretend card could not be made');
+    if (ex.web_card_new?.(cardMB * 2048)) throw new Error('the pretend card could not be made');
     for (const f of files) {
       const n = bytes(text(f.path)), d = bytes(f.data), rc = ex.web_card_put(n, d, f.data.length);
       ex.web_free(n); ex.web_free(d);
       if (rc) throw new Error(`${f.path} did not go on the pretend card (${rc})`);
     }
+    if (bank) putBank(ex, bank);
     ex.web_master(master);
     ex.web_boot();
+    if (backup) {
+      new Uint8Array(memory.buffer, ex.web_backup_buf(), backup.length).set(backup);
+      if (ex.web_backup_restore(backup.length)) throw new Error('the firmware could not take the song');
+    }
     const run = (line) => { new Uint8Array(memory.buffer, ex.conv_buf(), line.length + 1).set(text(line)); return ex.conv_cmd(); };
     run('wait 600');
     if (!run(`projload ${slot}`)) throw new Error('the firmware could not open the song');

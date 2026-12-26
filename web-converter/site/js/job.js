@@ -23,12 +23,6 @@ export const cardBytes = (frames) => packed(frames) + 512;         // (its file:
 export const whole = (frames) => packed(frames) <= WHOLE;
 const sectors = (frames) => Math.ceil((HEAD + packed(frames)) / SECTOR);
 
-/** the built-in-memory version's bytes for a sample: 22,050 Hz, 4 bits, in blocks of 128 */
-export function bankBytes(frames, rate) {
-  const n = Math.round(frames * 22050 / rate);
-  return Math.ceil(n / 128) * 4 + Math.floor((Math.floor((n + 1) / 2) + 3) / 4) * 4;
-}
-
 /** the FM-1's own memory with these samples in: { sectors, streamed: how many play on from the card } */
 export function starts(list) {
   const short = list.filter((s) => whole(s.length)).map((s) => sectors(s.length)).sort((a, b) => a - b);
@@ -70,7 +64,7 @@ function pack4(wav) {
 }
 
 /** converts a song. -> { files: [{ path, data }] for the card, report } */
-export async function convertSong(pack, project, wasm, { choice, trim, slot = 1 } = {}) {
+export async function convertSong(pack, project, wasm, { choice, trim, slot = 1, loop, midi } = {}) {
   const rows = await songSamples(pack, project, { choice, trim });
   const on = rows.filter((r) => r.on), list = on.slice(0, LIMIT.SAMPLES), over = on.slice(LIMIT.SAMPLES);   // (over: the least played)
   const folder = safe(pack.name), at = new Map(list.map((s, i) => [s.slot, i]));
@@ -82,7 +76,7 @@ export async function convertSong(pack, project, wasm, { choice, trim, slot = 1 
   const bytes = samples.reduce((n, f) => n + f.data.length, 0), memory = starts(list);
   const fw = await Firmware.start(wasm, { cardMB: Math.max(64, Math.ceil(bytes / 1048576) + 32), files: samples });
   fw.run('wait 500');
-  const script = projectScript(project, { sampleAt: at, sampleBase: SAMPLE_BASE, sampleName: (n) => pack.sampleNames[n] ?? '' });
+  const script = projectScript(project, { sampleAt: at, sampleBase: SAMPLE_BASE, sampleName: (n) => pack.sampleNames[n] ?? '', loop, midi });
   const [clear, ...lines] = script.lines;
   for (const l of [clear, ...samples.map((f, i) => `cardname ${i + 1} ${f.path}`), ...lines]) fw.run(l);
   const said = fw.run(`projsave ${slot} ${safe(project.name, 11)}`);

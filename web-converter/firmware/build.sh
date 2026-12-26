@@ -1,9 +1,9 @@
 #!/bin/sh
 # SPDX-License-Identifier: MPL-2.0
-# The converter page's firmware: MiniTraxFM's card build for the browser with converter_web.c in place of emu_web.c.
+# The converter page's firmware: MiniTraxFM's two builds, standard and card (SD), for the browser with converter_web.c in place of emu_web.c.
 #   firmware/build.sh FIRMWARE_CHECKOUT      (a checkout of the card build's branch, its submodules there; emcc on PATH)
-# The build itself is the checkout's own (./build.sh --card --web), run with an emcc that hands it converter_web.c, so
-# its flags stay the firmware's. Nothing in the checkout's sources changes. Out: ../site/firmware.wasm, firmware.json.
+# The build itself is the checkout's own (./build.sh [--card] --web), run with an emcc that hands it converter_web.c, so
+# its flags stay the firmware's. Nothing in the checkout's sources changes. Out: ../site/standard.wasm, firmware.wasm (card), firmware.json.
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 FW=$(cd "${1:?usage: build.sh FIRMWARE_CHECKOUT}" && pwd)
@@ -22,10 +22,13 @@ done
 exec "$EMCC" "\${args[@]}"
 SH
 chmod +x "$SHIM/emcc"
-(cd "$FW" && PATH="$SHIM:$PATH" ./build.sh --card --web)
 mkdir -p "$HERE/../site"
+(cd "$FW" && PATH="$SHIM:$PATH" ./build.sh --web)
+cp "$FW/app/build/emu/app.wasm" "$HERE/../site/standard.wasm"
+(cd "$FW" && PATH="$SHIM:$PATH" ./build.sh --card --web)
 cp "$FW/app/build/emu/app.wasm" "$HERE/../site/firmware.wasm"
 cp "$FW/app/web/card_samples/csp.js" "$HERE/../site/js/vendor/csp.js"      # (the sample packer: the bytes the firmware makes)
+sed -e '/^import .*fm1ports/d' "$FW/app/web/samples/loom_samples.js" > "$HERE/../site/js/vendor/loom_samples.js"      # (the sample bank's layout)
 printf '{"commit": "%s", "branch": "%s", "built": "%s"}\n' "$(git -C "$FW" rev-parse --short HEAD)" \
   "${FW_BRANCH:-claude/project-thread-8q5ux4}" "$(date -u +%Y-%m-%dT%H:%MZ)" > "$HERE/../site/firmware.json"
-ls -l "$HERE/../site/firmware.wasm"
+ls -l "$HERE/../site/"*.wasm

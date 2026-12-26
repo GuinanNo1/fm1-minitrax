@@ -1,9 +1,23 @@
 // SPDX-License-Identifier: MPL-2.0
-// MiniTraxFM itself in WebAssembly (firmware/converter_web.c), with a card in memory: the converter hands it the
-// samples and the commands, and it saves the song in its own format. Runs in a worker, or in node for the tests.
+// MiniTraxFM itself in WebAssembly (firmware/converter_web.c), with a card in memory (the card build)
+// or its samples in its own flash (the standard build): the converter hands it the samples and the commands, and it saves the song in its own format. Runs in a worker, or in node for the tests.
+
+/** the standard build's samples (vendor/loom_samples.js userBank's image) into its flash, before it starts */
+export function putBank(ex, bank) {
+  const area = new Uint8Array(ex.memory.buffer, ex.web_data(), ex.web_data_len()), base = ex.web_data_base();
+  let v = 0;
+  for (const [at, size] of BANK_WINDOWS) {
+    if (at < base || at - base + size > area.length) throw new Error('this firmware has no room for the samples');
+    area.fill(0xff, at - base, at - base + size);
+    area.set(bank.subarray(v, v + size), at - base);
+    v += size;
+  }
+  if (v < bank.length) throw new Error('more samples than the FM-1 has room for');
+}
+const BANK_WINDOWS = [[0xC1000, 0x1B000], [0xE5000, 0x17000]];      // (app/dsp/sample.h SMP_REG0, 1)
 
 export class Firmware {
-  static async start(wasm, { cardMB = 64, files = [], store = [] } = {}) {
+  static async start(wasm, { cardMB = 64, files = [], store = [], bank = null, backup = null } = {}) {
     const f = new Firmware();
     f.text = '';
     const mem = () => new DataView(f.ex.memory.buffer);
@@ -26,12 +40,16 @@ export class Firmware {
     const { instance } = await WebAssembly.instantiate(wasm, { wasi_snapshot_preview1: stub, env: new Proxy({}, { get: () => () => 0 }) });
     f.ex = instance.exports;
     f.ex._initialize?.();
-    const rc = f.ex.web_card_new(cardMB * 2048);
-    if (rc) throw new Error(`the pretend card could not be made (${rc})`);
+    if (f.ex.web_card_new) {
+      const rc = f.ex.web_card_new(cardMB * 2048);
+      if (rc) throw new Error(`the pretend card could not be made (${rc})`);
+    }
+    if (bank) putBank(f.ex, bank);
     for (const x of files) f.put(x.path, x.data);
     for (const [i, d] of store.entries()) if (d) { new Uint8Array(f.ex.memory.buffer, f.ex.web_store(i), d.length).set(d); f.ex.web_store_set_len(i, d.length); }
     f.ex.web_master(4096);
     f.ex.web_boot();
+    if (backup) f.restore(backup);
     return f;
   }
 
@@ -67,6 +85,28 @@ export class Firmware {
       const n = this.ex.web_store_len(i);
       return n < 0 ? null : new Uint8Array(this.ex.memory.buffer, this.ex.web_store(i), n).slice();
     });
+  }
+
+  /** the standard build's projects as its backup over USB has them */
+  backup() {
+    const n = this.ex.web_backup_make();
+    if (!n) throw new Error('the firmware could not make the file');
+    return new Uint8Array(this.ex.memory.buffer, this.ex.web_backup_buf(), n).slice();
+  }
+
+  /** the standard build's project slot k (from 1): its name, null when it is empty */
+  project(k) {
+    if (!this.ex.conv_project(k)) return null;
+    const b = new Uint8Array(this.ex.memory.buffer, this.ex.conv_buf(), 64);
+    return new TextDecoder().decode(b.slice(0, b.indexOf(0))).trim();
+  }
+
+  /** a backup put back, as the FM-1 does once its question is answered */
+  restore(backup) {
+    if (backup.length > this.ex.web_backup_max()) throw new Error('too large for a MiniTraxFM backup');
+    new Uint8Array(this.ex.memory.buffer, this.ex.web_backup_buf(), backup.length).set(backup);
+    const rc = this.ex.web_backup_restore(backup.length);
+    if (rc) throw new Error(rc === 3 ? 'it is not a backup this MiniTraxFM can read' : 'the file is damaged');
   }
 
   file(path) {

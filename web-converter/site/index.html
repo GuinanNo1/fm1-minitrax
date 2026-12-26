@@ -4,16 +4,16 @@
 <head>
 <meta charset="utf-8">
 <title>Circuit2FM1 converter</title>
-<meta name="claude:search" content="A converter that turns a song from a Novation Circuit Tracks pack into a MiniTraxFM project for the M-VAVE FM-1. You open a pack, pick a song, listen to its samples and choose which to keep, see how much memory it needs, play it on an FM-1 emulator on the page, and download the files for an SD card or USB stick. Numbered steps in a plain light or dark layout, like the RosettaGM converters.">
+<meta name="claude:search" content="A converter that turns a song from a Novation Circuit Tracks pack into a MiniTraxFM project for the M-VAVE FM-1. You open a pack, pick a song, listen to its samples and choose which to keep, see how much memory it needs, play it on an FM-1 emulator on the page, and download it for the standard firmware (a .mtx file loaded over USB) or for the SD version (files for an SD card or USB stick). Numbered steps in a plain light or dark layout, like the RosettaGM converters.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="page.css">
 </head>
-<body class="simple">
+<body class="simple is-standard">
 <header class="wrap">
   <h1>Circuit2FM1 <span>Circuit Tracks songs on the FM-1</span></h1>
-  <p class="lede">Open a Circuit Tracks pack, pick a song, and play it on MiniTraxFM below. The page runs the real firmware, so what it saves is what an FM-1 with a card would open.</p>
-  <p class="alpha">Test build. Its card files have only been tried in the emulator, not on an FM-1, and the card format may still change.</p>
+  <p class="lede">Open a Circuit Tracks pack, pick a song, and play it on MiniTraxFM below. The page runs the real firmware, so what it saves is what your FM-1 would open.</p>
+  <p class="alpha">Test build. Its files have only been tried in the emulator so far, not on an FM-1.</p>
 </header>
 <main class="wrap">
   <section>
@@ -24,6 +24,11 @@
       <span>A .circuittrackspack from Novation Components. It stays in your browser; nothing is uploaded.</span>
     </label>
     <p class="status" id="packinfo" role="status"></p>
+    <fieldset class="versions" id="version">
+      <legend>MiniTraxFM version on your FM-1</legend>
+      <label><input type="radio" name="version" value="standard" checked> <span><b>Standard</b> Three songs in the FM-1's own memory, loaded over USB. Long samples may not fit.</span></label>
+      <label><input type="radio" name="version" value="sd"> <span><b>SD</b> Up to 16 songs on a card or USB stick, with their samples at full length.</span></label>
+    </fieldset>
   </section>
 
   <section id="s-song" hidden>
@@ -34,9 +39,20 @@
   <section id="s-size" hidden>
     <div class="head"><h2>3. Check what it needs</h2>
       <label class="check"><input type="checkbox" id="advanced"> Advanced</label></div>
+    <div class="standard slots" id="places" role="group" aria-label="The FM-1's three projects"></div>
+    <details class="standard" id="keep"><summary>Keep what's on your FM-1</summary>
+      <p class="hint">Loading a song file replaces the projects, presets and samples on the FM-1. To add a song instead, save what's there with <b>Save to a file</b> on the Load a song page, then open that file here.</p>
+      <div class="row"><label class="btn file" for="basefile">Open a .mtx file</label><input type="file" id="basefile" accept=".mtx" class="away">
+        <button class="btn" id="baseoff" type="button" hidden>Don't keep it</button></div>
+      <p class="status" id="baseinfo" role="status"></p>
+    </details>
     <div class="meters" id="meters"></div>
-    <div class="adv field">
-      <label class="check"><input type="checkbox" id="trim"> Cut each sample where the song stops hearing it</label>
+    <div class="sounds" id="sounds" hidden></div>
+    <div class="adv options">
+      <label class="check"><input type="checkbox" id="loop" checked> Loop the song</label>
+      <label class="check sd"><input type="checkbox" id="trim"> Cut each sample where the song stops hearing it</label>
+      <label class="check standard"><input type="checkbox" id="standins" checked> Play a built-in drum for one that doesn't fit</label>
+      <label class="field standard" for="rate">Sample quality <select id="rate"><option value="22050">22 kHz</option><option value="16000">16 kHz, a quarter less room</option><option value="11025">11 kHz, half the room</option></select></label>
     </div>
     <h3>Samples this song plays</h3>
     <ul class="samples" id="samples"></ul>
@@ -54,10 +70,23 @@
       <canvas width="240" height="240" role="img" aria-label="The FM-1's screen"></canvas>
       <div class="controls" role="group" aria-label="The FM-1's panel"></div>
     </div></div>
-    <p class="hint">Click the buttons and keys, and drag the knobs up or down. Samples come from a pretend card in this page.</p>
+    <p class="hint">Click the buttons and keys, and drag the knobs up or down. This is the version you picked in step 1, with the same files.</p>
   </section>
 
-  <section id="s-card" hidden>
+  <section class="standard" id="s-usb" hidden>
+    <h2>5. Load it onto the FM-1</h2>
+    <div class="row"><button class="btn primary" id="savemtx" type="button">Download .mtx file</button></div>
+    <p class="status" id="mtxstate" role="status"></p>
+    <ol class="hint">
+      <li>Connect the FM-1 by USB and stop it.</li>
+      <li>Open <b>Load a song (standard).html</b> from the MiniTraxFM test package, in Chrome or Edge, and choose the file.</li>
+      <li>When the FM-1 asks, press SEL. When the page says Done, press PLAY.</li>
+    </ol>
+    <p class="hint" id="replaces"></p>
+    <p class="hint">The FM-1 needs the MiniTraxFM standard test package of 26 December 2026 or later. Older ones don't have the Circuit synth engine.</p>
+  </section>
+
+  <section class="sd" id="s-card" hidden>
     <h2>5. Put it on a card or USB stick</h2>
     <div class="row">
       <label class="field" for="slot">Project slot <select id="slot"></select></label>

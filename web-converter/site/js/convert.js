@@ -8,7 +8,6 @@ import { reverb, reverbSend, delay } from './fx.js';
 
 export const TRACKS = ['Synth 1', 'Synth 2', 'MIDI 1', 'MIDI 2', 'Drum 1', 'Drum 2', 'Drum 3', 'Drum 4'];
 const SIXTEENTHS = [1 / 3, 0.5, 2 / 3, 1, 4 / 3, 2, 8 / 3, 4];
-const SCALE = [TS.HALF, TS.HALF, TS.X1, TS.X1, TS.X1, TS.X2, TS.X2, TS.X4];
 const RATE_NAME = ['1/32T', '1/32', '1/16T', '1/16', '1/8T', '1/8', '1/4T', '1/4'];
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const tempoOf = (ncs) => clamp(ncs.tempo, 40, 240);
@@ -43,7 +42,8 @@ function patternSteps(pat, warn) {
   const a = Math.max(0, Math.min(st.playbackStart, st.playbackEnd)), b = Math.min(31, Math.max(st.playbackStart, st.playbackEnd));
   const steps = (pat.kind === 'drum' ? lockedSteps(pat) : pat.steps).slice(a, b + 1);
   if (st.direction === 1) steps.reverse();
-  else if (st.direction === 2 || st.direction === 3) warn(`A pattern that plays ${st.direction === 2 ? 'ping-pong' : 'at random'} on the Circuit plays forwards here.`);
+  else if (st.direction === 2) steps.push(...steps.slice(1, -1).reverse());       // (there and back, the ends once)
+  else if (st.direction === 3) warn('A pattern that plays at random on the Circuit plays forwards here.');
   return [steps, st.syncRate < 8 ? st.syncRate : 3];
 }
 
@@ -233,25 +233,29 @@ function buildLayout(project, drums, keyMaps, stats, warn) {
   };
   const events = (t, seq, scale, n, st) => (t < 4 ? synthEvents(seq, scale, root, st, n)
     : drumEvents(seq, scale, (p) => keyMaps[t - 4].get(p.id) ?? 0, st, n));
-  const gridded = (t, seq, k, coarsest, n16) => {        // (swing moves a sixteenth's steps, not an eighth's or longer)
+  // (swing moves a sixteenth's steps, not an eighth's or longer, nor a triplet's)
+  const gridded = (t, seq, k, coarsest, n16) => {
     const { n, scale, evs } = gridEvents((g, steps, st) => events(t, seq, k / g, steps, st), coarsest, n16, stats);
-    return pattern(t, n, scale, evs, k >= 2);
+    return pattern(t, n, scale, evs, k >= 2 || k * 2 % 1 > 0);
   };
+  // a run at a triplet rate goes on a straight grid, each step with its own nudge: as often as it takes to end on one
+  const triplet = (r) => r % 2 === 0, grid = (k) => (k >= 2 ? 2 : k >= 1 ? 1 : 0.5);
+  const turns = (len, r) => (triplet(r) ? [1, 2, 3].find((n) => { const x = len * n * SIXTEENTHS[r]; return Math.abs(x - Math.round(x)) < 1e-6; }) : 1);
   song: for (const [i, part] of songParts(project).entries()) {
     const seqs = part.chains.map((c, t) => chainSequence(ncs, t, c, warn)).map(([s, r], t) => [t < 4 ? s : drums[i][t - 4], r]);
     const span = Math.max(...seqs.map(([s, r]) => s.length * SIXTEENTHS[r]));
-    if (seqs.every(([s]) => s.length <= LIMIT.STEPS)) {
+    if (part.chains.some((_, t) => seqs[t][1] === 0 && seqs[t][0].some((s) => (t < 4 ? s.mask : s.active)))) warn('Notes at the rate 1/32T come faster than the FM-1 can space them, so some move or drop out.');
+    if (seqs.every(([s, r]) => s.length <= LIMIT.STEPS && (!triplet(r) || s.length * turns(s.length, r) * SIXTEENTHS[r] <= LIMIT.STEPS / 2))) {
       const slots = seqs.map(([s, r], t) => {
         const n = Math.max(1, s.length), k = SIXTEENTHS[r];
-        if (r % 2) return gridded(t, s, k, k, n * k);
-        warn(`${TRACKS[t]}: the triplet rate ${RATE_NAME[r]} plays straight.`);
-        return pattern(t, n, SCALE[r], events(t, s, 1, n, stats));
+        if (!triplet(r)) return gridded(t, s, k, k, n * k);
+        const m = turns(n, r);
+        return gridded(t, Array.from({ length: m }, () => s).flat(), k, grid(k), Math.round(n * m * k));
       });
       if (!scene(slots, part.mutes, Math.ceil(span / 16))) break;
       continue;
     }
     // longer than a pattern can be: everything on sixteenths in 4-bar blocks, each track looping its own run
-    seqs.forEach(([, r], t) => { if (r % 2 === 0) warn(`${TRACKS[t]}: the triplet rate ${RATE_NAME[r]} is set on sixteenths.`); });
     for (let bk = 0; bk < Math.ceil(span / 64); bk++) {
       const n16 = Math.min(64, Math.ceil(span - bk * 64));
       const slots = seqs.map(([s, r], t) => {
@@ -259,7 +263,7 @@ function buildLayout(project, drums, keyMaps, stats, warn) {
         if (!s.length) return pattern(t, n16, TS.X1, new Map());
         const m0 = Math.ceil(bk * 64 / k - 1e-9), m1 = Math.ceil((bk * 64 + n16) / k - 1e-9), sub = [];
         for (let m = m0; m < m1; m++) sub.push(s[m % s.length]);
-        return gridded(t, sub, k, 1, n16);
+        return gridded(t, sub, k, triplet(r) ? Math.min(1, grid(k)) : 1, n16);
       });
       if (!scene(slots, part.mutes, Math.ceil(n16 / 16))) break song;
     }
@@ -267,10 +271,28 @@ function buildLayout(project, drums, keyMaps, stats, warn) {
   return { pats, scenes, song };
 }
 
+/** pack slot -> the part of a semitone its Pitch asks for past a whole one, at the pitch most of its hits have. A kit
+ *  key tunes in whole semitones, so the standard version's copy of the sample is made that much off */
+export function fineTunes(projects) {
+  const by = new Map();
+  for (const project of projects) for (const part of drumParts(project)) for (const { active, play } of part.flat()) if (active) {
+    if (!by.has(play.slot)) by.set(play.slot, new Map());
+    const m = by.get(play.slot);
+    m.set(play.pitch, (m.get(play.pitch) ?? 0) + 1);
+  }
+  return new Map([...by].map(([slot, m]) => {
+    const [[pitch]] = [...m].sort((a, b) => b[1] - a[1] || Math.abs(a[0] - 64) - Math.abs(b[0] - 64)), st = drumSemis(pitch);
+    return [slot, st - pyRound(st)];
+  }));
+}
+
 /** the samples a project plays: [{ slot, hits, tracks, heard }], most played first. heard: the longest any hit
  *  sounds, in seconds of the sample (one pitched up runs through more of it; a drum track plays one hit at a time, so its next hit cuts it), or null for all of it.
  *  inSong: some part of the song plays it, or would with its track unmuted (the others are never converted) */
-export function usedSamples(project) {
+export function usedSamples(project) { return sampleRows(project).sort((a, b) => b.hits - a.hits); }
+
+/** the same in the order the tracks' patterns name them */
+export function sampleRows(project) {
   const { ncs } = project, use = new Map(), ms16 = 60000 / tempoOf(ncs) / 4, parts = songParts(project), drums = drumParts(project);
   const row = (slot) => { if (!use.has(slot)) use.set(slot, { slot, hits: 0, tracks: new Set(), heard: 0, sounded: false, inSong: false }); return use.get(slot); };
   for (let d = 0; d < 4; d++) {
@@ -306,7 +328,7 @@ export function usedSamples(project) {
       r.heard = i + 1 < hits.length ? Math.max(r.heard, (hits[i + 1][0] - hits[i][0]) / 1000 * hits[i][2]) : null;
     }
   }
-  return [...use.values()].map((r) => ({ ...r, heard: r.sounded ? r.heard : null })).sort((a, b) => b.hits - a.hits);
+  return [...use.values()].map((r) => ({ ...r, heard: r.sounded ? r.heard : null }));
 }
 
 /** a mixer level as a track's LEVEL, whose gain is (v / 100) cubed: the gain level / 100, as the drums' are taken */
@@ -318,8 +340,10 @@ const word = (s) => s.trim().replace(/\s+/g, '_').replace(/[^\x21-\x7e]/g, '').s
 
 /** the commands that make the project the firmware's open one.
  *  sampleAt: pack slot -> the sample's place in the project (0 ..), absent when it is left out
- *  sampleBase: the firmware's sample number for place 0; peak(place): its gain back, when the stored one is normalised */
-export function projectScript(project, { sampleAt, sampleBase, peak = () => 1, sampleName = () => '' }) {
+ *  sampleBase: the firmware's sample number for place 0; peak(place): its gain back, when the stored one is normalised;
+ *  fine(slot): the part of a semitone the stored one is already tuned (fineTunes);
+ *  loop: the song starts again at its end; midi: for MIDI 1 and 2, { name, params: [[number, value]] } in place of the plain sound */
+export function projectScript(project, { sampleAt, sampleBase, peak = () => 1, fine = () => 0, sampleName = () => '', loop = true, midi = [] }) {
   const { ncs } = project, fx = ncs.fx, warnings = [], out = [];
   const warn = (text, strong = false) => { if (!warnings.some((w) => w.text === text)) warnings.push({ text, strong }); };
   const stats = newStats();
@@ -334,6 +358,13 @@ export function projectScript(project, { sampleAt, sampleBase, peak = () => 1, s
   for (let t = 2; t < 4; t++) {
     const notes = ncs.patterns[t].flatMap((p) => p.steps.flatMap((s) => s.notes.filter((_, k) => s.mask >> k & 1).map((n) => n.note)));
     if (!notes.length) continue;
+    if (midi[t - 2]) {
+      const { name, params } = midi[t - 2];
+      for (const [p, v] of params) out.push(`param ${t + 1} ${p} ${v}`);
+      out.push(`mtname ${t + 1} ${word(name).toLowerCase()}`);
+      sounds.push({ track: t, name });
+      continue;
+    }
     const low = notes.reduce((a, b) => a + b, 0) / notes.length - 12 < 52;
     out.push(`param ${t + 1} ${TP.VMODE} ${low ? VM.MONO : VM.POLY}`, `param ${t + 1} ${TP.CUT} ${low ? 70 : 96}`, `param ${t + 1} ${TP.E3} 1`,
       `mtname ${t + 1} ${low ? 'bass' : 'poly'}`);
@@ -364,7 +395,7 @@ export function projectScript(project, { sampleAt, sampleBase, peak = () => 1, s
     for (const p of order) {
       const at = sampleAt.get(p.slot);
       if (at === undefined) continue;                    // (left out: its hits are silent)
-      const key = { at, semis: clamp(pyRound(drumSemis(p.pitch)), -24, 24), decay: keyDecay(p.decay) };
+      const key = { at, semis: clamp(pyRound(drumSemis(p.pitch) - fine(p.slot)), -24, 24), decay: keyDecay(p.decay) };
       const same = keys.findIndex((k) => k.at === at && k.semis === key.semis && k.decay === key.decay);
       if (same >= 0) { km.set(p.id, same + 1); continue; }
       if (keys.length < LIMIT.KEYS) { keys.push(key); km.set(p.id, keys.length); continue; }
@@ -400,7 +431,7 @@ export function projectScript(project, { sampleAt, sampleBase, peak = () => 1, s
   }));
   lay.scenes.forEach((s, i) => out.push(`mtscene ${i + 1} ${s.slots.map((p) => p + 1).join(' ')}${s.mutes ? ` ${s.mutes}` : ''}`));
   if (lay.song.length > 1) {
-    out.push(`mtsong ${lay.song.length} 1`);
+    out.push(`mtsong ${lay.song.length} ${loop ? 1 : 0}`);
     lay.song.forEach((s, i) => out.push(`mtslot ${i + 1} ${s.scene + 1} ${s.bars}`));
   }
   out.push('mtstart 1');

@@ -16,8 +16,8 @@ export class Player {
     this.controls();
   }
 
-  /** the card's files into a fresh FM-1, the song in slot open. Call it from a click (sound needs one) */
-  async load({ wasm, files, slot, cardMB }) {
+  /** a fresh FM-1 with the card's files, or (standard) a .mtx file's parts, the song in slot open. Call it from a click (sound needs one) */
+  async load({ wasm, files, bank, backup, slot, cardMB }) {
     if (!this.ctx) {
       this.ctx = new AudioContext({ sampleRate: RATE });
       this.ready = this.ctx.audioWorklet.addModule(new URL('./player-worklet.js', import.meta.url));
@@ -34,7 +34,7 @@ export class Player {
         else if (m.type === 'frame' && node === this.node) this.frame(m);
       };
       node.onprocessorerror = () => bad(new Error('the emulator stopped'));
-      node.port.postMessage({ type: 'load', wasm, files, slot, cardMB, master: this.master });
+      node.port.postMessage({ type: 'load', wasm, files, bank, backup, slot, cardMB, master: this.master });
     });
   }
 

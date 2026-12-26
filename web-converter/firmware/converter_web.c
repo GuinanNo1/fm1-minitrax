@@ -3,7 +3,8 @@
  * so the page converts a song with the firmware's own code and plays it in the same instance:
  *   conv_cmd     one line of a host script (app/host.c's commands: mtclear, param, mtpat, cardname, projsave ...)
  *   conv_file    a file of the card in memory, to read back what the firmware wrote on it
- * What the commands print goes out through WASI's fd_write, which the page collects. Built by build.sh here. */
+ * The standard build (no card) has no conv_file: its samples go in its data area (web_data) before web_boot, its songs
+ * come out as a backup (web_backup_make). What the commands print goes out through WASI's fd_write, which the page collects. Built by build.sh here. */
 #include "emu_web.c"
 
 #define CONV __attribute__((used, visibility("default")))
@@ -37,13 +38,19 @@ CONV int conv_cmd(void)
 /* what plays: the slots that hold a sample (bits), and the drum tracks left silent (bits: engine.c NDL kits at once) */
 CONV uint32_t conv_loaded(void)
 {
+#if !FM1B_SD
+    const int n = smp_user_slots();                /* (the bank's, in order) */
+    return n >= 32 ? ~0u : (1u << n) - 1u;
+#else
     uint32_t m = 0;
     for (int j = 0; j < CS_NTAB && j < 32; j++)
         m |= cse_slot[j] ? 1u << j : 0u;
     return m;
+#endif
 }
 CONV uint32_t conv_kits_silent(void) { return eng_kit_silent; }
 
+#if FM1B_SD
 /* a file of the card into a new buffer (web_free frees it): its address, its length in conv_file_len; 0 not there */
 static uint32_t conv_len;
 CONV uint32_t conv_file_len(void) { return conv_len; }
@@ -90,3 +97,56 @@ CONV int conv_dir(const char *path)
     f_closedir(&dir);
     return k;
 }
+#endif
+
+#if !FM1B_SD
+/* the user samples (bits) the open project plays, for a song put beside others: its engines, its kits' keys, and with a
+ * lock on a sample number (its values not followed) every one */
+enum { WT_BUILTIN = 9 };                       /* (synth.c WT_NTABLE: the tables after them are the user's) */
+static uint32_t conv_bit(int v) { return v >= SMP_NFROWS && v < SMP_NFROWS + 32 ? 1u << (v - SMP_NFROWS) : 0u; }
+CONV uint32_t conv_refs(void)
+{
+    uint32_t m = 0;
+    for (int t = 0; t < NTRK; t++) {
+        const uint8_t *p = proj.trk[t].par;
+        if (p[TP_ENGINE] == EG_SAMPLE || p[TP_ENGINE] == EG_SLICE)
+            m |= conv_bit(p[TP_E1]);
+        else if ((p[TP_ENGINE] == EG_JACQUARD && p[TP_E1] >= WT_BUILTIN) || p[TP_ENGINE] == EG_TULLE || p[TP_ENGINE] == EG_MULTI)
+            m = ~0u;                               /* (a user table; engines whose samples are not followed) */
+        for (int k = 0; p[TP_ENGINE] == EG_DRUMLINE && k < NDRUM; k++)
+            if (p[TP_DRUM(k, DP_MODEL)] == DM_SAMPLE)
+                m |= conv_bit(p[TP_DRUM(k, DP_K1)]);
+    }
+    for (int i = 0; i < NLANE; i++) {
+        const lane_t *l = &pats.lane[i];
+        const uint32_t p = l->param;
+        if (l->used && l->trk < NTRK && (p == TP_E1 || (p >= TP_DRUM0 && p < TP_DRUM(NDRUM, 0) && (p - TP_DRUM0) % DP_N == DP_K1)))
+            m = ~0u;
+    }
+    return m;
+}
+/* the same for what is kept beside the projects: every one, if a user kit or a sampler's preset is there */
+CONV uint32_t conv_refs_kept(void)
+{
+    for (int k = 0; k < NUSER_KITS; k++)
+        if (user_kit_name[k][0])
+            return ~0u;
+    for (int k = 0; k < NUSER_PRESETS; k++)
+        if (user_name[k][0] && (user_engine[k] == EG_SAMPLE || user_engine[k] == EG_SLICE || user_engine[k] == EG_JACQUARD ||
+                                user_engine[k] == EG_TULLE || user_engine[k] == EG_MULTI))
+            return ~0u;
+    return 0;
+}
+/* project slot k (from 1): its name into conv_buf, 1; 0 when it is empty */
+CONV int conv_project(int k)
+{
+    if (k < 1 || k > NPROJ || !project_exists(k - 1))
+        return 0;
+    _Static_assert(offsetof(settings_t, name) + NAME_LEN <= SLOT_HEAD, "a slot's head holds its name");
+    if (plat_store_load(OBJ_SLOT(k - 1, 0), io_buf, SLOT_HEAD) < (int)SLOT_HEAD)
+        return 0;
+    memcpy(conv_line, io_buf + offsetof(settings_t, name), NAME_LEN);
+    conv_line[NAME_LEN] = 0;
+    return 1;
+}
+#endif

@@ -3,6 +3,7 @@
 // commands make, read back. Two hits a third of a sixteenth apart have one step at most between them, so one of them may
 // be up to that much off: counted as moved. It shares no layout code with convert.js, which it checks. Swing and chance are left aside.
 //   node test/notes.mjs PACK...
+//   RATES=1 node test/notes.mjs PACK...     (the same songs with every track at another rate and direction, triplets among them)
 import { readFileSync } from 'node:fs';
 import { loadPack } from '../site/js/pack.js';
 import { projectScript, songParts, usedSamples } from '../site/js/convert.js';
@@ -11,7 +12,7 @@ const RATE = [1 / 3, 0.5, 2 / 3, 1, 4 / 3, 2, 8 / 3, 4];                    // a
 const SCALE = [0.5, 1, 2, null, 4];                                         // a MiniTraxFM step, by mtpat's scale
 const NAMES = ['Synth 1', 'Synth 2', 'MIDI 1', 'MIDI 2', 'Drum 1', 'Drum 2', 'Drum 3', 'Drum 4'];
 
-/** { at, note } of a track in a part of len sixteenths; triplet: at a rate the FM-1 has no scale for */
+/** { at, note } of a track in a part of len sixteenths */
 function circuit(ncs, t, [from, to], len) {
   const steps = [];
   let rate = null;
@@ -19,6 +20,7 @@ function circuit(ncs, t, [from, to], len) {
     const pat = ncs.patterns[t][p], st = pat.settings, a = Math.min(st.playbackStart, st.playbackEnd), b = Math.max(st.playbackStart, st.playbackEnd);
     const run = pat.steps.slice(a, b + 1);
     if (st.direction === 1) run.reverse();
+    if (st.direction === 2) for (let i = b - a - 1; i > 0; i--) run.push(pat.steps[a + i]);
     rate ??= st.syncRate < 8 ? st.syncRate : 3;
     steps.push(...run);
   }
@@ -28,7 +30,7 @@ function circuit(ncs, t, [from, to], len) {
     if (t >= 4) { if (s.active) for (let b = 0; b < 6; b++) if (s.micro ? s.micro[b] : !b) out.push({ at: (m + b / 6) * k, note: 0 }); }
     else s.notes.forEach((n, i) => { if (s.mask >> i & 1 && n.note) out.push({ at: (m + n.delay / 6) * k, note: Math.max(1, Math.min(127, n.note - 12 + ncs.scaleRoot % 12)) }); });
   }
-  return { out: out.filter((x) => x.at < len - 1e-9), span: steps.length * k, triplet: rate % 2 === 0 };
+  return { out: out.filter((x) => x.at < len - 1e-9), span: steps.length * k };
 }
 
 /** the same from the commands' pattern */
@@ -36,17 +38,18 @@ function fm1(pat, len) {
   const out = [];
   if (!pat) return out;
   const g = SCALE[pat.scale], run = pat.length * g;
-  for (let at = 0; at < len - 1e-9; at += run) for (const e of pat.steps) {
+  for (let at = 0; at < len + 1; at += run) for (const e of pat.steps) {
     const rolls = e.multiply + 1, nudge = e.nudge / 24 * (g === 0.5 ? 0.5 : 1);
     for (let r = 0; r < rolls; r++) for (const note of e.notes) out.push({ at: at + (e.step + nudge + r / rolls) * g, note });
   }
-  return out.filter((x) => x.at < len - 1e-9);
+  return out.filter((x) => x.at > -1e-9 && x.at < len - 1e-9);      // (one a little before the start: the last time round's)
 }
 
 let bad = 0;
 for (const path of process.argv.slice(2)) {
   const b = readFileSync(path), pack = await loadPack(b.buffer.slice(b.byteOffset, b.byteOffset + b.length), path);
   for (const pr of pack.projects) {
+    if (process.env.RATES) pr.ncs.patterns.forEach((list, t) => list.forEach((p) => { p.settings.syncRate = [2, 4, 6, 3, 3, 4, 2, 5][(t + pr.slot) % 8]; p.settings.direction = [0, 2, 1][(t + pr.slot) % 3]; }));
     const slots = usedSamples(pr).map((u) => u.slot), script = projectScript(pr, { sampleAt: new Map(slots.map((s, i) => [s, i])), sampleBase: 17 });
     const pats = NAMES.map(() => []), scenes = [], song = [];
     for (const line of script.lines) {
@@ -55,17 +58,25 @@ for (const path of process.argv.slice(2)) {
       else if (cmd === 'mtstep') steps().push({ step: n[2] - 1, nudge: n[5], multiply: 0, notes: n.slice(6) });
       else if (cmd === 'mtkit') steps().push({ step: n[2] - 1, nudge: n[5], multiply: n[6] ? n[7] : 0, notes: [0] });
       else if (cmd === 'mtscene') scenes.push(n.slice(1, 9));
-      else if (cmd === 'mtslot') song.push(n[1]);
+      else if (cmd === 'mtslot') song.push([n[1], n[2]]);
     }
-    if (!song.length) song.push(1);
+    if (!song.length) song.push([1, 64]);
     const parts = songParts(pr), rows = [];
     let total = 0, lost = 0, dropped = 0, moved = 0;
-    if (song.length !== parts.length) rows.push(`${parts.length} parts laid out as ${song.length}`);
-    else parts.forEach((part, i) => {
-      const span = Math.max(...part.chains.map((c, t) => circuit(pr.ncs, t, c, 0).span)), len = Math.ceil(span / 16) * 16;
-      part.chains.forEach((c, t) => {
-        const want = circuit(pr.ncs, t, c, len), got = fm1(pats[t][scenes[song[i] - 1][t] - 1], len);
-        if (want.triplet) return;
+    const pieces = [];                                    // a part, or four bars at a time of a long one: [its number, from, to, scene]
+    for (const [i, part] of parts.entries()) {
+      const whole = Math.ceil(Math.max(...part.chains.map((c, t) => circuit(pr.ncs, t, c, 0).span)) - 1e-6), end = Math.ceil(whole / 16) * 16;
+      for (let from = 0; from < whole && song.length;) {
+        const [scene, bars] = song.shift(), to = Math.min(end, from + bars * 16);
+        pieces.push([i, from, from ? Math.min(to, whole) : to < end ? to : end, scene]);
+        from = to;
+      }
+    }
+    if (song.length || (pieces.at(-1)[0] !== parts.length - 1)) rows.push(script.warnings.some((w) => /stops early|cut there/.test(w.text)) ? 'cut short, as it says' : 'the parts and the song slots do not match');
+    pieces.forEach(([i, from, to, scene]) => {
+      const len = to - from;
+      parts[i].chains.forEach((c, t) => {
+        const all = circuit(pr.ncs, t, c, to), want = { out: all.out.filter((x) => x.at >= from - 1e-9).map((x) => ({ ...x, at: x.at - from })) }, got = fm1(pats[t][scenes[scene - 1][t] - 1], len);
         const used = new Set();
         const later = [];
         const at = new Map();                             // (a chord of more than four notes loses the rest: by design)
@@ -88,6 +99,7 @@ for (const path of process.argv.slice(2)) {
         if (extra) { lost += extra; if (rows.length < 4) rows.push(`${NAMES[t]}, part ${i + 1}: ${extra} too many or at another time`); }
       });
     });
+    if (rows.length && script.warnings.some((w) => w.strong)) { console.log(`full ${path.split('/').pop()} ${pr.slot + 1} "${pr.name}": ${lost} of ${total} wrong; ${script.warnings.filter((w) => w.strong).map((w) => w.text).join(' ')}`); bad++; continue; }
     bad += rows.length ? 1 : 0;
     console.log(`${rows.length ? 'DIFF' : 'ok  '} ${path.split('/').pop()} ${pr.slot + 1} "${pr.name}": ${total} notes and hits, ${lost} wrong, ${moved} moved, ${dropped} over four in a chord${rows.map((r) => `\n       ${r}`).join('')}`);
   }
