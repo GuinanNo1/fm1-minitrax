@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: MPL-2.0
 // The FM-1 over USB (Web MIDI): what is on it read, and a .mtx file sent, as fm1-base's backup page does both (vendor/fm1usb.js).
 import { PB, EXTRAS, Link } from './vendor/fm1usb.js';
+import * as before from './three/fm1usb.js';
 
-const SAMPLES = EXTRAS.find((x) => x.tag === 'LSMP'), PICKED = 'fm1-ports';
+const samplesOf = (extras) => extras.find((x) => x.tag === 'LSMP');
+// how each kind of standard version is read (its sample bank's size differs); which one an FM-1 has is in its identity
+const READ = { eight: { PB, samples: samplesOf(EXTRAS) }, three: { PB: before.PB, samples: samplesOf(before.EXTRAS) } };
+const EIGHT = 200, kindOn = (id) => (Number(id.split('_')[1].slice(2)) >= EIGHT ? 'eight' : 'three');      // (FM-1_13000200 on)
+const PICKED = 'fm1-ports';
 const fail = (code, text) => Object.assign(new Error(text), { code });
 
 /** 'yes', 'browser' (it has no Web MIDI) or 'page' (this copy of the page may not use it) */
@@ -40,16 +45,16 @@ const plain = (e) => (e.code === 'lost' ? 'The FM-1 was disconnected, or a piece
   : e.code === 'stopped' ? 'The FM-1 stopped answering. Turn it off and on, then try again.'
   : e.message.replaceAll("LOOM-8's", "the FM-1's").replaceAll('LOOM-8', 'the FM-1').replace(/Press (Back up|Restore) again/, 'Try again').replace(/^the/, 'The'));
 
-/** everything on the FM-1 as a .mtx file. on(step, share): 'find', 'song' (share: bytes so far), 'samples' (0 to 1) */
+/** everything on the FM-1 as a .mtx file, and which kind it has. on(step, share): 'find', 'song' (share: bytes so far), 'samples' (0 to 1) */
 export async function readAll(on = () => {}) {
   on('find');
-  const { link } = await connect();
+  const { link, id } = await connect(), kind = kindOn(id), { PB: own, samples } = READ[kind];
   try {
     on('song', 0);
-    const { image, flags } = await PB.backup(link, (n) => on('song', n));
+    const { image, flags } = await own.backup(link, (n) => on('song', n));
     on('samples', 0);
-    const data = await SAMPLES.backup(link, (f) => on('samples', f));
-    return { file: PB.join(image, [{ tag: SAMPLES.tag, data }]), playing: !!(flags & 1) };
+    const data = await samples.backup(link, (f) => on('samples', f));
+    return { kind, file: PB.join(image, [{ tag: samples.tag, data }]), playing: !!(flags & 1) };
   } catch (e) { throw fail(e.code, plain(e)); } finally { link.close(); }
 }
 
@@ -60,13 +65,14 @@ const REFUSED = {
   14: "The FM-1 doesn't have room for this. Nothing was changed.",
 };
 
-/** a .mtx file onto the FM-1. on(step, share from 0 to 1): 'find', 'song', 'ask' (the question on its screen), 'samples' */
-export async function sendAll(file, on = () => {}) {
-  const { image, sections } = PB.split(file), data = sections.find((s) => s.tag === SAMPLES.tag)?.data;
+/** a .mtx or .mtxpack file, for this kind, onto the FM-1. (An FM-1 with eight takes both.) on(step, share from 0 to 1): 'find', 'song', 'ask' (the question on its screen), 'samples' */
+export async function sendAll(file, kind, on = () => {}) {
+  const { image, sections } = PB.split(file), SAMPLES = READ[kind].samples, data = sections.find((s) => s.tag === SAMPLES.tag)?.data;
   on('find');
-  const { link } = await connect();
+  const { link, id } = await connect();
   let code;
   try {
+    if (kind === 'eight' && kindOn(id) === 'three') throw fail('three', 'This pack needs the 8-song MiniTraxFM. Your FM-1 has the 3-song version, so nothing was sent. Install the 8-song version, or switch this page to 3 songs.');
     on('song', 0);
     try { code = await PB.restore(link, image, (what, pct) => (what === 'ask' ? on('ask') : on('song', pct / 100))); } catch (e) { throw fail(e.code, plain(e)); }
     if (code) throw fail('refused', REFUSED[code] ?? `The FM-1 could not take the song: ${PB.ERRORS[code] ?? `error ${code}`}.`);

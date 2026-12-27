@@ -9,7 +9,7 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { SimFM1 } from './fm1sim.mjs';
-import { readMtx } from '../site/js/standard.js';
+import { readMtx, wasm, KIND, IDS } from './kind.mjs';
 const { chromium } = createRequire('/')('playwright');
 const [pack, shots] = process.argv.slice(2), site = new URL('../site/', import.meta.url), one = pathToFileURL(resolve(process.argv[4]));
 let bad = 0;
@@ -22,7 +22,8 @@ const settled = (page) => page.waitForFunction(() => !document.getElementById('p
 
 { // from the disk
   const context = await browser.newContext({ viewport: { width: 1100, height: 900 } }), page = watch(await context.newPage());
-  const d = await SimFM1.start(readFileSync(new URL('standard.wasm', site)));
+  const d = await SimFM1.start(wasm, {}, { id: IDS[KIND] });
+  await page.addInitScript((v) => { if (!localStorage.getItem('circuit2fm1-version')) localStorage.setItem('circuit2fm1-version', v); }, KIND);
   let queue = Promise.resolve();
   d.heard = (b) => { queue = queue.then(() => page.evaluate((x) => globalThis.midiIn(x), b)); };
   await page.exposeFunction('midiOut', (b) => d.take(b));

@@ -12,12 +12,12 @@
 <body class="simple is-standard">
 <header class="wrap">
   <h1>Circuit2FM1 <span>Circuit Tracks songs on the FM-1</span></h1>
-  <p class="lede">Open a Circuit Tracks pack, choose up to three of its projects, and play them on MiniTraxFM below. The page runs the real firmware, so what it saves is what your FM-1 would open.</p>
+  <p class="lede">Open a Circuit Tracks pack, choose up to eight of its projects, and play them on MiniTraxFM below. The page runs the real firmware, so what it saves is what your FM-1 would open.</p>
   <p class="alpha">Test build. Its files have only been tried in the emulator so far, not on an FM-1.</p>
 </header>
 <main class="wrap">
   <section>
-    <h2>1. Open a pack or a saved .mtx file</h2>
+    <h2>1. Open a pack</h2>
     <div class="modebar from-pack" id="modebar">
       <label class="modeswitch" title="Simple shows the main choices; Advanced shows every setting">
         <span class="ms-simple">Simple</span>
@@ -27,20 +27,21 @@
       <p class="modechanged" id="modechanged" role="status" hidden></p>
     </div>
     <label class="drop" id="drop">
-      <input type="file" id="file" accept=".circuittrackspack,.zip,.mtx">
+      <input type="file" id="file" accept=".circuittrackspack,.zip,.mtx,.mtxpack">
       <b>Drop a Circuit Tracks pack here, or <u>choose one</u></b>
-      <span>A .circuittrackspack from Novation Components. Or a <b>.mtx file</b> you saved here, to load it onto the FM-1. Files stay in your browser; nothing is uploaded.</span>
+      <span>A .circuittrackspack from Novation Components. Or a <b>.mtxpack</b> or <b>.mtx file</b> you saved here, to load it onto the FM-1. Files stay in your browser; nothing is uploaded.</span>
     </label>
     <p class="status" id="packinfo" role="status"></p>
     <fieldset class="versions" id="version">
       <legend>MiniTraxFM version on your FM-1</legend>
-      <label><input type="radio" name="version" value="standard" checked> <span><b>Standard</b> One MiniTrax pack at a time: up to three projects in the FM-1's own memory, loaded over USB. They share the room for samples, so long ones may not fit.</span></label>
+      <label><input type="radio" name="version" value="eight" checked> <span><b>Standard, 8 songs</b> One MiniTrax pack of up to eight projects in the FM-1's own memory, loaded over USB. They share the room for samples, so long ones may not fit.</span></label>
+      <label><input type="radio" name="version" value="three"> <span><b>Standard, 3 songs</b> The same with up to three projects, for the packages before the 8-song one.</span></label>
       <label><input type="radio" name="version" value="sd"> <span><b>SD</b> Up to 16 songs on a card or USB stick, with their samples at full length.</span></label>
     </fieldset>
   </section>
 
   <section id="s-song" hidden>
-    <h2><span class="standard">2. Choose up to three projects</span><span class="sd">2. Pick a song</span></h2>
+    <h2><span class="standard">2. Choose up to <span id="most">eight</span> projects</span><span class="sd">2. Pick a song</span></h2>
     <div class="songs" id="songs"></div>
     <div class="standard mtpack" id="mtpack">
       <h3>Your MiniTrax pack</h3>
@@ -49,7 +50,7 @@
     </div>
     <details class="standard adv" id="keep"><summary>Keep what's on your FM-1</summary>
       <p class="hint">Loading a pack replaces the projects, presets and samples on the FM-1. To put projects beside the ones already there instead, open what's there first. <span class="usb">Connect the FM-1 by USB and stop it, then press Read from the FM-1. </span><span class="nousb">Save it with <b>Save to a file</b> on the Load a song page, then open that file here.</span></p>
-      <div class="row"><button class="btn usb" id="readfm1" type="button">Read from the FM-1</button><label class="btn file" for="basefile">Open a .mtx file</label><input type="file" id="basefile" accept=".mtx" class="away">
+      <div class="row"><button class="btn usb" id="readfm1" type="button">Read from the FM-1</button><label class="btn file" for="basefile">Open a saved file</label><input type="file" id="basefile" accept=".mtx,.mtxpack" class="away">
         <button class="btn" id="baseoff" type="button" hidden>Don't keep it</button>
         <button class="btn" id="basesave" type="button" hidden>Save a copy</button></div>
       <p class="status" id="baseinfo" role="status"></p>
@@ -89,7 +90,7 @@
   <section class="standard" id="s-usb" hidden>
     <h2 class="from-pack">5. Load it onto the FM-1</h2><h2 class="from-file">3. Load it onto the FM-1</h2>
     <div class="row"><button class="btn primary usb" id="send" type="button">Send to the FM-1</button>
-      <button class="btn from-pack" id="savemtx" type="button">Download .mtx file</button></div>
+      <button class="btn from-pack" id="savemtx" type="button">Download the pack</button></div>
     <progress id="sendbar" max="1" value="0" aria-label="Sent" hidden></progress>
     <p class="status" id="mtxstate" role="status"></p>
     <div class="row" id="mtxstateports"></div>
@@ -105,7 +106,8 @@
       <li>When the FM-1 asks, press SEL. When the page says Done, press PLAY.</li>
     </ol>
     <p class="hint" id="replaces"></p>
-    <p class="hint">The FM-1 needs the MiniTraxFM standard test package of 26 December 2026 or later. Older ones don't have the Circuit synth engine. Tied notes hold from the 27 December package on; before it, they are struck again.</p>
+    <p class="hint eight">The FM-1 needs the 8-song MiniTraxFM standard package. The page checks this before it sends anything.</p>
+    <p class="hint three">The FM-1 needs the MiniTraxFM standard test package of 26 December 2026 or later. Older ones don't have the Circuit synth engine. Tied notes hold from the 27 December package on; before it, they are struck again.</p>
   </section>
 
   <section class="sd" id="s-card" hidden>

@@ -2,17 +2,16 @@
 // The page's .mtx files against tools/ct2mtx's, for every project in the packs given and each pack's first three together:
 // the projects byte for byte, the samples' names, lengths and sound. Then each is loaded by a fresh FM-1 (the standard
 // firmware) from the file alone and played.
-//   node test/standard.mjs REPO PACK...     (REPO: a checkout with tools/ct2mtx and ./build.sh --host run)
+//   KIND=three node test/standard.mjs REPO PACK...     (REPO: a checkout with tools/ct2mtx and ./build.sh --host run)
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { loadPack } from '../site/js/pack.js';
-import { convertStandard, readMtx } from '../site/js/standard.js';
+import { convertStandard, readMtx, keptOf, imaDecode, wasm } from './kind.mjs';
 import { Firmware } from '../site/js/firmware.js';
-import { keptOf, imaDecode } from '../site/js/vendor/loom_samples.js';
 
-const [repo, ...packs] = process.argv.slice(2), wasm = readFileSync(new URL('../site/standard.wasm', import.meta.url));
+const [repo, ...packs] = process.argv.slice(2);
 const tmp = mkdtempSync(join(tmpdir(), 'standard-'));
 const ref = JSON.parse(execFileSync('python3', [new URL('./standard.py', import.meta.url).pathname, repo, tmp, ...packs], { maxBuffer: 1 << 28 }));
 const bytes = (path) => { const b = readFileSync(path); return new Uint8Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); };

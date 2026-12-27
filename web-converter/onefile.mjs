@@ -12,7 +12,7 @@ const [esbuild, out] = process.argv.slice(2), site = fileURLToPath(new URL('site
 if (!out) throw new Error('usage: node onefile.mjs ESBUILD OUT.html');
 const bundle = (name) => execFileSync(esbuild, [`${site}js/${name}.js`, '--bundle', '--format=iife', '--minify', '--charset=ascii', '--define:import.meta.url=""', '--log-level=warning'], { encoding: 'utf8', maxBuffer: 1 << 26 });
 const kept = {
-  files: Object.fromEntries(['firmware.wasm', 'standard.wasm', 'firmware.json'].map((f) => [f, gzipSync(readFileSync(site + f), { level: 9 }).toString('base64')])),
+  files: Object.fromEntries(['firmware.wasm', 'standard.wasm', 'three.wasm', 'firmware.json'].map((f) => [f, gzipSync(readFileSync(site + f), { level: 9 }).toString('base64')])),
   scripts: { worker: bundle('worker'), worklet: bundle('player-worklet') },
 };
 const safe = (js) => js.replaceAll('</script', '<\\/script').replaceAll('<!--', '<\\!--');

@@ -13,7 +13,8 @@ const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const kb = (n) => (n < 1e4 ? `${(n / 1024).toFixed(1)} KB` : n < 1e6 ? `${Math.round(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`);
 const count = (n, one, many = `${one}s`) => `${n.toLocaleString('en')} ${n === 1 ? one : many}`;
-const SLOTS = 16, PLACES = 3;                          // the songs the SD version holds, and the standard one
+const SLOTS = 16;                                      // the songs the SD version holds
+const PLACES = { eight: 8, three: 3 }, FILE = { eight: 'mtxpack', three: 'mtx' };      // the standard version's two kinds: the projects each holds, its files
 
 // ---- the worker
 const worker = new Worker(script('worker', () => new URL('./worker.js', import.meta.url)), { type: oneFile ? 'classic' : 'module' }), waiting = new Map();
@@ -22,22 +23,25 @@ worker.onmessage = ({ data: m }) => { const w = waiting.get(m.id); waiting.delet
 let broken = null;
 worker.onerror = (e) => { broken = new Error(e.message || 'the converter did not start'); for (const w of waiting.values()) w.bad(broken); waiting.clear(); };
 const ask = (what, args = {}, move = []) => new Promise((ok, bad) => { if (broken) { bad(broken); return; } waiting.set(++calls, { ok, bad }); worker.postMessage({ ...args, id: calls, do: what }, move); });
-const firmware = Promise.all([file('firmware.wasm'), file('standard.wasm')]).then(([sd, standard]) => ({ sd, standard }));
+const firmware = Promise.all(['firmware.wasm', 'standard.wasm', 'three.wasm'].map((n) => file(n))).then(([sd, eight, three]) => ({ sd, eight, three }));
 const sent = firmware.then((wasm) => worker.postMessage({ wasm }));
 sent.catch(() => {});
 file('firmware.json').then((b) => JSON.parse(new TextDecoder().decode(b))).then((b) => { $('build').textContent = `Firmware build ${b.commit}, ${b.built.slice(0, 10)}.`; }).catch(() => {});
 
 // ---- what is open
 let pack = null, song = null, rows = [], choice = {}, rates = {}, result = null, round = 0, player = null, playing = null;
-let standard = true, base = null;                      // the version picked; what the FM-1's backup holds, when one is opened
-let places = Array(PLACES).fill(null), place = 0;      // the pack's songs in the standard version's three projects, and the picked one's
+let standard = true, kind = 'eight', base = null;      // the version picked, the standard one's kind; what the FM-1's backup holds, when one is opened
+/** projects in the standard version's places, first to last (and no more than it has) */
+const fill = (list) => Array.from({ length: PLACES[kind] }, (_, k) => list[k] ?? null);
+const chosen = () => places.filter((p) => p !== null);
+let places = fill([]), place = 0;                      // the pack's songs in the standard version's projects, and the picked one's
 let picks = {};                                        // song -> the sounds of its MIDI 1 and 2 (General MIDI from 1, 0 the plain one)
 
 function say(id, text, error = false) { $(id).textContent = text; $(id).classList.toggle('error', error); }
 
 async function open(from) {
   if (!from) return;
-  if (/\.mtx$/i.test(from.name)) return openSaved(from);
+  if (/\.mtx(pack)?$/i.test(from.name)) return openSaved(from);
   const mine = ++round;
   document.body.classList.remove('saved');
   say('packinfo', `Reading ${from.name}…`);
@@ -49,7 +53,7 @@ async function open(from) {
     const buffer = await from.arrayBuffer(), p = await ask('open', { buffer, name: from.name }, [buffer]);
     if (mine !== round) return;
     if (!p.projects.length) throw new Error('This pack has no projects with notes in them.');
-    pack = p; choice = {}; rates = {}; picks = {}; places = Array(PLACES).fill(null);
+    pack = p; choice = {}; rates = {}; picks = {}; places = fill([]);
     place = 0; needs = []; needing++;
     say('packinfo', `${p.name}: ${count(p.projects.length, 'project')}, ${kb(p.bytes)}.${p.errors.length ? ` ${count(p.errors.length, 'project')} could not be read.` : ''}`);
     $('songs').replaceChildren(...p.projects.map((x, i) => el('button', { type: 'button', onclick: () => pick(i) },
@@ -68,7 +72,6 @@ async function openSaved(from) {
   const mine = ++round;
   say('packinfo', `Reading ${from.name}…`);
   for (const s of ['s-song', 's-size', 's-play', 's-card', 's-usb']) $(s).hidden = true;
-  if (!standard) { document.querySelector('[name="version"][value="standard"]').checked = true; setVersion('standard'); }
   player?.stop(); hush();
   pack = song = result = null; $('songs').replaceChildren();
   try {
@@ -76,8 +79,9 @@ async function openSaved(from) {
     const r = await ask('saved', { buffer: await from.arrayBuffer() });
     if (mine !== round) return;
     const at = r.projects.flatMap((n, k) => (n === null ? [] : [k + 1]));
-    if (!at.length) throw new Error('This .mtx file has no songs in it.');
+    if (!at.length) throw new Error('This file has no songs in it.');
     result = { ...r, at };
+    if (!standard || kind !== r.kind) pickVersion(r.kind);
     place = at[0] - 1;
     document.body.classList.add('saved');
     say('packinfo', `${from.name}: ${at.map((k) => `${r.projects[k - 1]} in project ${k}`).join(', ')}. ${count(r.samples, 'sample')}, ${kb(r.bytes)}.`);
@@ -107,17 +111,17 @@ function pick(i) {
   }
   return update();
 }
-/** the place the next project goes: an empty one first, then one the FM-1 has something in; -1 when all three are taken */
-const free = () => [0, 1, 2].filter((k) => places[k] === null).sort((a, b) => !!base?.projects[a] - !!base?.projects[b] || a - b)[0] ?? -1;
+/** the place the next project goes: an empty one first, then one the FM-1 has something in; -1 when all are taken */
+const free = () => [...places.keys()].filter((k) => places[k] === null).sort((a, b) => !!base?.projects[a] - !!base?.projects[b] || a - b)[0] ?? -1;
 function drop(k) {
   places[k] = null;
-  if (!base) places = [...places.filter((p) => p !== null), null, null, null].slice(0, PLACES);      // (no gaps, but beside the FM-1's own)
+  if (!base) places = fill(chosen());                    // (no gaps, but beside the FM-1's own)
 }
 function move(k, by) {
   [places[k], places[k + by]] = [places[k + by], places[k]];
   if (place === k) place = k + by; else if (place === k + by) place = k;
   player?.stop(); hush();
-  update().then(() => $('places').children[k + by]?.querySelector(`[data-by="${by}"]:not(:disabled), .tools button:not(:disabled)`)?.focus());
+  update().then(() => [...$('places').querySelectorAll('.tools')][chosen().length === places.length || !base ? k + by : places.slice(0, k + by).filter((p) => p !== null).length]?.querySelector(`[data-by="${by}"]:not(:disabled), button:not(:disabled)`)?.focus());
 }
 
 /** the project that already holds this song on the FM-1, by its name; -1 when none does, or more songs of the pack are called that */
@@ -145,9 +149,10 @@ async function update() {
   showSounds(); showSlots();
   if (standard) showPlaces();
   try {
+    let r;
     if (standard) {
       const songs = places.flatMap((p, k) => (p === null ? [] : [{ project: p, slot: k + 1, picks: picks[p] }]));
-      const r = await ask('standard', { songs, choice, rates, rate: +$('rate').value, standins: $('standins').checked, loop, keep: !!base });
+      r = await ask('standard', { kind, songs, choice, rates, rate: +$('rate').value, standins: $('standins').checked, loop, keep: !!base });
       if (mine !== round) return;
       rows = r.rows.map((x) => ({ ...x, size: x.bytes ?? 0 }));
       result = r;
@@ -158,14 +163,14 @@ async function update() {
       const trim = $('trim').checked, list = await ask('list', { project: song, trim });
       if (mine !== round) return;
       rows = list;
-      const r = await ask('convert', { project: song, choice, trim, slot: +$('slot').value, loop, picks: picks[song] });
+      r = await ask('convert', { project: song, choice, trim, slot: +$('slot').value, loop, picks: picks[song] });
       if (mine !== round) return;
       result = r;
       showSizes(r.report); showSamples(); $('notes').replaceChildren(...notesOf(r.report));
     }
     for (const s of ['s-size', 's-play', 's-card', 's-usb']) $(s).hidden = false;
     player ??= new Player($('device'), playerState);
-    for (const b of ['play', 'save', 'savemtx', 'send']) $(b).disabled = busy;
+    for (const b of ['play', 'save', 'savemtx', 'send']) $(b).disabled = busy || (/mtx|send/.test(b) && tooBig(r.report));
     say('savestate', ''); if (!busy) say('mtxstate', '');
     if (playing) say('playstate', 'The song has changed. Press Load and play to hear it.');
   } catch (e) {
@@ -179,28 +184,31 @@ async function update() {
 
 // the MiniTrax pack: its three projects, the room their samples share, and what does not fit. r: the conversion's report, null while it runs
 function showPlaces(r = null) {
-  const last = base ? PLACES - 1 : places.filter((p) => p !== null).length - 1;
-  $('places').replaceChildren(...places.map((p, k) => {
+  const last = base ? places.length - 1 : chosen().length - 1;
+  const empty = places.filter((p, k) => p === null && !base?.projects[k]).length;
+  $('places').replaceChildren(...places.flatMap((p, k) => {
     const x = pack.projects[p], kept = base?.projects[k], n = el('i', { textContent: k + 1 });
-    if (!x) return el('li', { className: 'free' }, n, el('div', {}, kept ? el('b', { textContent: kept }) : 'Empty', ...(kept ? [el('small', { textContent: 'On your FM-1 now, and stays' })] : [])));
+    if (!x) return kept ? [el('li', { className: 'free' }, n, el('div', {}, el('b', { textContent: kept }), el('small', { textContent: 'On your FM-1 now, and stays' })))] : [];
     const s = r?.songs.find((y) => y.slot === k + 1), at = r?.songs.indexOf(s);
     const out = (state) => (s ? rows.filter((y) => y.state === state && y.hits && y.songs.includes(at)).map((y) => y.name) : []), gone = out('out'), alt = out('alt');
     const tool = (text, label, act, off, by = '') => { const b = el('button', { type: 'button', textContent: text, title: label, ariaLabel: `${label}: ${x.name}`, disabled: off, onclick: act }); b.dataset.by = by; return b; };
-    return el('li', {}, n, el('div', {}, el('b', { textContent: x.name }),
+    return [el('li', {}, n, el('div', {}, el('b', { textContent: x.name }),
       el('small', { textContent: `Circuit project ${x.slot + 1}, ${x.tempo} BPM${s ? `, ${count(s.bars, 'bar')}` : ''}${s?.share > 80 ? `, ${s.share}% of what a project can hold` : ''}${kept ? `. Replaces ${kept}` : ''}` }),
       ...(gone.length ? [el('small', { className: 'why', textContent: `No room for ${gone.join(', ')}: silent` })] : []),
       ...(alt.length ? [el('small', { className: 'why', textContent: `No room for ${alt.join(', ')}: a built-in drum plays` })] : [])),
     el('div', { className: 'tools' }, tool('↑', 'Move up', () => move(k, -1), k === 0, -1), tool('↓', 'Move down', () => move(k, 1), k >= last, 1),
-      tool('✕', 'Take out', () => pick(p), false)));
-  }));
+      tool('✕', 'Take out', () => pick(p), false)))];
+  }), ...(empty ? [el('li', { className: 'free' }, el('i', { textContent: '+' }), el('div', {}, chosen().length ? `Room for ${count(empty, 'more project')}` : `Click up to ${empty} projects above to put them in`))] : []));
   showNeeds();
 }
 
+const tooBig = (r) => r?.blocks > r?.blockRoom;
 // the room the pack's samples share
 function showRoom(r) {
   const fit = rows.filter((x) => x.state === 'in').length, all = rows.filter((x) => !x.missing && x.state !== 'off').length;
   $('room').replaceChildren(el('div', {}, 'Sample room: ', el('b', { textContent: `${kb(r.used)} of ${kb(r.room)}` })),
     el('meter', { min: 0, max: 1, high: 0.9, optimum: 0, value: Math.min(1, r.used / r.room), ariaLabel: 'Sample room used' }),
+    ...(tooBig(r) ? [el('div', { className: 'why', textContent: 'These projects are too big for one pack together. Take one out to save or send it.' })] : []),
     el('div', { className: fit < all ? 'why' : 'hint', textContent: `${fit === all ? `All ${count(all, 'sample')} fit.` : `${fit} of ${count(all, 'sample')} fit.`}${r.keptBytes ? ` ${kb(r.keptBytes)} is what your other projects play.` : ''}` }));
 }
 
@@ -338,7 +346,7 @@ $('play').onclick = async () => {
   $('play').disabled = true;
   try {
     const w = await firmware;
-    await player.load(r.mtx ? { wasm: w.standard, bank: r.bank, backup: r.backup, slot: place + 1 }
+    await player.load(r.mtx ? { wasm: w[r.kind], bank: r.bank, windows: r.windows, backup: r.backup, slot: place + 1 }
       : { wasm: w.sd, files: r.files, slot: +$('slot').value, cardMB: Math.max(64, Math.ceil(r.report.sampleBytes / 1048576) + 32) });
     player.press('PLAY');
     playing = r;
@@ -387,7 +395,7 @@ $('saveall').onclick = () => saving(async () => {
   say('savestate', `Saved ${count(list.length - failed.length, 'song')} in slots 1 to ${list.length}, ${kb(size)}.${failed.length ? ` Not converted: ${failed.join(', ')}.` : ''}`, failed.length > 0);
 });
 
-const mtxName = () => { const names = places.filter((p) => p !== null).map((p) => pack.projects[p].name); return `${plain(names.length > 1 ? pack.name : names[0])}.mtx`; };
+const mtxName = () => { const names = chosen().map((p) => pack.projects[p].name); return `${plain(names.length > 1 ? pack.name : names[0])}.${FILE[kind]}`; };
 $('savemtx').onclick = async () => {
   const { mtx } = result, name = mtxName();
   $('savemtx').disabled = true;
@@ -399,13 +407,13 @@ $('savemtx').onclick = async () => {
 async function keepBase(bytes, name) {
   try {
     await sent;
-    base = await ask('base', { buffer: bytes.slice().buffer });
-    base.file = bytes;
+    base = await ask('base', { kind, buffer: bytes.slice().buffer });
+    base.file = bytes; base.ext = /\.mtxpack$/i.test(name) || bytes[4] >= 3 ? 'mtxpack' : 'mtx';
     const n = base.projects.filter((x) => x !== null);
     say('baseinfo', `${name}: ${n.length ? `projects ${n.join(', ')}` : 'no projects'}, ${count(base.samples, 'sample')}, ${kb(base.bytes)}.`);
     // the songs picked so far go where they already are, else to the empty places first
-    const songs = places.filter((p) => p !== null), free = [0, 1, 2].sort((a, b) => (base.projects[a] !== null) - (base.projects[b] !== null) || a - b);
-    places = Array(PLACES).fill(null);
+    const songs = chosen(), free = [...places.keys()].sort((a, b) => (base.projects[a] !== null) - (base.projects[b] !== null) || a - b);
+    places = fill([]);
     const rest = songs.filter((p) => { const h = home(p); if (h < 0 || places[h] !== null) return true; places[h] = p; return false; });
     for (const p of rest) places[free.find((k) => places[k] === null)] = p;
     place = Math.max(0, places.indexOf(song));
@@ -416,10 +424,10 @@ async function keepBase(bytes, name) {
 }
 const openBase = async (from) => { if (from) await keepBase(new Uint8Array(await from.arrayBuffer()), from.name); };
 $('basefile').onchange = (e) => { openBase(e.target.files[0]); e.target.value = ''; };
-$('baseoff').onclick = () => { base = null; ask('base'); $('baseoff').hidden = $('basesave').hidden = true; say('baseinfo', ''); places = [...places.filter((p) => p !== null), null, null, null].slice(0, PLACES); place = Math.max(0, places.indexOf(song)); update(); };
+$('baseoff').onclick = () => { base = null; ask('base'); $('baseoff').hidden = $('basesave').hidden = true; say('baseinfo', ''); places = fill(chosen()); place = Math.max(0, places.indexOf(song)); update(); };
 $('basesave').onclick = async () => {
   const d = new Date(), day = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => `${n}`.padStart(2, '0')).join('-');
-  try { await hand(new Blob([base.file], { type: 'application/octet-stream' }), `minitraxfm-backup-${day}.mtx`); } catch (e) { say('baseinfo', `Not saved: ${e.message}`, true); }
+  try { await hand(new Blob([base.file], { type: 'application/octet-stream' }), `minitraxfm-backup-${day}.${base.ext}`); } catch (e) { say('baseinfo', `Not saved: ${e.message}`, true); }
 };
 
 // ---- the FM-1 over USB
@@ -443,6 +451,7 @@ async function transfer(into, act, again) {
   try { await act(); } catch (e) {
     if (e.code === 'page') { document.body.classList.add('no-usb'); $('getpage').hidden = oneFile; }
     say(into, e.message, true);
+    if (e.code === 'three' || e.code === 'eight') $(`${into}ports`).replaceChildren(el('button', { type: 'button', className: 'btn', textContent: `Switch this page to ${PLACES[e.code]} songs`, onclick: () => { $(`${into}ports`).replaceChildren(); pickVersion(e.code); update(); } }));
     // other MIDI ports, one of which may be the FM-1 under another name
     if (e.ports?.length) $(`${into}ports`).replaceChildren('Is it one of these? ', ...e.ports.map((name) => el('button', { type: 'button', className: 'btn', textContent: name, onclick: async () => {
       say(into, `Asking ${name}…`);
@@ -452,28 +461,29 @@ async function transfer(into, act, again) {
   $('sendbar').hidden = true;
   busy = false;
   $('readfm1').disabled = false;
-  $('send').disabled = $('savemtx').disabled = !result;
+  $('send').disabled = $('savemtx').disabled = !result || tooBig(result.report);
 }
 
 const send = () => transfer('mtxstate', async () => {
   const { mtx } = result, at = result.at ?? places.flatMap((p, k) => (p === null ? [] : [k + 1])), bar = $('sendbar');
   const show = (text, f) => { say('mtxstate', text); bar.hidden = f === undefined; if (f !== undefined) bar.value = f; };
-  await sendAll(mtx, (step, f) => ({
+  await sendAll(mtx, result.kind, (step, f) => ({
     find: () => show('Looking for the FM-1…'),
     song: () => show(`Sending the ${at.length > 1 ? 'pack' : 'song'}: ${pct(f)}`, f),
     ask: () => show('Look at the FM-1. Its screen asks whether to load this. Press SEL to load, or HOME to keep what you have.'),
     samples: () => show(`Loaded. Now sending the samples: ${pct(f)}. Leave the FM-1 connected.`, f),
   })[step]());
   if (base) {                                          // (what the next song goes beside)
-    const kept = await ask('base', { buffer: mtx.slice().buffer });
-    if (base && pack) { base = { ...kept, file: mtx }; say('baseinfo', `On your FM-1 now: projects ${base.projects.filter((x) => x !== null).join(', ')}.`); showPlaces(result?.report); }
+    const kept = await ask('base', { kind, buffer: mtx.slice().buffer });
+    if (base && pack) { base = { ...kept, file: mtx, ext: FILE[kind] }; say('baseinfo', `On your FM-1 now: projects ${base.projects.filter((x) => x !== null).join(', ')}.`); showPlaces(result?.report); }
   }
   show(`Done. The FM-1 has ${at.length > 1 ? `the songs in projects ${at.join(' and ')}` : `the song in project ${at[0]}`}. Press PLAY on it.`);
 }, send);
 $('send').onclick = send;
 
 const read = () => transfer('baseinfo', async () => {
-  const { file: bytes, playing: on } = await readAll((step, f) => say('baseinfo', step === 'find' ? 'Looking for the FM-1…' : step === 'song' ? `Reading its projects and presets: ${kb(f)}` : `Reading its samples: ${pct(f)}`));
+  const { file: bytes, playing: on, kind: has } = await readAll((step, f) => say('baseinfo', step === 'find' ? 'Looking for the FM-1…' : step === 'song' ? `Reading its projects and presets: ${kb(f)}` : `Reading its samples: ${pct(f)}`));
+  if (has !== kind) throw Object.assign(new Error(`Your FM-1 has the ${PLACES[has]}-song version, and this page is set to ${PLACES[kind]} songs.${has === 'three' ? ' Install the 8-song version, or switch this page.' : ''}`), { code: has });
   await keepBase(bytes, 'From your FM-1');
   if (on && base) $('baseinfo').append(' It was playing, so changes it had not saved yet are not in this.');
 }, read);
@@ -487,20 +497,37 @@ usbHere();
 
 // ---- the controls
 function setVersion(v) {
-  standard = v === 'standard'; choice = {};
+  const was = kind;
+  standard = v !== 'sd'; choice = {};
+  if (standard) kind = v;
+  if (kind !== was) {                                  // (the first ones stay; what the FM-1 has is read again for this kind)
+    places = fill(chosen()); place = 0;
+    if (base) { const { file: bytes } = base; base = null; keepBase(bytes, 'The file you opened'); }
+  }
   document.body.classList.toggle('is-standard', standard); document.body.classList.toggle('is-sd', !standard);
+  document.body.classList.toggle('is-eight', standard && kind === 'eight'); document.body.classList.toggle('is-three', standard && kind === 'three');
+  $('most').textContent = kind === 'eight' ? 'eight' : 'three';
   player?.stop(); hush();
   if (pack) {                                          // (what was picked goes along)
     if (!standard) song = places[place] ?? song; else if (song !== null && places.every((p) => p === null)) { places[0] = song; place = 0; }
     showNeeds();
     if (standard && !needs.length) findNeeds();
-  } else if (result) {                                   // (a saved file is the standard version's)
+  } else if (result && result.kind !== (standard ? kind : 'sd')) {      // (a saved file is one kind's)
     result = null; document.body.classList.remove('saved'); say('packinfo', '');
     for (const s of ['s-play', 's-usb']) $(s).hidden = true;
   }
 }
-for (const r of document.querySelectorAll('[name="version"]')) r.onchange = () => { setVersion(r.value); update(); };
-setVersion(document.querySelector('[name="version"]:checked').value);
+const VERSION = 'circuit2fm1-version', versions = [...document.querySelectorAll('[name="version"]')];
+function pickVersion(v) {
+  versions.find((x) => x.value === v).checked = true;
+  try { localStorage.setItem(VERSION, v); } catch { /* a private window */ }
+  setVersion(v);
+}
+for (const x of versions) x.onchange = () => { pickVersion(x.value); update(); };
+let versionBefore = null;
+try { versionBefore = localStorage.getItem(VERSION); } catch { /* a private window */ }
+setVersion((versions.find((x) => x.value === versionBefore) ?? versions.find((x) => x.checked)).value);
+versions.find((x) => x.value === (standard ? kind : 'sd')).checked = true;
 for (const id of ['loop', 'standins']) $(id).onchange = () => update();
 $('rate').onchange = () => { update(); if (pack) findNeeds(); };
 $('playslot').onchange = (e) => { place = +e.target.value; song = places[place] ?? song; player?.stop(); hush(); };

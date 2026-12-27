@@ -2,11 +2,11 @@
 // MiniTraxFM itself in WebAssembly (firmware/converter_web.c), with a card in memory (the card build)
 // or its samples in its own flash (the standard build): the converter hands it the samples and the commands, and it saves the song in its own format. Runs in a worker, or in node for the tests.
 
-/** the standard build's samples (vendor/loom_samples.js userBank's image) into its flash, before it starts */
-export function putBank(ex, bank) {
+/** the standard build's samples (vendor/loom_samples.js userBank's image) into its flash, before it starts. windows: that file's REGIONS */
+export function putBank(ex, bank, windows) {
   const area = new Uint8Array(ex.memory.buffer, ex.web_data(), ex.web_data_len()), base = ex.web_data_base();
   let v = 0;
-  for (const [at, size] of BANK_WINDOWS) {
+  for (const [at, size] of windows) {
     if (at < base || at - base + size > area.length) throw new Error('this firmware has no room for the samples');
     area.fill(0xff, at - base, at - base + size);
     area.set(bank.subarray(v, v + size), at - base);
@@ -14,10 +14,9 @@ export function putBank(ex, bank) {
   }
   if (v < bank.length) throw new Error('more samples than the FM-1 has room for');
 }
-const BANK_WINDOWS = [[0xC1000, 0x1B000], [0xE5000, 0x17000]];      // (app/dsp/sample.h SMP_REG0, 1)
 
 export class Firmware {
-  static async start(wasm, { cardMB = 64, files = [], store = [], bank = null, backup = null } = {}) {
+  static async start(wasm, { cardMB = 64, files = [], store = [], bank = null, windows = null, backup = null } = {}) {
     const f = new Firmware();
     f.text = '';
     const mem = () => new DataView(f.ex.memory.buffer);
@@ -44,7 +43,7 @@ export class Firmware {
       const rc = f.ex.web_card_new(cardMB * 2048);
       if (rc) throw new Error(`the pretend card could not be made (${rc})`);
     }
-    if (bank) putBank(f.ex, bank);
+    if (bank) putBank(f.ex, bank, windows);
     for (const x of files) f.put(x.path, x.data);
     for (const [i, d] of store.entries()) if (d) { new Uint8Array(f.ex.memory.buffer, f.ex.web_store(i), d.length).set(d); f.ex.web_store_set_len(i, d.length); }
     f.ex.web_master(4096);

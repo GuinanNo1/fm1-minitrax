@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // The FM-1 on the page: the firmware (firmware.wasm) in an AudioWorklet, with the card's files in its pretend
 // card, or (the standard firmware) a .mtx file's parts loaded.
-// In: load { wasm, files, bank, backup, slot, cardMB }, buttons, keys (masks), enc { role, n }, master. Out: ready, failed, frame (screen, lights).
+// In: load { wasm, files, bank, windows, backup, slot, cardMB }, buttons, keys (masks), enc { role, n }, master. Out: ready, failed, frame (screen, lights).
 import { putBank } from './firmware.js';
 
 class Player extends AudioWorkletProcessor {
@@ -20,7 +20,7 @@ class Player extends AudioWorkletProcessor {
     };
   }
 
-  async load({ wasm, files = [], bank, backup, slot, cardMB, master }) {
+  async load({ wasm, files = [], bank, windows, backup, slot, cardMB, master }) {
     this.ex = null;
     let memory;
     const wasi = {
@@ -47,7 +47,7 @@ class Player extends AudioWorkletProcessor {
       ex.web_free(n); ex.web_free(d);
       if (rc) throw new Error(`${f.path} did not go on the pretend card (${rc})`);
     }
-    if (bank) putBank(ex, bank);
+    if (bank) putBank(ex, bank, windows);
     ex.web_master(master);
     ex.web_boot();
     if (backup) {
