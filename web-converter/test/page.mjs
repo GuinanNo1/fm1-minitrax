@@ -18,8 +18,8 @@ page.on('console', (m) => m.type() === 'error' && !/fonts\.g|ERR_/.test(m.text()
 if (process.env.KIND) await page.addInitScript((v) => { if (!localStorage.getItem('circuit2fm1-version')) localStorage.setItem('circuit2fm1-version', v); }, process.env.KIND);
 await page.goto(`http://localhost:${server.address().port}/`);
 await page.setInputFiles('#file', pack);
-await page.waitForSelector('#songs button');
-await page.locator('#songs button').nth(+song).click();
+await page.waitForSelector('#songs .pick');
+await page.locator('#songs .pick').nth(+song).click();
 const ready = () => page.waitForFunction(() => !document.getElementById('play').disabled);
 const settle = async () => { await page.waitForTimeout(50); await ready(); };
 const play = async (what) => {
@@ -36,9 +36,9 @@ await play('standard');
 await page.screenshot({ path: `${shots}/standard.png`, fullPage: true });
 const file = async (path) => { const [d] = await Promise.all([page.waitForEvent('download'), page.click('#savemtx')]); await d.saveAs(path); await page.waitForFunction(() => !document.getElementById('savemtx').disabled); return d.suggestedFilename(); };
 console.log('saved:', await file(`${shots}/song.mtx`));
-if (await page.locator('#songs button').count() > 1) {
+if (await page.locator('#songs .pick').count() > 1) {
   const other = +song ? 0 : 1;
-  await page.locator('#songs button').nth(other).click();
+  await page.locator('#songs .pick').nth(other).click();
   await settle();
   console.log('two songs:', await file(`${shots}/two.mtx`), (await page.locator('#room b, #meters:not(.sd) b, .is-sd #meters b').allInnerTexts()).join(', '));
 }

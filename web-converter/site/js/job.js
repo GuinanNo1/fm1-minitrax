@@ -34,6 +34,8 @@ export function starts(list) {
 
 /** a name for the card and for the host's commands: letters, digits, - and _ (as tools/ct2mtx/ct2card.py's) */
 const safe = (s, n = 24) => s.trim().replace(/[^A-Za-z0-9_-]/gu, '_').slice(0, n).replace(/^_+|_+$/g, '') || 'x';
+/** a project's name as projsave takes it: the FM-1 shows 11 characters, '_' as a space */
+export const savedName = (s) => safe(s, 11);
 
 /** what is to go on the card for each sample the song plays. choice: slot -> false (left out); trim: cut after the
  *  longest the song lets it sound (with a 5 ms fade) */
@@ -64,7 +66,7 @@ function pack4(wav) {
 }
 
 /** converts a song. -> { files: [{ path, data }] for the card, report } */
-export async function convertSong(pack, project, wasm, { choice, trim, slot = 1, loop, midi } = {}) {
+export async function convertSong(pack, project, wasm, { choice, trim, slot = 1, loop, midi, name } = {}) {
   const rows = await songSamples(pack, project, { choice, trim });
   const on = rows.filter((r) => r.on), list = on.slice(0, LIMIT.SAMPLES), over = on.slice(LIMIT.SAMPLES);   // (over: the least played)
   const folder = safe(pack.name), at = new Map(list.map((s, i) => [s.slot, i]));
@@ -79,7 +81,7 @@ export async function convertSong(pack, project, wasm, { choice, trim, slot = 1,
   const script = projectScript(project, { sampleAt: at, sampleBase: SAMPLE_BASE, sampleName: (n) => pack.sampleNames[n] ?? '', loop, midi });
   const [clear, ...lines] = script.lines;
   for (const l of [clear, ...samples.map((f, i) => `cardname ${i + 1} ${f.path}`), ...lines]) fw.run(l);
-  const said = fw.run(`projsave ${slot} ${safe(project.name, 11)}`);
+  const said = fw.run(`projsave ${slot} ${savedName(name ?? project.name)}`);
   fw.run('wait 1500');
   const mine = new RegExp(`^${CARD_DIR}/(PROJ/S${slot}K[^/]*|TAB/PROJ${slot})$`, 'i');
   const files = [...fw.files('/FM1').filter((f) => mine.test(f.path)), ...samples, marker(slot)];

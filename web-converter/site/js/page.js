@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 // The page's steps: open a pack, pick a song, choose its samples and see the sizes, play it, save it.
-import { Player } from './player.js';
+import { Player, Sound } from './player.js';
 import { writeZip } from './vendor/zip.js';
 import { TRACKS } from './convert.js';
-import { isMarker } from './job.js';
+import { isMarker, savedName } from './job.js';
 import { GM } from './vendor/gm.js';
 import { infoTip } from './vendor/infotip.js';
 import { file, oneFile, script } from './inline.js';
@@ -35,7 +35,40 @@ let standard = true, kind = 'eight', base = null;      // the version picked, th
 const fill = (list) => Array.from({ length: PLACES[kind] }, (_, k) => list[k] ?? null);
 const chosen = () => places.filter((p) => p !== null);
 let places = fill([]), place = 0;                      // the pack's songs in the standard version's projects, and the picked one's
+let names = {};                                        // song -> the name typed for it
 let picks = {};                                        // song -> the sounds of its MIDI 1 and 2 (General MIDI from 1, 0 the plain one)
+
+/** a name as the FM-1 shows it: 11 letters, numbers, dashes and spaces */
+const shown = (name) => savedName(name).replaceAll('_', ' ');
+const nameOf = (i) => names[i] || pack.projects[i].name;
+/** a project's name to type over; the same box each time, so that redrawing the list leaves what is being typed */
+let boxes = [], drawing = false, typing = 0;
+function nameBox(i) {
+  if (boxes[i]) return boxes[i];
+  const own = shown(pack.projects[i].name), box = boxes[i] = el('input', { className: 'pname', value: shown(nameOf(i)), placeholder: own, maxLength: 11, autocomplete: 'off', spellcheck: false,
+    ariaLabel: `Name on the FM-1 of ${pack.projects[i].name}`, title: 'Click to rename. The FM-1 shows 11 letters, numbers, spaces and dashes' });
+  let last = names[i];
+  // an empty box, or the project's own name: its own
+  const take = () => { const t = box.value.replace(/[^\w -]/g, '').trim(), n = t && shown(t) !== own ? shown(t) : undefined; if (n) names[i] = n; else delete names[i]; };
+  const done = () => {
+    clearTimeout(typing);
+    if (last === names[i]) return;
+    last = names[i];
+    update();
+  };
+  box.oninput = () => { take(); clearTimeout(typing); typing = setTimeout(done, 700); };
+  box.onblur = () => { if (drawing) return; take(); box.value = shown(nameOf(i)); done(); };
+  box.onkeydown = (e) => { if (e.key === 'Enter') { const all = [...document.querySelectorAll('.pname')].filter((x) => x.offsetParent); box.blur(); all[all.indexOf(box) + 1]?.select(); } };
+  return box;
+}
+/** puts new children (made here: a name box moves as they are) in a box that can hold a name being typed */
+function redraw(into, kids) {
+  const at = document.activeElement, mine = at?.className === 'pname' && into.contains(at), from = at?.selectionStart, to = at?.selectionEnd;
+  drawing = true;
+  into.replaceChildren(...kids());
+  if (mine && at.isConnected) { at.focus({ preventScroll: true }); at.setSelectionRange(from, to); }
+  drawing = false;
+}
 
 function say(id, text, error = false) { $(id).textContent = text; $(id).classList.toggle('error', error); }
 
@@ -46,18 +79,18 @@ async function open(from) {
   document.body.classList.remove('saved');
   say('packinfo', `Reading ${from.name}…`);
   for (const s of ['s-song', 's-size', 's-play', 's-card', 's-usb']) $(s).hidden = true;
-  player?.stop(); hush();
-  pack = song = result = null;
+  player?.stop(); quiet();
+  pack = song = result = null; boxes = []; clearTimeout(typing);
   try {
     await sent;
     const buffer = await from.arrayBuffer(), p = await ask('open', { buffer, name: from.name }, [buffer]);
     if (mine !== round) return;
     if (!p.projects.length) throw new Error('This pack has no projects with notes in them.');
-    pack = p; choice = {}; rates = {}; picks = {}; places = fill([]);
+    pack = p; choice = {}; rates = {}; picks = {}; names = {}; places = fill([]);
     place = 0; needs = []; needing++;
     say('packinfo', `${p.name}: ${count(p.projects.length, 'project')}, ${kb(p.bytes)}.${p.errors.length ? ` ${count(p.errors.length, 'project')} could not be read.` : ''}`);
-    $('songs').replaceChildren(...p.projects.map((x, i) => el('button', { type: 'button', onclick: () => pick(i) },
-      el('i', { textContent: x.slot + 1 }), el('b', { textContent: x.name }), el('span', { textContent: `${x.tempo} BPM, ${count(x.parts, 'scene')}` }, el('span', { className: 'need' })))));
+    $('songs').replaceChildren(...p.projects.map((x, i) => el('div', { className: 'cell' }, el('button', { type: 'button', className: 'pick', onclick: () => pick(i) },
+      el('i', { textContent: x.slot + 1 }), el('b', { textContent: x.name }), el('span', { textContent: `${x.tempo} BPM, ${count(x.parts, 'scene')}` }, el('span', { className: 'need' }))), hearButton(i))));
     $('s-song').hidden = false;
     $('saveall').hidden = p.projects.length < 2;
     $('saveall').textContent = `Download ${p.projects.length > SLOTS ? `the first ${SLOTS}` : `all ${p.projects.length}`} songs`;
@@ -72,7 +105,7 @@ async function openSaved(from) {
   const mine = ++round;
   say('packinfo', `Reading ${from.name}…`);
   for (const s of ['s-song', 's-size', 's-play', 's-card', 's-usb']) $(s).hidden = true;
-  player?.stop(); hush();
+  player?.stop(); quiet(); clearTimeout(typing);
   pack = song = result = null; $('songs').replaceChildren();
   try {
     await sent;
@@ -126,12 +159,12 @@ function move(k, by) {
 
 /** the project that already holds this song on the FM-1, by its name; -1 when none does, or more songs of the pack are called that */
 function home(i) {
-  const short = (n) => n.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 9), name = short(pack.projects[i].name);
-  if (!base || !name || pack.projects.filter((p) => short(p.name) === name).length > 1) return -1;
+  const short = (n) => n.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 9), name = short(nameOf(i));
+  if (!base || !name || pack.projects.filter((p, k) => short(nameOf(k)) === name).length > 1) return -1;
   return base.projects.findIndex((n) => n !== null && short(n) === name);
 }
 
-function marks() { [...$('songs').children].forEach((b, k) => b.setAttribute('aria-pressed', standard ? places.includes(k) : k === song)); }
+function marks() { [...$('songs').querySelectorAll('.pick')].forEach((b, k) => b.setAttribute('aria-pressed', standard ? places.includes(k) : k === song)); }
 
 // converts the song (standard: the songs) as chosen, and shows what it needs
 async function update() {
@@ -146,12 +179,12 @@ async function update() {
     return;
   }
   for (const b of ['play', 'save', 'savemtx', 'send']) $(b).disabled = true;
-  showSounds(); showSlots();
+  showSounds(); showSlots(); redraw($('cardname'), () => (standard ? [] : [nameBox(song)]));
   if (standard) showPlaces();
   try {
     let r;
     if (standard) {
-      const songs = places.flatMap((p, k) => (p === null ? [] : [{ project: p, slot: k + 1, picks: picks[p] }]));
+      const songs = places.flatMap((p, k) => (p === null ? [] : [{ project: p, slot: k + 1, picks: picks[p], name: nameOf(p) }]));
       r = await ask('standard', { kind, songs, choice, rates, rate: +$('rate').value, standins: $('standins').checked, loop, keep: !!base });
       if (mine !== round) return;
       rows = r.rows.map((x) => ({ ...x, size: x.bytes ?? 0 }));
@@ -163,7 +196,7 @@ async function update() {
       const trim = $('trim').checked, list = await ask('list', { project: song, trim });
       if (mine !== round) return;
       rows = list;
-      r = await ask('convert', { project: song, choice, trim, slot: +$('slot').value, loop, picks: picks[song] });
+      r = await ask('convert', { project: song, choice, trim, slot: +$('slot').value, loop, picks: picks[song], name: nameOf(song) });
       if (mine !== round) return;
       result = r;
       showSizes(r.report); showSamples(); $('notes').replaceChildren(...notesOf(r.report));
@@ -186,19 +219,19 @@ async function update() {
 function showPlaces(r = null) {
   const last = base ? places.length - 1 : chosen().length - 1;
   const empty = places.filter((p, k) => p === null && !base?.projects[k]).length;
-  $('places').replaceChildren(...places.flatMap((p, k) => {
+  redraw($('places'), () => [...places.flatMap((p, k) => {
     const x = pack.projects[p], kept = base?.projects[k], n = el('i', { textContent: k + 1 });
     if (!x) return kept ? [el('li', { className: 'free' }, n, el('div', {}, el('b', { textContent: kept }), el('small', { textContent: 'On your FM-1 now, and stays' })))] : [];
     const s = r?.songs.find((y) => y.slot === k + 1), at = r?.songs.indexOf(s);
     const out = (state) => (s ? rows.filter((y) => y.state === state && y.hits && y.songs.includes(at)).map((y) => y.name) : []), gone = out('out'), alt = out('alt');
-    const tool = (text, label, act, off, by = '') => { const b = el('button', { type: 'button', textContent: text, title: label, ariaLabel: `${label}: ${x.name}`, disabled: off, onclick: act }); b.dataset.by = by; return b; };
-    return [el('li', {}, n, el('div', {}, el('b', { textContent: x.name }),
-      el('small', { textContent: `Circuit project ${x.slot + 1}, ${x.tempo} BPM${s ? `, ${count(s.bars, 'bar')}` : ''}${s?.share > 80 ? `, ${s.share}% of what a project can hold` : ''}${kept ? `. Replaces ${kept}` : ''}` }),
+    const tool = (text, label, act, off, by = '') => { const b = el('button', { type: 'button', textContent: text, title: label, ariaLabel: `${label}: ${nameOf(p)}`, disabled: off, onclick: act }); b.dataset.by = by; return b; };
+    return [el('li', {}, n, el('div', {}, nameBox(p),
+      el('small', { textContent: `Circuit project ${x.slot + 1}${shown(x.name) === shown(nameOf(p)) && x.name.trim().length <= 11 ? '' : `, ${x.name.trim()}`}, ${x.tempo} BPM${s ? `, ${count(s.bars, 'bar')}` : ''}${s?.share > 80 ? `, ${s.share}% of what a project can hold` : ''}${kept ? `. Replaces ${kept}` : ''}` }),
       ...(gone.length ? [el('small', { className: 'why', textContent: `No room for ${gone.join(', ')}: silent` })] : []),
       ...(alt.length ? [el('small', { className: 'why', textContent: `No room for ${alt.join(', ')}: a built-in drum plays` })] : [])),
-    el('div', { className: 'tools' }, tool('↑', 'Move up', () => move(k, -1), k === 0, -1), tool('↓', 'Move down', () => move(k, 1), k >= last, 1),
+    el('div', { className: 'tools' }, hearButton(p), tool('↑', 'Move up', () => move(k, -1), k === 0, -1), tool('↓', 'Move down', () => move(k, 1), k >= last, 1),
       tool('✕', 'Take out', () => pick(p), false)))];
-  }), ...(empty ? [el('li', { className: 'free' }, el('i', { textContent: '+' }), el('div', {}, chosen().length ? `Room for ${count(empty, 'more project')}` : `Click up to ${empty} projects above to put them in`))] : []));
+  }), ...(empty ? [el('li', { className: 'free' }, el('i', { textContent: '+' }), el('div', {}, chosen().length ? `Room for ${count(empty, 'more project')}` : `Click up to ${empty} projects above to put them in`))] : [])]);
   showNeeds();
 }
 
@@ -226,7 +259,7 @@ async function findNeeds() {
 function showNeeds() {
   const has = new Map(places.flatMap((p) => (p === null ? [] : [...needs[p] ?? []]))), sum = (m, not = null) => [...m].reduce((a, [k, n]) => a + (choice[k] === false || not?.has(k) ? 0 : n), 0), full = !places.includes(null);
   const room = standard && result ? result.report.room - result.report.used : Infinity;
-  [...$('songs').children].forEach((b, i) => {
+  [...$('songs').querySelectorAll('.pick')].forEach((b, i) => {
     const s = b.querySelector('.need'), mine = places.includes(i);
     b.disabled = standard && full && !mine;
     s.textContent = !standard || !needs[i] ? '' : mine ? `, ${kb(sum(needs[i]))} of samples` : sum(needs[i], has) ? `, adds ${kb(sum(needs[i], has))}` : ', adds no samples';
@@ -242,14 +275,14 @@ function showSounds() {
     const s = el('select', { onchange: (e) => { (picks[p] ??= [0, 0])[t] = +e.target.value; update(); } });
     s.append(el('option', { value: 0, textContent: 'Plain bass or poly' }), ...GM.map(([name], i) => el('option', { value: i + 1, textContent: `${i + 1}. ${name}` })));
     s.value = picks[p]?.[t] ?? 0;
-    return [el('label', {}, `${songs.length > 1 ? `${pack.projects[p].name}, ` : ''}${TRACKS[2 + t]} sound`, s)];
+    return [el('label', {}, `${songs.length > 1 ? `${nameOf(p)}, ` : ''}${TRACKS[2 + t]} sound`, s)];
   })));
   $('sounds').hidden = !$('sounds').children.length;
 }
 
 // which of the pack's projects the FM-1 below opens
 function showSlots() {
-  const names = result?.at ? result.projects : places.map((p, k) => (p === null ? base?.projects[k] ?? null : pack.projects[p].name));
+  const names = result?.at ? result.projects : places.map((p, k) => (p === null ? base?.projects[k] ?? null : shown(nameOf(p))));
   $('playslot').replaceChildren(...names.flatMap((n, k) => (n === null ? [] : [el('option', { value: k, textContent: `${k + 1}. ${n}` })])));
   $('playslot').value = place;
   $('which').hidden = $('playslot').options.length < 2;
@@ -320,7 +353,7 @@ let ear = null;
 function hush() { ear?.src.stop(); ear = null; }
 async function preview(s, button) {
   const again = ear?.button === button;
-  hush();
+  quiet();
   if (again) return;
   preview.ctx ??= new AudioContext();
   const { ctx } = preview;
@@ -334,20 +367,66 @@ async function preview(s, button) {
   src.onended = () => { button.classList.remove('on'); if (ear?.src === src) ear = null; };
 }
 
+// ---- one project on its own, before or after it is chosen
+/** what an FM-1 on the page loads to have a conversion's song in this slot open */
+const partsOf = (w, r, slot) => (r.mtx ? { wasm: w[r.kind], bank: r.bank, windows: r.windows, backup: r.backup, slot }
+  : { wasm: w.sd, files: r.files, slot, cardMB: Math.max(64, Math.ceil(r.report.sampleBytes / 1048576) + 32) });
+let heard = null;                                      // { i: the project, sound, on: playing rather than being made ready }
+function quiet() {
+  hush();
+  if (heard) { heard.sound.stop(); heard = null; say('hearstate', ''); }
+  showHeard();
+}
+function hearButton(i) {
+  const b = el('button', { type: 'button', className: 'hear', title: 'Hear it on the FM-1', ariaLabel: `Play ${pack.projects[i].name}`, onclick: () => hear(i) });
+  b.dataset.song = i;
+  showHeard([b]);
+  return b;
+}
+function showHeard(list = document.querySelectorAll('.hear[data-song]')) {
+  for (const b of list) { const mine = heard?.i === +b.dataset.song; b.classList.toggle('on', mine); b.classList.toggle('wait', mine && !heard.on); b.setAttribute('aria-pressed', mine); }
+}
+async function hear(i) {
+  const again = heard?.i === i;
+  player?.stop(); quiet();
+  if (again) return;
+  const me = heard = { i, sound: new Sound(), on: false }, from = pack, name = nameOf(i), at = standard ? places.indexOf(i) : -1;
+  showHeard();
+  say('hearstate', `Getting ${name} ready…`);
+  try {
+    // chosen and converted: as it is in the pack; else on its own, with all the room for its samples
+    const ready = result && !result.at && (standard ? at >= 0 : i === song) ? result : null, loop = $('loop').checked;
+    const [w, r] = await Promise.all([firmware, ready ?? (standard ? ask('standard', { kind, songs: [{ project: i, slot: 1, picks: picks[i] }], choice, rates, rate: +$('rate').value, standins: $('standins').checked, loop, keep: false })
+      : ask('convert', { project: i, choice: i === song ? choice : {}, trim: $('trim').checked, slot: 1, loop, picks: picks[i] })),
+    me.sound.wake()]);
+    if (heard !== me || pack !== from) return;
+    await me.sound.start({ ...partsOf(w, r, ready ? (standard ? at + 1 : +$('slot').value) : 1), master: 3000 });
+    if (heard !== me) return;
+    me.sound.play();
+    me.on = true;
+    showHeard();
+    const songAt = ready ? r.report.songs?.findIndex((x) => x.slot === at + 1) : 0, out = r.mtx ? r.rows.filter((x) => x.state === 'out' && x.hits && x.songs.includes(songAt)).map((x) => x.name) : [];
+    say('hearstate', `Playing ${name}.${out.length ? ` No room for ${out.join(', ')}, so ${out.length > 1 ? 'those are' : 'that is'} silent.` : ''}`);
+  } catch (e) {
+    if (heard !== me) return;
+    quiet();
+    say('hearstate', `${name} did not play: ${e.message}`, true);
+  }
+}
+
 // ---- the FM-1
 function playerState({ off }) {
   if (off) { playing = null; $('toggle').disabled = true; say('playstate', ''); }
 }
 $('play').onclick = async () => {
   if (!result) return;
-  hush();
+  quiet();
   const r = result;
   say('playstate', 'Starting…');
   $('play').disabled = true;
   try {
     const w = await firmware;
-    await player.load(r.mtx ? { wasm: w[r.kind], bank: r.bank, windows: r.windows, backup: r.backup, slot: place + 1 }
-      : { wasm: w.sd, files: r.files, slot: +$('slot').value, cardMB: Math.max(64, Math.ceil(r.report.sampleBytes / 1048576) + 32) });
+    await player.load(partsOf(w, r, r.mtx ? place + 1 : +$('slot').value));
     player.press('PLAY');
     playing = r;
     $('toggle').disabled = false;
@@ -381,21 +460,21 @@ async function saving(act) {
   $('save').disabled = !result; $('saveall').disabled = false;
 }
 $('save').onclick = () => saving(async () => {
-  const slot = $('slot').value, name = `${plain(pack.projects[song].name)} slot ${slot}.zip`;
+  const slot = $('slot').value, name = `${plain(nameOf(song))} slot ${slot}.zip`;
   say('savestate', `Saved ${name}, ${kb(await save(result.files, name))}.`);
 });
 $('saveall').onclick = () => saving(async () => {
   const all = new Map(), failed = [], list = pack.projects.slice(0, SLOTS);
   for (const [i, p] of list.entries()) {
-    say('savestate', `Converting ${p.name} (${i + 1} of ${list.length})…`);
-    try { for (const f of (await ask('convert', { project: i, choice: i === song ? choice : {}, trim: $('trim').checked, slot: i + 1, loop: $('loop').checked, picks: picks[i] })).files) all.set(f.path, f); } catch (e) { failed.push(`${p.name} (${e.message})`); }
+    say('savestate', `Converting ${nameOf(i)} (${i + 1} of ${list.length})…`);
+    try { for (const f of (await ask('convert', { project: i, choice: i === song ? choice : {}, trim: $('trim').checked, slot: i + 1, loop: $('loop').checked, picks: picks[i], name: nameOf(i) })).files) all.set(f.path, f); } catch (e) { failed.push(`${nameOf(i)} (${e.message})`); }
   }
   if (!all.size) throw new Error(failed.join(', '));
   const size = await save([...all.values()].sort((a, b) => isMarker(a) - isMarker(b)), `${plain(pack.name)}.zip`);
   say('savestate', `Saved ${count(list.length - failed.length, 'song')} in slots 1 to ${list.length}, ${kb(size)}.${failed.length ? ` Not converted: ${failed.join(', ')}.` : ''}`, failed.length > 0);
 });
 
-const mtxName = () => { const names = chosen().map((p) => pack.projects[p].name); return `${plain(names.length > 1 ? pack.name : names[0])}.${FILE[kind]}`; };
+const mtxName = () => { const names = chosen().map(nameOf); return `${plain(names.length > 1 ? pack.name : names[0])}.${FILE[kind]}`; };
 $('savemtx').onclick = async () => {
   const { mtx } = result, name = mtxName();
   $('savemtx').disabled = true;
@@ -508,7 +587,7 @@ function setVersion(v) {
   document.body.classList.toggle('is-standard', standard); document.body.classList.toggle('is-sd', !standard);
   document.body.classList.toggle('is-eight', standard && kind === 'eight'); document.body.classList.toggle('is-three', standard && kind === 'three');
   $('most').textContent = kind === 'eight' ? 'eight' : 'three';
-  player?.stop(); hush();
+  player?.stop(); quiet();
   if (pack) {                                          // (what was picked goes along)
     if (!standard) song = places[place] ?? song; else if (song !== null && places.every((p) => p === null)) { places[0] = song; place = 0; }
     showNeeds();
@@ -531,7 +610,7 @@ setVersion((versions.find((x) => x.value === versionBefore) ?? versions.find((x)
 versions.find((x) => x.value === (standard ? kind : 'sd')).checked = true;
 for (const id of ['loop', 'standins']) $(id).onchange = () => update();
 $('rate').onchange = () => { update(); if (pack) findNeeds(); };
-$('playslot').onchange = (e) => { place = +e.target.value; song = places[place] ?? song; player?.stop(); hush(); };
+$('playslot').onchange = (e) => { place = +e.target.value; song = places[place] ?? song; player?.stop(); quiet(); };
 $('slot').append(...Array.from({ length: SLOTS }, (_, i) => el('option', { value: i + 1, textContent: i + 1 })));
 $('slot').onchange = () => update();
 $('trim').onchange = () => update();

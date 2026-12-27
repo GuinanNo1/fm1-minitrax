@@ -25,9 +25,9 @@ const acts = {
     const s = await pack.sample(slot);
     return s && { rate: s.rate, frames: s.frames.slice() };
   },
-  convert: ({ project, choice, trim, slot, loop, picks }) => convertSong(pack, pack.projects[project], wasm.sd, { choice, trim, slot, loop, midi: midi(picks) }),
+  convert: ({ project, choice, trim, slot, loop, picks, name }) => convertSong(pack, pack.projects[project], wasm.sd, { choice, trim, slot, loop, midi: midi(picks), name }),
   async standard({ kind, songs, keep, ...options }) {
-    const r = await KINDS[kind].convertStandard(pack, songs.map(({ project, slot, picks }) => ({ project: pack.projects[project], slot, midi: midi(picks) })), wasm[kind], { ...options, base: keep ? base : null });
+    const r = await KINDS[kind].convertStandard(pack, songs.map(({ project, slot, picks, name }) => ({ project: pack.projects[project], slot, midi: midi(picks), name })), wasm[kind], { ...options, base: keep ? base : null });
     return { ...r, kind, windows: KINDS[kind].windows, rows: r.rows.map((x) => ({ ...x, tracks: [...x.tracks].sort() })) };
   },
   needs: ({ project, ...options }) => KINDS.eight.songNeeds(pack, pack.projects[project], options),

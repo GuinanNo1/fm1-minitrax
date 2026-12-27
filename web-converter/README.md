@@ -14,6 +14,7 @@ The page turns the song into the host commands `tools/ct2mtx` writes; the firmwa
 - `test/firstrun.mjs PACK`: songs put on a stick for an FM-1 that already has projects of its own (`PROJ/NEWn`).
 - `test/standard.mjs REPO PACK ...`: the `.mtx` files against `tools/ct2mtx --fill`, then loaded and played.
 - `test/keep.mjs PACK BASE.mtx ...`: a song put beside what an FM-1 already has.
+- `test/names.mjs PACK SHOTS_DIR`: renaming projects (read back from the file by the firmware) and hearing one from step 2, in a browser. `KIND=three` for the 3-song version.
 - `test/onefile.mjs PACK SHOTS_DIR OUT.html`: the one-file page from the disk: sending, reading, and a saved `.mtx` file opened on its own.
 - `test/usb.mjs SONG.mtx [FULLER.mtx]`: sending and reading over USB, and what can go wrong, with a simulated FM-1 (`test/fm1sim.mjs`).
 - `test/page.mjs PACK SHOTS_DIR [SONG]`: the page in a browser.

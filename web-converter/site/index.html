@@ -13,7 +13,7 @@
 <header class="wrap">
   <h1>Circuit2FM1 <span>Circuit Tracks songs on the FM-1</span></h1>
   <p class="lede">Open a Circuit Tracks pack, choose up to eight of its projects, and play them on MiniTraxFM below. The page runs the real firmware, so what it saves is what your FM-1 would open.</p>
-  <p class="alpha">Test build. Its files have only been tried in the emulator so far, not on an FM-1.</p>
+  <p class="tried">Packs of up to eight songs made here load and play on a real FM-1. The SD version's files have only been tried in the emulator so far.</p>
 </header>
 <main class="wrap">
   <section>
@@ -42,9 +42,12 @@
 
   <section id="s-song" hidden>
     <h2><span class="standard">2. Choose up to <span id="most">eight</span> projects</span><span class="sd">2. Pick a song</span></h2>
+    <p class="hint">▶ plays a project as the FM-1 will. Press it again to stop.</p>
     <div class="songs" id="songs"></div>
+    <p class="status" id="hearstate" role="status"></p>
     <div class="standard mtpack" id="mtpack">
       <h3>Your MiniTrax pack</h3>
+      <p class="hint" id="renaming">Click a name to change it. The new name shows on the FM-1.</p>
       <ol id="places"></ol>
       <div id="room"></div>
     </div>
@@ -114,6 +117,7 @@
     <h2>5. Put it on a card or USB stick</h2>
     <div class="row">
       <label class="field" for="slot">Project slot <select id="slot"></select></label>
+      <label class="field">Name on the FM-1 <span id="cardname"></span></label>
       <button class="btn primary" id="save" type="button">Download this song</button>
       <button class="btn" id="saveall" type="button">Download the whole pack</button>
     </div>
@@ -122,7 +126,7 @@
     <p class="hint">The FM-1 needs the MiniTraxFM SD test package of 26 December 2026 or later. Older ones don't have the Circuit synth engine. Tied notes hold from the 27 December package on; before it, they are struck again.</p>
   </section>
 </main>
-<footer class="wrap"><p>MiniTraxFM is built on LOOM-8 and fm1-base by Charles Vestal. Pack reading is from RosettaGM. <span id="build"></span></p></footer>
+<footer class="wrap"><p>MiniTraxFM is built on LOOM-8 and fm1-base by Charles Vestal. Pack reading is from RosettaGM. This page is of 27 December 2026. <span id="build"></span></p></footer>
 <script type="module" src="js/page.js"></script>
 </body>
 </html>

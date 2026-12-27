@@ -4,6 +4,7 @@
 import { sampleRows, projectScript, fineTunes } from './convert.js';
 import { category, make } from './pool.js';
 import { Firmware } from './firmware.js';
+import { savedName } from './job.js';
 
 const RATE = 22050, SAMPLE_BASE = 17;    // (the firmware's number for the bank's first sample)
 const LONG = 1.5;                        // seconds: longer samples go in after the others, while there is room
@@ -179,8 +180,6 @@ export function standardFor(loom, SONGS, BLOCKS = Infinity) {
     return { backup, bank, windows: REGIONS };
   }
 
-  const safe = (s, n) => s.trim().replace(/[^A-Za-z0-9_-]/gu, '_').slice(0, n).replace(/^_+|_+$/g, '') || 'x';
-
   /** what an FM-1's backup holds: its projects' names by slot (null: empty) and the bytes of its samples */
   async function readBase(file, wasm) {
     const { backup, bank } = readMtx(file), fw = await Firmware.start(wasm, { bank, windows: REGIONS, backup });
@@ -197,7 +196,7 @@ export function standardFor(loom, SONGS, BLOCKS = Infinity) {
     return { user: user.map((x, i) => (refs >>> i & 1 ? x : null)), factory: all.filter(isFactory) };
   }
 
-  /** converts up to three songs into one file. songs: [{ project, slot (1 .. 3), midi }]. -> { mtx, backup, bank, rows, report }
+  /** converts up to three songs into one file. songs: [{ project, slot (from 1), midi, name (none: the project's own) }]. -> { mtx, backup, bank, rows, report }
    *  choice: pack slot -> false (left out); rate, rates: the samples' rate, and by pack slot; standins: a drum of the same
    *  kind for one that does not fit; base: an FM-1's backup (readBase) the songs go into; loop: as projectScript's;
    *  all: samples only unused patterns play too (as tools/ct2mtx) */
@@ -210,13 +209,13 @@ export function standardFor(loom, SONGS, BLOCKS = Infinity) {
     }
     const { bank, peaks } = made, fw = await Firmware.start(wasm, { bank, windows: REGIONS, backup: base?.backup }), done = [];
     const names = new Map([...p.at].map(([slot, i]) => [slot, p.entries[i].name]));
-    for (const { project, slot, midi } of songs) {
+    for (const { project, slot, midi, name = project.name } of songs) {
       const { lines, ...script } = projectScript(project, { sampleAt: p.at, sampleBase: SAMPLE_BASE, peak: (k) => peaks[k],
         fine: (x) => p.fine.get(x) ?? 0, sampleName: (x) => names.get(x) ?? '', loop, midi });
       for (const l of lines) fw.run(l);
-      const said = fw.run(`projsave ${slot} ${safe(project.name, 11)}`);
-      if (fw.project(slot) === null) throw new Error(`The firmware did not save ${project.name} (${said || 'it gave no reason'}).`);
-      done.push({ ...script, name: project.name, slot, share: +(/(\d+) ?%/.exec(said)?.[1] ?? NaN) });
+      const said = fw.run(`projsave ${slot} ${savedName(name)}`);
+      if (fw.project(slot) === null) throw new Error(`The firmware did not save ${name} (${said || 'it gave no reason'}).`);
+      done.push({ ...script, name, slot, share: +(/(\d+) ?%/.exec(said)?.[1] ?? NaN) });
     }
     const backup = fw.backup();
     return { mtx: mtxFile(backup, bank), backup, bank, rows: p.rows.map(({ s, frames, ...r }) => r),

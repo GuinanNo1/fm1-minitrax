@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: MPL-2.0
 // The FM-1 on the page: the firmware (firmware.wasm) in an AudioWorklet, with the card's files in its pretend
 // card, or (the standard firmware) a .mtx file's parts loaded.
-// In: load { wasm, files, bank, windows, backup, slot, cardMB }, buttons, keys (masks), enc { role, n }, master. Out: ready, failed, frame (screen, lights).
+// In: load { wasm, files, bank, windows, backup, slot, cardMB }, buttons, keys (masks), enc { role, n }, master, stop. Out: ready, failed, frame (screen, lights).
 import { putBank } from './firmware.js';
 
 class Player extends AudioWorkletProcessor {
   constructor() {
     super();
     this.ex = null;
+    this.over = false;
     this.shown = -1;
     this.last = 0;
     this.port.onmessage = ({ data: m }) => {
       if (m.type === 'load') this.load(m).catch((e) => this.port.postMessage({ type: 'failed', text: String(e?.message ?? e) }));
+      else if (m.type === 'stop') { this.ex = null; this.over = true; }
       else if (!this.ex) return;
       else if (m.type === 'buttons') this.ex.web_buttons(m.mask >>> 0);
       else if (m.type === 'keys') this.ex.web_keys(m.mask >>> 0);
@@ -58,6 +60,7 @@ class Player extends AudioWorkletProcessor {
     run('wait 600');
     if (!run(`projload ${slot}`)) throw new Error('the firmware could not open the song');
     run('wait 600');
+    if (this.over) return;
     this.memory = memory;
     this.shown = -1;
     this.ex = ex;
@@ -66,7 +69,7 @@ class Player extends AudioWorkletProcessor {
 
   process(inputs, [out]) {
     const { ex } = this;
-    if (!ex) return true;
+    if (!ex) return !this.over;
     const n = out[0].length;
     ex.web_render(n);
     out[0].set(new Float32Array(this.memory.buffer, ex.web_out_l(), n));

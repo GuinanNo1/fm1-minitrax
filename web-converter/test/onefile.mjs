@@ -37,8 +37,8 @@ const settled = (page) => page.waitForFunction(() => !document.getElementById('p
   await page.goto(one.href);
   check(await page.evaluate(() => hadMidi && isSecureContext), 'opened from the disk, the browser offers Web MIDI');
   await page.setInputFiles('#file', pack);
-  await page.waitForSelector('#songs button');
-  await page.locator('#songs button').nth(0).click();
+  await page.waitForSelector('#songs .pick');
+  await page.locator('#songs .pick').nth(0).click();
   await settled(page);
   check(await page.isVisible('#send') && !(await page.isVisible('#nousb')) && !(await page.isVisible('#getpage')), 'Send to the FM-1 is there');
   const seen = page.evaluate(() => new Promise((ok) => { const l = new Set(), t = setInterval(() => { l.add(document.getElementById('mtxstate').textContent.replace(/\d+%/, '')); if ([...l].some((x) => /^Done/.test(x))) { clearInterval(t); ok([...l]); } }, 5); }));
@@ -54,7 +54,7 @@ const settled = (page) => page.waitForFunction(() => !document.getElementById('p
   await until(page, 'baseinfo', /From your|not|stopped/);
   await settled(page);
   check(/From your FM-1/.test(await text(page, 'baseinfo')), `read: ${await text(page, 'baseinfo')}`);
-  const picks = () => page.locator('#places li').evaluateAll((l) => l.map((s) => (s.classList.contains('free') && s.querySelector('b') ? 'Keep ' : '') + (s.querySelector('b')?.textContent ?? 'Empty')));
+  const picks = () => page.locator('#places li').evaluateAll((l) => l.map((s) => (s.classList.contains('free') && s.querySelector('b') ? 'Keep ' : '') + ((s.querySelector('.pname')?.value ?? s.querySelector('b')?.textContent) ?? 'Empty')));
   const own = !/^Keep/.test((await picks())[0]), before2 = d.fw.project(2);       // (the same song again goes where it is, unless its name could be another's)
   console.log('     projects:', (await picks()).join(' | '));
   const before = d.fw.backup();
@@ -90,8 +90,8 @@ const settled = (page) => page.waitForFunction(() => !document.getElementById('p
   await until(page, 'packinfo', /can't be used/);
   check(!(await page.isVisible('#send')), `a wrong file: ${await text(page, 'packinfo')}`);
   await page.setInputFiles('#file', pack);
-  await page.waitForSelector('#songs button');
-  await page.locator('#songs button').nth(0).click();
+  await page.waitForSelector('#songs .pick');
+  await page.locator('#songs .pick').nth(0).click();
   await settled(page);
   check(await page.isVisible('#savemtx') && await page.isVisible('#s-size'), 'a pack after it: as before');
   await context.close();
@@ -106,8 +106,8 @@ const settled = (page) => page.waitForFunction(() => !document.getElementById('p
   const page = watch(await browser.newPage({ viewport: { width: 390, height: 800 } }));
   await page.goto(`http://localhost:${server.address().port}/`);
   await page.setInputFiles('#file', pack);
-  await page.waitForSelector('#songs button');
-  await page.locator('#songs button').nth(0).click();
+  await page.waitForSelector('#songs .pick');
+  await page.locator('#songs .pick').nth(0).click();
   await settled(page);
   check(!(await page.isVisible('#send')) && await page.isVisible('#getpage'), `not allowed: ${await text(page, 'nousb')}`);
   const [save] = await Promise.all([page.waitForEvent('download'), page.click('#getpage')]);

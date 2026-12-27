@@ -5,6 +5,44 @@ import { script } from './inline.js';
 
 const RATE = 44100;
 
+/** an FM-1 to listen to, without its panel */
+export class Sound {
+  /** the browser's sound on. Call it (or start) from a click, before anything that takes time */
+  wake() {
+    Sound.ctx ??= new AudioContext({ sampleRate: RATE });
+    Sound.ctx.resume();
+    return Sound.ready ??= Sound.ctx.audioWorklet.addModule(script('worklet', () => new URL('./player-worklet.js', import.meta.url)));
+  }
+
+  /** with the card's files, or (standard) a .mtx file's parts, the song in slot open. frame: called with its screen and lights */
+  async start(parts, frame = () => {}) {
+    await this.wake();
+    if (this.off) return;
+    const { ctx } = Sound, node = this.node = new AudioWorkletNode(ctx, 'fm1-player', { numberOfInputs: 0, outputChannelCount: [2] });
+    node.connect(ctx.destination);
+    await new Promise((ok, bad) => {
+      this.end = ok;
+      node.port.onmessage = ({ data: m }) => {
+        if (m.type === 'ready') ok();
+        else if (m.type === 'failed') bad(new Error(m.text));
+        else if (m.type === 'frame' && !this.off) frame(m);
+      };
+      node.onprocessorerror = () => bad(new Error('the emulator stopped'));
+      node.port.postMessage({ ...parts, type: 'load' });
+    });
+  }
+
+  send(m) { this.node?.port.postMessage(m); }
+
+  /** PLAY pressed and let go */
+  play() {
+    this.send({ type: 'buttons', mask: 1 << PANEL_BTN.PLAY });
+    setTimeout(() => this.send({ type: 'buttons', mask: 0 }), 80);
+  }
+
+  stop() { this.off = true; this.send({ type: 'stop' }); this.node?.disconnect(); this.node = null; this.end?.(); }
+}
+
 export class Player {
   constructor(root, onState) {
     this.onState = onState;
@@ -17,29 +55,14 @@ export class Player {
     this.controls();
   }
 
-  /** a fresh FM-1 with the card's files, or (standard) a .mtx file's parts, the song in slot open. Call it from a click (sound needs one) */
-  async load({ wasm, files, bank, windows, backup, slot, cardMB }) {
-    if (!this.ctx) {
-      this.ctx = new AudioContext({ sampleRate: RATE });
-      this.ready = this.ctx.audioWorklet.addModule(script('worklet', () => new URL('./player-worklet.js', import.meta.url)));
-    }
-    this.ctx.resume();
-    await this.ready;
-    this.node?.disconnect();
-    const node = this.node = new AudioWorkletNode(this.ctx, 'fm1-player', { numberOfInputs: 0, outputChannelCount: [2] });
-    node.connect(this.ctx.destination);
-    await new Promise((ok, bad) => {
-      node.port.onmessage = ({ data: m }) => {
-        if (m.type === 'ready') ok();
-        else if (m.type === 'failed') bad(new Error(m.text));
-        else if (m.type === 'frame' && node === this.node) this.frame(m);
-      };
-      node.onprocessorerror = () => bad(new Error('the emulator stopped'));
-      node.port.postMessage({ type: 'load', wasm, files, bank, windows, backup, slot, cardMB, master: this.master });
-    });
+  /** a fresh FM-1 (parts: Sound.start's), its panel here. Call it from a click (sound needs one) */
+  async load(parts) {
+    this.sound?.stop();
+    const sound = this.sound = new Sound();
+    await sound.start({ ...parts, master: this.master }, (m) => sound === this.sound && this.frame(m));
   }
 
-  send(m) { this.node?.port.postMessage(m); }
+  send(m) { this.sound?.send(m); }
 
   press(label) {
     const bit = 1 << PANEL_BTN[label];
@@ -47,7 +70,7 @@ export class Player {
     setTimeout(() => { this.buttons &= ~bit; this.send({ type: 'buttons', mask: this.buttons }); }, 80);
   }
 
-  stop() { this.node?.disconnect(); this.node = null; this.onState({ off: true }); }
+  stop() { this.sound?.stop(); this.sound = null; this.onState({ off: true }); }
 
   frame(m) {
     this.panel.lights(m.buttons, m.keys, m.dimButtons, m.dimKeys);
