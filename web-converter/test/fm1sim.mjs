@@ -3,6 +3,7 @@
 // tests/backup_page_test.mjs simulates them); everything else, the samples too, goes to the real firmware in WebAssembly.
 import { Firmware } from '../site/js/firmware.js';
 import { PB } from '../site/js/vendor/fm1usb.js';
+import { REGIONS } from '../site/js/vendor/loom_samples.js';      // (its first windows are the ones of three/)
 
 const u32 = (b, o) => (b[o] | b[o + 1] << 8 | b[o + 2] << 16 | b[o + 3] << 24) >>> 0, le32 = (v) => [0, 8, 16, 24].map((s) => v >>> s & 255);
 const framed = (cmd, body) => [0xF0, ...PB.pack7([0, 0x59, cmd, body.length & 255, body.length >> 8, 0, ...body, ~body.reduce((a, v) => a + v, 0) & 255]), 0xF7];
@@ -89,7 +90,7 @@ export class SimFM1 {
   /** the sample bank in its flash, as far as the header and its data go */
   bank(n) {
     const { ex } = this.fw, area = new Uint8Array(ex.memory.buffer, ex.web_data(), ex.web_data_len()), base = ex.web_data_base();
-    const all = Buffer.concat([[0xC1000, 0x1B000], [0xE5000, 0x17000]].map(([at, size]) => area.slice(at - base, at - base + size)));
+    const all = Buffer.concat(REGIONS.map(([at, size]) => area.slice(at - base, at - base + size)));
     return new Uint8Array(all.subarray(0, n));
   }
 }

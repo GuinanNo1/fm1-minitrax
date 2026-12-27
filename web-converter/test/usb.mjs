@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
 // Sending a .mtx file to an FM-1 and reading one back (site/js/usb.js) against a simulated FM-1 (fm1sim.mjs).
-//   node test/usb.mjs SONG.mtx [FULLER.mtx]
+//   node test/usb.mjs SONG.mtx [FULLER.mtx [FOR_THREE.mtx]]
 import { readFileSync } from 'node:fs';
 import { SimFM1, fakeAccess } from './fm1sim.mjs';
-import { readMtx, KIND, IDS, wasm as own, SONGS } from './kind.mjs';
+import { readMtx, KIND, IDS, wasm as own, wasmOf, SONGS } from './kind.mjs';
+import { Firmware } from '../site/js/firmware.js';
+import { KINDS } from '../site/js/kinds.js';
 import { PB } from '../site/js/vendor/fm1usb.js';
 let access;
 Object.defineProperty(globalThis, 'navigator', { value: { requestMIDIAccess: async () => access }, configurable: true });
@@ -51,6 +53,17 @@ await refuse('a damaged file', {}, /damaged/, hurt);
 {
   const { sendAll } = await fresh([]), e = await err(sendAll(song, KIND));
   check(e?.code === 'notfound' && !e.ports.length, `nothing connected: "${e?.message}"`);
+}
+if (KIND === 'eight') {      // the other kind of FM-1: a pack of eight is not sent to three; a file for three goes onto eight, its songs first
+  const old = Object.assign(await SimFM1.start(wasmOf('three'), {}, { id: IDS.three }), { name: 'MiniTraxFM FM-1' }), was = old.fw.backup(), page = await fresh([old]), e = await err(page.sendAll(song, 'eight'));
+  check(e?.code === 'three' && same(was, old.fw.backup()) && !old.asked, `a pack of eight to an FM-1 with three: "${e?.message}"`);
+  check((await page.readAll()).kind === 'three', 'reading it says which it is');
+  if (process.argv[4]) {
+    const three = bytes(process.argv[4]), d = Object.assign(await SimFM1.start(wasm, full, { id: IDS.eight }), { name: 'MiniTraxFM FM-1' }), want = await Firmware.start(wasmOf('three'), KINDS.three.readMtx(three));
+    await (await fresh([d])).sendAll(three, 'three');
+    const { bank } = KINDS.three.readMtx(three);
+    check(names(d).join() === [1, 2, 3].map((k) => want.project(k)).join() + ',,,,,' && same(d.bank(bank.length).subarray(2048), bank.subarray(2048)), `a file for three onto eight: ${names(d).filter(Boolean).join(', ')}`);
+  }
 }
 { // under a name the page does not know, other gear beside it
   const d = Object.assign(await SimFM1.start(wasm, full, { id: IDS[KIND] }), { name: 'USB Audio 2' }), keys = { name: 'Keystation 49', got: [], take(b) { this.got.push(b); } };
