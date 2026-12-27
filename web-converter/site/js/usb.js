@@ -6,7 +6,8 @@ import * as before from './three/fm1usb.js';
 const samplesOf = (extras) => extras.find((x) => x.tag === 'LSMP');
 // how each kind of standard version is read (its sample bank's size differs); which one an FM-1 has is in its identity
 const READ = { eight: { PB, samples: samplesOf(EXTRAS) }, three: { PB: before.PB, samples: samplesOf(before.EXTRAS) } };
-const EIGHT = 200, kindOn = (id) => (Number(id.split('_')[1].slice(2)) >= EIGHT ? 'eight' : 'three');      // (FM-1_13000200 on)
+const EIGHT = 200, kindOn = (id) => (versionOf(id) >= EIGHT ? 'eight' : 'three');      // (FM-1_13000200 on)
+const EIGHT_KITS = 400, versionOf = (id) => Number(id.split('_')[1].slice(2));      // (0.4 on: a drum kit for every track)
 const PICKED = 'fm1-ports';
 const fail = (code, text) => Object.assign(new Error(text), { code });
 
@@ -65,14 +66,15 @@ const REFUSED = {
   14: "The FM-1 doesn't have room for this. Nothing was changed.",
 };
 
-/** a .mtx or .mtxpack file, for this kind, onto the FM-1. (An FM-1 with eight takes both.) on(step, share from 0 to 1): 'find', 'song', 'ask' (the question on its screen), 'samples' */
-export async function sendAll(file, kind, on = () => {}) {
+/** a .mtx or .mtxpack file, for this kind, onto the FM-1. (An FM-1 with eight takes both.) own: it has a Rhythm song with a track each. on(step, share from 0 to 1): 'find', 'song', 'ask' (the question on its screen), 'samples' */
+export async function sendAll(file, kind, on = () => {}, own = false) {
   const { image, sections } = PB.split(file), SAMPLES = READ[kind].samples, data = sections.find((s) => s.tag === SAMPLES.tag)?.data;
   on('find');
   const { link, id } = await connect();
   let code;
   try {
     if (kind === 'eight' && kindOn(id) === 'three') throw fail('three', 'This pack needs the 8-song MiniTraxFM. Your FM-1 has the 3-song version, so nothing was sent. Install the 8-song version first.');
+    if (own && versionOf(id) < EIGHT_KITS) throw fail('shared', 'Rhythm songs with a track each need MiniTraxFM 0.4 or newer. Your FM-1 has an older one, so nothing was sent.');
     on('song', 0);
     try { code = await PB.restore(link, image, (what, pct) => (what === 'ask' ? on('ask') : on('song', pct / 100))); } catch (e) { throw fail(e.code, plain(e)); }
     if (code) throw fail('refused', REFUSED[code] ?? `The FM-1 could not take the song: ${PB.ERRORS[code] ?? `error ${code}`}.`);

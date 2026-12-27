@@ -255,7 +255,7 @@ export function projectScript(project, { sampleAt, sampleBase, peak = () => 1, f
   const [type, decay, damping] = mix.reverbValues, [time, sync, feedback, width] = mix.delayValues;
   const fx = { fxBypass: mix.fxOff, reverbType: type, reverbDecay: decay, reverbDamping: damping, delayTime: time, delaySync: sync, delayFeedback: feedback, delayWidth: width };
   const reverbOf = (v) => reverbSend({ ...fx, reverbSends: [v] }, 0), delayOf = (v) => (mix.fxOff ? 0 : v);
-  out.push('mtclear', `bpm ${tempoOf(ncs)}`, 'mtgroove 0', ...effects(fx, tempoOf(ncs)), ...(project.own ? [1, 2, 3, 4].map((t) => `mtkitat ${t}`) : []));
+  out.push('mtclear', ...(project.own ? ['mtrhythm'] : []), `bpm ${tempoOf(ncs)}`, 'mtgroove 0', ...effects(fx, tempoOf(ncs)));
 
   // the keys of each drum track
   const keyMaps = plan.groups.map((group, g) => {

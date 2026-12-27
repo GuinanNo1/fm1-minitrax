@@ -43,6 +43,10 @@
   <section id="s-song" hidden>
     <h2><span class="standard">2. Choose up to <span id="most">eight</span> projects</span><span class="sd">2. Pick a song</span></h2>
     <p class="hint">▶ plays a project as the FM-1 will. Press it again to stop.</p>
+    <div class="layout standard eight" id="layout" hidden>
+      <label class="field" for="tracksets">Rhythm tracks <select id="tracksets"><option value="own">A track each (MiniTraxFM 0.4 on)</option><option value="shared">Shared drum tracks (0.2, 0.3)</option></select></label>
+      <p class="hint">With a track each, Rhythm track 1 is FM-1 track 1, and so on to 8. Shared, some faders and mutes work on two Rhythm tracks at once.</p>
+    </div>
     <div class="songs" id="songs"></div>
     <p class="status" id="hearstate" role="status"></p>
     <div class="standard mtpack" id="mtpack">

@@ -181,11 +181,11 @@ export function standardFor(loom, SONGS, BLOCKS = Infinity) {
     return { backup, bank, windows: REGIONS };
   }
 
-  /** what an FM-1's backup holds: its projects' names by slot (null: empty) and the bytes of its samples */
+  /** what an FM-1's backup holds: its projects' names by slot (null: empty), the bytes of its samples, and own: a song in it needs firmware with eight kits (rhythm.js) */
   async function readBase(file, wasm) {
     const { backup, bank } = readMtx(file), fw = await Firmware.start(wasm, { bank, windows: REGIONS, backup });
-    const kept = bank ? keptOf(bank) : [];
-    return { base: { backup, bank }, projects: slots.map((k) => fw.project(k)), samples: kept.filter((x) => !isFactory(x)).length, bytes: kept.reduce((n, x) => n + bytesOf(x), 0) };
+    const kept = bank ? keptOf(bank) : [], own = slots.some((k) => { if (fw.project(k) === null || !fw.ex.conv_rhythm) return false; fw.run('wait 300'); fw.run(`projload ${k}`); return !!fw.ex.conv_rhythm(); });
+    return { base: { backup, bank, own }, own, projects: slots.map((k) => fw.project(k)), samples: kept.filter((x) => !isFactory(x)).length, bytes: kept.reduce((n, x) => n + bytesOf(x), 0) };
   }
 
   /** the samples of a backup that stay: those its other projects play (all of them, when that can't be told) */
@@ -221,7 +221,7 @@ export function standardFor(loom, SONGS, BLOCKS = Infinity) {
       done.push({ ...script, name, slot, share: +(/(\d+) ?%/.exec(said)?.[1] ?? NaN) });
     }
     const backup = fw.backup();
-    return { mtx: mtxFile(backup, bank), backup, bank, rows: p.rows.map(({ s, frames, spans, ...r }) => r),
+    return { mtx: mtxFile(backup, bank), backup, bank, own: !!base?.own || projects.some((x) => x.own), rows: p.rows.map(({ s, frames, spans, ...r }) => r),
       report: { songs: done, used: p.used, room: ROOM, blocks: blocksOf(backup), blockRoom: BLOCKS, samples: p.entries.length, keptBytes: [...kept.user, ...kept.factory].reduce((n, x) => n + (x ? bytesOf(x) : 0), 0) } };
   }
 

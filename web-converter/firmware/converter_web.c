@@ -4,8 +4,7 @@
  *   conv_cmd     one line of a host script (app/host.c's commands: mtclear, param, mtpat, cardname, projsave ...)
  *   conv_file    a file of the card in memory, to read back what the firmware wrote on it
  *                It adds one command of its own, mtkitadd: another key on a drum step that has one (Circuit Rhythm, two
- *                of whose tracks share a drum track), and mtkitat: a drum kit on a track that has a synth (a Rhythm song on
- *                firmware with eight kits)
+ *                of whose tracks share a drum track)
  * The standard build (no card) has no conv_file: its samples go in its data area (web_data) before web_boot, its songs
  * come out as a backup (web_backup_make). What the commands print goes out through WASI's fd_write, which the page collects. Built by build.sh here. */
 #include "emu_web.c"
@@ -37,19 +36,6 @@ static int conv_kitadd(const char *l)
     return 1;
 }
 
-/* mtkitat T: track T a drum kit, as track 5 of a fresh project is (right after mtclear) */
-static int conv_kitat(const char *l)
-{
-    int t;
-    if (sscanf(l, "%*s %d", &t) < 1 || t < 1 || t > 4) {
-        printf("FAIL mtkitat T: %s\n", l);
-        return 1;
-    }
-    memcpy(proj.trk[t - 1].par, proj.trk[4].par, sizeof proj.trk[0].par);
-    engine_set_all(t - 1);
-    return 1;
-}
-
 /* the line in conv_buf: 1 run, 0 no such command (as host/plat_host.c's script loop splits it) */
 CONV int conv_cmd(void)
 {
@@ -67,8 +53,6 @@ CONV int conv_cmd(void)
         r = 1;
     } else if (!strcmp(cmd, "mtkitadd"))
         r = conv_kitadd(conv_line);
-    else if (!strcmp(cmd, "mtkitat"))
-        r = conv_kitat(conv_line);
     else
         r = app_host_cmd(cmd, a, b, c, d);
     fflush(stdout);
@@ -178,6 +162,8 @@ CONV uint32_t conv_refs_kept(void)
             return ~0u;
     return 0;
 }
+/* the open project has a drum kit on track 1: a Rhythm song with a track each, for firmware with eight kits (0.4 on) */
+CONV int conv_rhythm(void) { return proj.trk[0].par[TP_ENGINE] == EG_DRUMLINE; }
 /* project slot k (from 1): its name into conv_buf, 1; 0 when it is empty */
 CONV int conv_project(int k)
 {

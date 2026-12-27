@@ -54,6 +54,10 @@ await refuse('a damaged file', {}, /damaged/, hurt);
   const { sendAll } = await fresh([]), e = await err(sendAll(song, KIND));
   check(e?.code === 'notfound' && !e.ports.length, `nothing connected: "${e?.message}"`);
 }
+if (KIND === 'eight') {      // a Rhythm song with a track each needs 0.4
+  const old = Object.assign(await SimFM1.start(wasm, full, { id: 'FM-1_13000300' }), { name: 'MiniTraxFM FM-1' }), was = old.fw.backup(), page = await fresh([old]), e = await err(page.sendAll(song, 'eight', () => {}, true));
+  check(e?.code === 'shared' && same(was, old.fw.backup()) && !old.asked, `eight kits to 0.3: "${e?.message}"`);
+}
 if (KIND === 'eight') {      // the other kind of FM-1: a pack of eight is not sent to three; a file for three goes onto eight, its songs first
   const old = Object.assign(await SimFM1.start(wasmOf('three'), {}, { id: IDS.three }), { name: 'MiniTraxFM FM-1' }), was = old.fw.backup(), page = await fresh([old]), e = await err(page.sendAll(song, 'eight'));
   check(e?.code === 'three' && same(was, old.fw.backup()) && !old.asked, `a pack of eight to an FM-1 with three: "${e?.message}"`);

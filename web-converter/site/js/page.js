@@ -33,6 +33,9 @@ file('firmware.json').then((b) => JSON.parse(new TextDecoder().decode(b))).then(
 // ---- what is open
 let pack = null, song = null, rows = [], choice = {}, rates = {}, result = null, round = 0, player = null, playing = null;
 let standard = true, kind = 'eight', base = null;      // the version picked, the standard one's kind; what the FM-1's backup holds, when one is opened
+/** the Rhythm's tracks on an FM-1 track each, not sharing the four drum tracks */
+const own = () => !!pack?.rhythm && standard && kind === 'eight' && $('tracksets').value === 'own';
+function relay() { player?.stop(); quiet(); update(); findNeeds(); }
 /** projects in the standard version's places, first to last (and no more than it has) */
 const fill = (list) => Array.from({ length: PLACES[kind] }, (_, k) => list[k] ?? null);
 const chosen = () => places.filter((p) => p !== null);
@@ -94,7 +97,7 @@ async function open(from) {
     $('songs').replaceChildren(...p.projects.map((x, i) => el('div', { className: 'cell' }, el('button', { type: 'button', className: 'pick', onclick: () => pick(i) },
       el('i', { textContent: x.slot + 1 }), el('b', { textContent: x.name }), 
       el('span', { className: 'facts' }, ...[x.bars ? count(x.bars, 'bar') : '', `${x.tempo} BPM`, count(x.parts, 'scene'), x.bars ? time(x.bars * 240 / x.tempo) : ''].map((t) => el('span', { textContent: t })), el('span', { className: 'need' }))), hearButton(i))));
-    $('s-song').hidden = false;
+    $('s-song').hidden = false; $('layout').hidden = !p.rhythm;
     $('saveall').hidden = p.projects.length < 2;
     $('saveall').textContent = `Download ${p.projects.length > SLOTS ? `the first ${SLOTS}` : `all ${p.projects.length}`} songs`;
     if (p.projects.length === 1) await pick(0); else await update();
@@ -188,7 +191,7 @@ async function update() {
     let r;
     if (standard) {
       const songs = places.flatMap((p, k) => (p === null ? [] : [{ project: p, slot: k + 1, picks: picks[p], name: nameOf(p) }]));
-      r = await ask('standard', { kind, songs, choice, rates, rate: +$('rate').value, standins: $('standins').checked, loop, keep: !!base });
+      r = await ask('standard', { kind, songs, choice, rates, rate: +$('rate').value, standins: $('standins').checked, loop, keep: !!base, own: own() });
       if (mine !== round) return;
       rows = r.rows.map((x) => ({ ...x, size: x.bytes ?? 0 }));
       result = r;
@@ -251,7 +254,7 @@ function showRoom(r) {
 // what each project's samples need, worked out after the pack is open: on the buttons, as what it would add to the pack
 let needs = [], needing = 0;
 async function findNeeds() {
-  const mine = ++needing, from = pack, o = { rate: +$('rate').value, rates };
+  const mine = ++needing, from = pack, o = { rate: +$('rate').value, rates, own: own() };
   for (const i of from.projects.keys()) {
     const n = await ask('needs', { project: i, ...o }).catch(() => null);
     if (mine !== needing || pack !== from) return;
@@ -399,7 +402,7 @@ async function hear(i) {
   try {
     // chosen and converted: as it is in the pack; else on its own, with all the room for its samples
     const ready = result && !result.at && (standard ? at >= 0 : i === song) ? result : null, loop = $('loop').checked;
-    const [w, r] = await Promise.all([firmware, ready ?? (standard ? ask('standard', { kind, songs: [{ project: i, slot: 1, picks: picks[i] }], choice, rates, rate: +$('rate').value, standins: $('standins').checked, loop, keep: false })
+    const [w, r] = await Promise.all([firmware, ready ?? (standard ? ask('standard', { kind, songs: [{ project: i, slot: 1, picks: picks[i] }], choice, rates, rate: +$('rate').value, standins: $('standins').checked, loop, keep: false, own: own() })
       : ask('convert', { project: i, choice: i === song ? choice : {}, trim: $('trim').checked, slot: 1, loop, picks: picks[i] })),
     me.sound.wake()]);
     if (heard !== me || pack !== from) return;
@@ -535,6 +538,7 @@ async function transfer(into, act, again) {
     const other = PLACES[e.code] && !result?.at;         // (a saved pack stays the kind it is)
     say(into, `${e.message}${e.code === 'three' && other ? ' Or switch this page to 3 songs.' : ''}`, true);
     if (other) $(`${into}ports`).replaceChildren(el('button', { type: 'button', className: 'btn', textContent: `Switch this page to ${PLACES[e.code]} songs`, onclick: () => { $(`${into}ports`).replaceChildren(); pickVersion(e.code); update(); } }));
+    if (e.code === 'shared' && pack?.rhythm && !base?.own) $(`${into}ports`).replaceChildren(el('button', { type: 'button', className: 'btn', textContent: 'Share the drum tracks instead', onclick: () => { $(`${into}ports`).replaceChildren(); $('tracksets').value = 'shared'; relay(); } }));
     // other MIDI ports, one of which may be the FM-1 under another name
     if (e.ports?.length) $(`${into}ports`).replaceChildren('Is it one of these? ', ...e.ports.map((name) => el('button', { type: 'button', className: 'btn', textContent: name, onclick: async () => {
       say(into, `Asking ${name}…`);
@@ -555,7 +559,7 @@ const send = () => transfer('mtxstate', async () => {
     song: () => show(`Sending the ${at.length > 1 ? 'pack' : 'song'}: ${pct(f)}`, f),
     ask: () => show('Look at the FM-1. Its screen asks whether to load this. Press SEL to load, or HOME to keep what you have.'),
     samples: () => show(`Loaded. Now sending the samples: ${pct(f)}. Leave the FM-1 connected.`, f),
-  })[step]());
+  })[step](), result.own);
   if (base) {                                          // (what the next song goes beside)
     const kept = await ask('base', { kind, buffer: mtx.slice().buffer });
     if (base && pack) { base = { ...kept, file: mtx, ext: FILE[kind] }; say('baseinfo', `On your FM-1 now: projects ${base.projects.filter((x) => x !== null).join(', ')}.`); showPlaces(result?.report); }
@@ -612,6 +616,7 @@ try { versionBefore = localStorage.getItem(VERSION); } catch { /* a private wind
 setVersion((versions.find((x) => x.value === versionBefore) ?? versions.find((x) => x.checked)).value);
 versions.find((x) => x.value === (standard ? kind : 'sd')).checked = true;
 for (const id of ['loop', 'standins']) $(id).onchange = () => update();
+$('tracksets').onchange = () => relay();
 $('rate').onchange = () => { update(); if (pack) findNeeds(); };
 $('playslot').onchange = (e) => { place = +e.target.value; song = places[place] ?? song; player?.stop(); quiet(); };
 $('slot').append(...Array.from({ length: SLOTS }, (_, i) => el('option', { value: i + 1, textContent: i + 1 })));
