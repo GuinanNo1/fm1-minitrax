@@ -91,8 +91,9 @@ room, and `--no-alt` leaves a missing drum silent where it would otherwise get a
 
 ## Playing a converted song
 
-MiniTraxFM opens the project you saved or loaded last. To open another, press **HOME**, then **SEL**, pick LOAD
-PROJECT and turn **ALGORITHM** to its slot.
+MiniTraxFM opens the project you saved or loaded last. To open another, press **GLO**, then **SEL** twice
+(PROJECTS is the top row), turn **SELECT** to the song and press **SEL**. A song that is playing stops when another
+opens; **PLAY** starts the new one, and **HOME** goes back to Scenes.
 
 - Press **PLAY**. A project with a song plays the song from its first part, from any page.
 - **HOME** opens Scenes: the scenes on the white keys, the one playing bright green and its chain dark green, then the eight tracks with their
@@ -207,7 +208,7 @@ Count the white keys 1 to 16 from the left, and the black keys 1 to 11. "Hold **
 | get new sounds for the band | Press **HOME**, press **SEL** and pick RANDOMIZE PRESETS: T2 to T8 each get a random preset for their part. Press **SEL** for yes. |
 | save | MiniTraxFM saves by itself when it is stopped and quiet. **SAVE** saves at once. Hold **SAVE** and press white key 1 to 3 to save to that slot. <!-- hint: press SAVE --> |
 | keep a sound | On a sound page, hold **SAVE** and press a white key. The sound becomes that user preset. <!-- hint: hold SAVE; white 1 --> |
-| load a project | Press **HOME** and press **SEL**. On LOAD PROJECT, turn **ALGORITHM** to pick the slot, then press **SEL**. NEW PROJECT starts an empty project in a free slot, with its sounds picked at random (new ones, as RANDOMIZE PRESETS gives). <!-- hint: press HOME, SEL; turn ALGORITHM --> |
+| load a project | Press **GLO**, then **SEL** twice for PROJECTS. Turn **SELECT** to the project and press **SEL**. NEW PROJECT starts an empty project in a free slot, with its sounds picked at random (new ones, as RANDOMIZE PRESETS gives). <!-- hint: press GLO, SEL; turn SELECT --> |
 | listen on Bluetooth headphones | Put them in pairing mode. Press **GLO**, turn **SELECT** to Setup and press **SEL**. Turn **SELECT** to AUDIO DEVICE and press **SEL**. Turn **SELECT** to the headphones and press **SEL**. |
 
 ### The buttons
@@ -1093,7 +1094,7 @@ Debug. The **SEL** list on Setup has the FM-1's own settings, in three groups:
 
 All of Setup's settings, the theme too, belong to the FM-1, not the project. Every project you load or start keeps
 them as you left them. On every page, the header shows the scene playing ("S3") before the tempo. You'll find the
-projects in **HOME**'s **SEL** list and the count-in on **REC**'s knobs.
+projects in **GLO**'s **SEL** list and the count-in on **REC**'s knobs.
 
 **LFO** comes after Master out. It's the shared LFO. The project has one, and it moves the tracks you give it. Use
 it to open the filters of a few tracks together in a single sweep, or to breathe across a 16-bar section of a
@@ -1322,8 +1323,8 @@ When you turn the FM-1 on, MiniTraxFM opens the project you saved or loaded last
 after your last change, but only once it is stopped and silent, because writing to the flash would cut the sound.
 Until it saves, the header says "unsaved" and **SAVE** lights. Press **SAVE** to save at once.
 
-To save to another slot, hold **SAVE** and press white key 1 to 3. You can also pick SAVE TO on **HOME**'s **SEL**
-list and turn **ALGORITHM** to the slot. If the slot holds another project, MiniTraxFM asks first. NEW PROJECT starts
+To save to another slot, hold **SAVE** and press white key 1 to 3. You can also pick SAVE TO under PROJECTS in **GLO**'s
+**SEL** list and turn **ALGORITHM** to the slot. If the slot holds another project, MiniTraxFM asks first. NEW PROJECT starts
 in the first empty slot. If all three slots are taken, the new project has none, and it waits for you to use
 SAVE TO before it saves. To save only when you press **SAVE**, press **GLO**, go to Setup and set AUTOSAVE to off
 in its **SEL** list. Every project keeps that choice.
@@ -1332,8 +1333,8 @@ A new project has knit on tracks 1 to 4 and an empty sample kit on tracks 5 to 8
 conductor. A project saves every knob as you left it, not the preset it
 came from.
 
-**Projects have no names.** Each project is its slot. LOAD PROJECT and SAVE TO show them as Proj 1, Proj 2 and
-Proj 3, and mark which slots are empty and which one is open.
+**Names.** The PROJECTS list shows a converted song by its name. You can't name a project on the FM-1: one made there
+shows its tempo and number of scenes. The list marks the project that is open.
 
 **Older projects.** Projects saved by 0.5-beta to 0.5.4-beta load and are converted. Their scenes go into the
 thirty-two, MIDI notes are switched on, and T1 to T8 go on channels 1 to 8. Projects saved by this version don't
@@ -1365,7 +1366,7 @@ user preset.
 
 | Button | Page | KNOB 1 | KNOB 2 | KNOB 3 | KNOB 4 | Keys |
 | --- | --- | --- | --- | --- | --- | --- |
-| HOME | Scenes | tempo | groove | amount | the track's pattern | white: scenes (OCT: 17 to 32), black: mutes (hold a kit's: white 1-11 are its sounds); SEL: load, save to, new project, randomize presets, the song, when scenes switch |
+| HOME | Scenes | tempo | groove | amount | the track's pattern | white: scenes (OCT: 17 to 32), black: mutes (hold a kit's: white 1-11 are its sounds); SEL: when scenes switch, store, copy and clear a scene, the song, randomize presets |
 | HOME twice | Patterns | tempo | groove | the chain's length | the track's pattern | white 1 to 8: the track's pattern (hold two: a chain), black: mutes |
 | HOME three times | Song | slot | scene | bars | at end | white: add a scene (OCT: 17 to 32) |
 | SEQ | Steps | pattern | length | scale | groove | white: steps, black: sound (drums); SEQ held: a keyboard |

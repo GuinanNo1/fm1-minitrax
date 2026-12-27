@@ -43,7 +43,7 @@ Press **PLAY**. The first project plays its song: each part of the Circuit's sce
 | **ALGORITHM** | picks the track: 1 to 4 synths, 5 to 8 drums |
 | **SEQ** | the selected track's pattern: a piano roll for a synth, a step grid for a drum. **SELECT** turns to page 2, Pattern settings |
 | **EDIT**, then **PRESETS** | another sound for the track |
-| **HOME**, **SEL**, LOAD PROJECT | the other two projects |
+| **GLO**, **SEL**, PROJECTS | the other two projects |
 
 The tracks wear the Circuit's colours: synth 1 violet, synth 2 green, midi 1 blue, midi 2 pink, then the drums
 orange, yellow, purple and aqua.
