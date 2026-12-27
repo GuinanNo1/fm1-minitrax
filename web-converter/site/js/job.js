@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // One song from a pack to the files a card needs: the samples it plays, packed, then the firmware itself (firmware.js)
 // writes the project. Runs in a worker (worker.js), or in node for the tests.
-import { usedSamples, projectScript } from './convert.js';
+import { usedSamples, projectScript, heardOf } from './song.js';
 import { writeWav } from './pack.js';
 import { packCsp } from './vendor/csp.js';
 import { Firmware } from './firmware.js';
@@ -45,8 +45,8 @@ export async function songSamples(pack, project, { choice = {}, trim = false } =
     let s = null, error = '';
     try { s = await pack.sample(u.slot); } catch (e) { error = e.message; }
     if (!s) { rows.push({ ...u, name: `sample ${u.slot + 1}`, missing: true, error, on: false }); continue; }
-    const cut = trim && u.heard !== null && u.heard > 0 ? Math.min(s.frames.length, Math.ceil((u.heard + 0.005) * s.rate)) : s.frames.length;
-    rows.push({ ...u, name: s.name, rate: s.rate, wav: s.wav, all: s.frames, length: cut, on: choice[u.slot] !== false });
+    const heard = heardOf(u, s.frames.length / s.rate), cut = trim && heard !== null && heard > 0 ? Math.min(s.frames.length, Math.ceil((heard + 0.005) * s.rate)) : s.frames.length;
+    rows.push({ ...u, heard, name: s.name, rate: s.rate, wav: s.wav, all: s.frames, length: cut, on: choice[u.slot] !== false });
   }
   return rows;
 }
@@ -78,7 +78,9 @@ export async function convertSong(pack, project, wasm, { choice, trim, slot = 1,
   const bytes = samples.reduce((n, f) => n + f.data.length, 0), memory = starts(list);
   const fw = await Firmware.start(wasm, { cardMB: Math.max(64, Math.ceil(bytes / 1048576) + 32), files: samples });
   fw.run('wait 500');
-  const script = projectScript(project, { sampleAt: at, sampleBase: SAMPLE_BASE, sampleName: (n) => pack.sampleNames[n] ?? '', loop, midi });
+  const secs = (n, of) => { const s = rows.find((x) => x.slot === n); return s?.all ? of(s) / s.rate : 0; };
+  const script = projectScript(project, { sampleAt: at, sampleBase: SAMPLE_BASE, sampleName: (n) => pack.sampleNames[n] ?? '', loop, midi,
+    secs: (n) => secs(n, (s) => s.all.length), stored: (n) => secs(n, (s) => s.length) });
   const [clear, ...lines] = script.lines;
   for (const l of [clear, ...samples.map((f, i) => `cardname ${i + 1} ${f.path}`), ...lines]) fw.run(l);
   const said = fw.run(`projsave ${slot} ${savedName(name ?? project.name)}`);

@@ -11,7 +11,9 @@ export const TP = {
   S1X1: 335, S1X2: 336,                    // (the first slot's extras; an effect track's own values are in slot 1)
   ME0: 344, ME1: 351, DFE0: 358,           // (the two mod envelopes' targets; the drums' filter envelopes)
 };
-export const DP = { N: 20, MODEL: 0, K1: 1, K2: 2, PAN: 6, VOLUME: 7, MODE: 8, DECAY: 11, SEND1: 18, SEND2: 19 };
+export const DP = { N: 20, MODEL: 0, K1: 1, K2: 2, K3: 3, K4: 4, PAN: 6, VOLUME: 7, MODE: 8, ATTACK: 9, HOLD: 10, DECAY: 11,
+  CUT: 13, RES: 14, DRIVE: 16, FTYPE: 17, SEND1: 18, SEND2: 19 };
+export const DF = { OFF: 0, LP: 1, HP: 2 };                // a kit key's filter
 export const tpDrum = (key, k) => TP.DRUM0 + key * DP.N + k;
 export const VM = { POLY: 0, MONO: 1, LEGATO: 2 };
 export const EG_CIRCUIT = 15, DM_SAMPLE = 10, PM_CHOKE1 = 3, SC_MULTIPLY = 3;

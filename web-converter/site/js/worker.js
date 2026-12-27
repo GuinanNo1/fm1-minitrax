@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 // The conversions, off the page's thread. In: { id, do: 'open' | 'list' | 'sample' | 'convert', ... }; out: { id, ok } or { id, error }.
 import { loadPack } from './pack.js';
-import { projectScript, songParts } from './convert.js';
+import { songParts } from './convert.js';
+import { projectScript } from './song.js';
 import { songSamples, convertSong, cardBytes, whole } from './job.js';
 import { KINDS, kindOf } from './kinds.js';
 import { GM } from './vendor/gm.js';
@@ -15,12 +16,12 @@ const barsOf = (p) => { try { return projectScript(p, { sampleAt: new Map(), sam
 const acts = {
   async open({ buffer, name }) {
     pack = await loadPack(buffer, name);
-    return { name: pack.name, errors: pack.errors, bytes: pack.bytes, sampleSizes: pack.sampleSizes,
-      projects: pack.projects.map((p) => ({ slot: p.slot, name: p.name, tempo: p.ncs.tempo, parts: songParts(p).length, bars: barsOf(p), midi: [2, 3].map((t) => hasNotes(p, t)) })) };
+    return { name: pack.name, rhythm: pack.rhythm, errors: pack.errors, bytes: pack.bytes, sampleSizes: pack.sampleSizes,
+      projects: pack.projects.map((p) => ({ slot: p.slot, name: p.name, tempo: p.ncs.tempo, parts: songParts(p).length, bars: barsOf(p), midi: [2, 3].map((t) => !p.rhythm && hasNotes(p, t)) })) };
   },
   async list({ project, trim }) {
     const rows = await songSamples(pack, pack.projects[project], { trim });
-    return rows.map(({ all, wav, ...r }) => ({ ...r, tracks: [...r.tracks].sort(), frames: all?.length ?? 0,
+    return rows.map(({ all, wav, spans, ...r }) => ({ ...r, tracks: [...r.tracks].sort(), frames: all?.length ?? 0,
       whole: all ? whole(r.length) : false, size: all ? cardBytes(r.length) : 0 }));
   },
   async sample({ slot }) {
@@ -29,6 +30,7 @@ const acts = {
   },
   convert: ({ project, choice, trim, slot, loop, picks, name }) => convertSong(pack, pack.projects[project], wasm.sd, { choice, trim, slot, loop, midi: midi(picks), name }),
   async standard({ kind, songs, keep, ...options }) {
+    if (pack.rhythm && kind === 'three') throw new Error('Rhythm songs need the standard version for 8 songs (or the SD version). Update the FM-1, then pick that version in step 1.');
     const r = await KINDS[kind].convertStandard(pack, songs.map(({ project, slot, picks, name }) => ({ project: pack.projects[project], slot, midi: midi(picks), name })), wasm[kind], { ...options, base: keep ? base : null });
     return { ...r, kind, windows: KINDS[kind].windows, rows: r.rows.map((x) => ({ ...x, tracks: [...x.tracks].sort() })) };
   },

@@ -5,12 +5,13 @@
 import { TP, DP, tpDrum, VM, DM_SAMPLE, PM_CHOKE1, SC_MULTIPLY, AUX_FX1, AUX_FX2, RV_LUSH_S, TS, LIMIT, pyRound } from './consts.js';
 import { patchParams, patchName } from './patch.js';
 import { reverb, reverbSend, delay } from './fx.js';
+// (what a Circuit Rhythm project shares with it: rhythm.js)
 
 export const TRACKS = ['Synth 1', 'Synth 2', 'MIDI 1', 'MIDI 2', 'Drum 1', 'Drum 2', 'Drum 3', 'Drum 4'];
-const SIXTEENTHS = [1 / 3, 0.5, 2 / 3, 1, 4 / 3, 2, 8 / 3, 4];
+export const SIXTEENTHS = [1 / 3, 0.5, 2 / 3, 1, 4 / 3, 2, 8 / 3, 4];
 const RATE_NAME = ['1/32T', '1/32', '1/16T', '1/16', '1/8T', '1/8', '1/4T', '1/4'];
-const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-const tempoOf = (ncs) => clamp(ncs.tempo, 40, 240);
+export const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+export const tempoOf = (ncs) => clamp(ncs.tempo, 40, 240);
 
 /** the parts of the song in playing order: { chains: 8 x [start, end], mutes: bits, scene: number or null } */
 export function songParts(project) {
@@ -26,10 +27,10 @@ export function songParts(project) {
   }));
 }
 
-/** a drum pattern's steps with its recorded Pitch and Decay moves: locks, [micro-step, name, value] */
+/** a drum pattern's steps with its recorded Pitch and Decay moves (a Rhythm's: all of them): locks, [micro-step, name, value] */
 function lockedSteps(pat) {
   const steps = pat.steps.map((s) => ({ ...s, locks: [] }));
-  for (const name of ['pitch', 'decay']) {
+  for (const name of pat.kind === 'drum' ? ['pitch', 'decay'] : Object.keys(pat.paramLocks ?? {})) {
     for (const [pos, v] of Object.entries(pat.paramLocks?.[name] ?? {}).map(([p, v]) => [pyRound(p * 6), v]).sort((a, b) => a[0] - b[0])) {
       steps[Math.floor(pos / 6)]?.locks.push([pos % 6, name, v]);
     }
@@ -40,28 +41,28 @@ function lockedSteps(pat) {
 function patternSteps(pat, warn) {
   const st = pat.settings;
   const a = Math.max(0, Math.min(st.playbackStart, st.playbackEnd)), b = Math.min(31, Math.max(st.playbackStart, st.playbackEnd));
-  const steps = (pat.kind === 'drum' ? lockedSteps(pat) : pat.steps).slice(a, b + 1);
+  const steps = (pat.kind === 'drum' || pat.kind === 'sample' ? lockedSteps(pat) : pat.steps).slice(a, b + 1);
   if (st.direction === 1) steps.reverse();
   else if (st.direction === 2) steps.push(...steps.slice(1, -1).reverse());       // (there and back, the ends once)
   else if (st.direction === 3) warn('A pattern that plays at random on the Circuit plays forwards here.');
   return [steps, st.syncRate < 8 ? st.syncRate : 3];
 }
 
-function chainSequence(ncs, t, [start, end], warn) {
+export function chainSequence(ncs, t, [start, end], warn, name = TRACKS[t]) {
   const steps = [];
   let rate = null;
   for (let p = Math.min(start, end); p <= Math.max(start, end); p++) {
     const [s, r] = patternSteps(ncs.patterns[t][p], warn);
     if (rate === null) rate = r;
-    else if (r !== rate) warn(`${TRACKS[t]}: a chain mixes ${RATE_NAME[rate]} and ${RATE_NAME[r]}; all of it plays at ${RATE_NAME[rate]}.`);
+    else if (r !== rate) warn(`${name}: a chain mixes ${RATE_NAME[rate]} and ${RATE_NAME[r]}; all of it plays at ${RATE_NAME[rate]}.`);
     for (const x of s) steps.push(x);
   }
   return [steps, rate ?? 3];
 }
 
-const chance = (p) => (p >= 7 ? 0 : clamp(pyRound((p + 1) * 12.5), 1, 99));
+export const chance = (p) => (p >= 7 ? 0 : clamp(pyRound((p + 1) * 12.5), 1, 99));
 const newStep = () => ({ notes: [], ties: [], vel: 0, len: 0, nudge: 0, cond: 0, key: 0, comp: 0, cval: 0 });
-const mod = (a, n) => ((a % n) + n) % n;
+export const mod = (a, n) => ((a % n) + n) % n;
 
 function place(evs, posTicks, n) {
   const pos = pyRound(posTicks), st = Math.floor((pos + 11) / 24), at = mod(st, n);
@@ -361,11 +362,20 @@ export function sampleRows(project) {
 }
 
 /** a mixer level as a track's LEVEL, whose gain is (v / 100) cubed: the gain level / 100, as the drums' are taken */
-const fader = (level) => clamp(pyRound(100 * (Math.max(0, level) / 100) ** (1 / 3)), 0, 127);
-const dbVolume = (gain) => clamp(pyRound(76 + 20 * Math.log10(Math.max(gain, 1e-4)) * 127 / 50), 0, 127);
+export const fader = (level) => clamp(pyRound(100 * (Math.max(0, level) / 100) ** (1 / 3)), 0, 127);
+export const dbVolume = (gain) => clamp(pyRound(76 + 20 * Math.log10(Math.max(gain, 1e-4)) * 127 / 50), 0, 127);
 // synths against drums as loud as on the Circuit (ct2mtx.py SYNTH_GAIN)
-const SYNTH_GAIN = 10 ** (-5.2 / 20), DRUM_GAIN = 10 ** (1.6 / 20);
-const word = (s) => s.trim().replace(/\s+/g, '_').replace(/[^\x21-\x7e]/g, '').slice(0, 11) || 'song';
+const SYNTH_GAIN = 10 ** (-5.2 / 20);
+export const DRUM_GAIN = 10 ** (1.6 / 20);
+export const word = (s) => s.trim().replace(/\s+/g, '_').replace(/[^\x21-\x7e]/g, '').slice(0, 11) || 'song';
+
+/** the reverb's and the delay's commands */
+export function effects(fx, bpm) {
+  const [size, decay, damp] = reverb(fx.reverbType, fx.reverbDecay, fx.reverbDamping);
+  const dly = delay(fx.delayTime, fx.delaySync, fx.delayFeedback, fx.delayWidth, bpm);
+  return [...[[TP.S1X1, RV_LUSH_S], [TP.CAMT, size], [TP.CTONE, decay], [TP.S1X2, damp]].map(([p, v]) => `param ${AUX_FX2 + 1} ${p} ${v}`),
+    ...[TP.CAMT, TP.CTONE, TP.S1X1, TP.S1X2].map((p, i) => `param ${AUX_FX1 + 1} ${p} ${dly[i]}`)];
+}
 
 /** the commands that make the project the firmware's open one.
  *  sampleAt: pack slot -> the sample's place in the project (0 ..), absent when it is left out
@@ -405,10 +415,7 @@ export function projectScript(project, { sampleAt, sampleBase, peak = () => 1, f
     out.push(`param ${t + 1} ${TP.LEVEL} ${fader(ncs.mixerLevels[t] * SYNTH_GAIN)}`, `param ${t + 1} ${TP.PAN} ${clamp(ncs.mixerPans[t], 0, 127)}`,
       `param ${t + 1} ${TP.SEND1} ${send(i)}`, `param ${t + 1} ${TP.SEND2} ${reverbSend(fx, i)}`);
   }
-  const [size, decay, damp] = reverb(fx.reverbType, fx.reverbDecay, fx.reverbDamping);
-  const dly = delay(fx.delayTime, fx.delaySync, fx.delayFeedback, fx.delayWidth, tempoOf(ncs));
-  for (const [p, v] of [[TP.S1X1, RV_LUSH_S], [TP.CAMT, size], [TP.CTONE, decay], [TP.S1X2, damp]]) out.push(`param ${AUX_FX2 + 1} ${p} ${v}`);
-  [TP.CAMT, TP.CTONE, TP.S1X1, TP.S1X2].forEach((p, i) => out.push(`param ${AUX_FX1 + 1} ${p} ${dly[i]}`));
+  out.push(...effects(fx, tempoOf(ncs)));
   // a key for each sample a track's hits play at each Pitch and Decay; key 1 its own sample, as most of its hits have it
   const drums = drumParts(project), keyMaps = [];
   const byPlay = (a, b) => b.hits - a.hits || a.slot - b.slot || a.pitch - b.pitch || a.decay - b.decay;

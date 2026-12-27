@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // Songs for the standard version (no card): one .mtx file, as tools/ct2mtx makes it. The firmware (standard.wasm) writes
 // the projects as its own backup; the samples go behind them, 22050 Hz and 4 bits, in the 200 KB the FM-1 has for them.
-import { sampleRows, projectScript, fineTunes } from './convert.js';
+import { sampleRows, projectScript, fineTunes, heardOf } from './song.js';
 import { category, make } from './pool.js';
 import { Firmware } from './firmware.js';
 import { savedName } from './job.js';
@@ -35,10 +35,11 @@ export function standardFor(loom, SONGS, BLOCKS = Infinity) {
     const use = new Map();
     for (const u of projects.flatMap((p, k) => sampleRows(p).filter((x) => all || x.inSong).map((x) => ({ ...x, songs: [k] })))) {
       const r = use.get(u.slot);
-      if (!r) { use.set(u.slot, { ...u, tracks: new Set(u.tracks) }); continue; }
+      if (!r) { use.set(u.slot, { ...u, tracks: new Set(u.tracks), spans: u.spans && [...u.spans] }); continue; }
       r.hits += u.hits;
       r.songs.push(...u.songs);
       for (const t of u.tracks) r.tracks.add(t);
+      r.spans?.push(...u.spans);
       if (u.sounded) r.heard = !r.sounded ? u.heard : r.heard === null || u.heard === null ? null : Math.max(r.heard, u.heard);
       r.sounded ||= u.sounded;
     }
@@ -79,7 +80,7 @@ export function standardFor(loom, SONGS, BLOCKS = Infinity) {
     const fine = fineTunes([project]), out = [];
     for (const u of songsSamples([project], false)) {
       const s = u.hits && choice[u.slot] !== false && await pack.sample(u.slot).catch(() => null);
-      if (s) out.push([u.slot, sampleBytes(Math.ceil(shorten(s, u.heard).frames.length * (rates[u.slot] ?? rate) / 2 ** ((fine.get(u.slot) ?? 0) / 12) / s.rate))]);
+      if (s) out.push([u.slot, sampleBytes(Math.ceil(shorten(s, heardOf(u, s.frames.length / s.rate)).frames.length * (rates[u.slot] ?? rate) / 2 ** ((fine.get(u.slot) ?? 0) / 12) / s.rate))]);
     }
     return out;
   }
@@ -96,8 +97,8 @@ export function standardFor(loom, SONGS, BLOCKS = Infinity) {
       try { s = await pack.sample(u.slot); } catch (e) { error = e.message; }
       const name = pack.sampleNames[u.slot] || `slot ${u.slot + 1}`;
       if (!s) { rows.push({ ...u, name, state: 'missing', missing: true, error }); continue; }
-      const { frames, cut } = shorten(s, u.heard);
-      rows.push({ ...u, name, state: choice[u.slot] === false ? 'off' : 'out', rate: s.rate, full: s.frames.length, length: frames.length, cut,
+      const { frames, cut } = shorten(s, heardOf(u, s.frames.length / s.rate));
+      rows.push({ ...u, heard: heardOf(u, s.frames.length / s.rate), name, state: choice[u.slot] === false ? 'off' : 'out', rate: s.rate, full: s.frames.length, length: frames.length, cut,
         s, frames, long: frames.length / s.rate > LONG, kept: rates[u.slot] ?? rate });
     }
     const place = () => { const k = entries.indexOf(null); return k < 0 ? entries.length : k; };
@@ -208,17 +209,19 @@ export function standardFor(loom, SONGS, BLOCKS = Infinity) {
       try { made = makeBank(p.entries, kept.factory, p.peaks); break; } catch (e) { if (!(e instanceof TooLong) || less > 65536) throw e; }
     }
     const { bank, peaks } = made, fw = await Firmware.start(wasm, { bank, windows: REGIONS, backup: base?.backup }), done = [];
+    const bySlot = new Map(p.rows.map((r) => [r.slot, r])), secs = (part) => (x) => (bySlot.get(x)?.rate ? bySlot.get(x)[part] / bySlot.get(x).rate : 0);
     const names = new Map([...p.at].map(([slot, i]) => [slot, p.entries[i].name]));
     for (const { project, slot, midi, name = project.name } of songs) {
       const { lines, ...script } = projectScript(project, { sampleAt: p.at, sampleBase: SAMPLE_BASE, peak: (k) => peaks[k],
-        fine: (x) => p.fine.get(x) ?? 0, sampleName: (x) => names.get(x) ?? '', loop, midi });
+        fine: (x) => p.fine.get(x) ?? 0, sampleName: (x) => names.get(x) ?? '', loop, midi,
+        secs: secs('full'), stored: secs('length') });
       for (const l of lines) fw.run(l);
       const said = fw.run(`projsave ${slot} ${savedName(name)}`);
       if (fw.project(slot) === null) throw new Error(`The firmware did not save ${name} (${said || 'it gave no reason'}).`);
       done.push({ ...script, name, slot, share: +(/(\d+) ?%/.exec(said)?.[1] ?? NaN) });
     }
     const backup = fw.backup();
-    return { mtx: mtxFile(backup, bank), backup, bank, rows: p.rows.map(({ s, frames, ...r }) => r),
+    return { mtx: mtxFile(backup, bank), backup, bank, rows: p.rows.map(({ s, frames, spans, ...r }) => r),
       report: { songs: done, used: p.used, room: ROOM, blocks: blocksOf(backup), blockRoom: BLOCKS, samples: p.entries.length, keptBytes: [...kept.user, ...kept.factory].reduce((n, x) => n + (x ? bytesOf(x) : 0), 0) } };
   }
 

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
-// Reading a Circuit Tracks pack for the converter: its projects with notes, and its samples as mono floats.
-// The .ncs and zip readers are RosettaGM's (vendor/).
+// Reading a Circuit Tracks or Circuit Rhythm pack for the converter: its projects with notes, and its samples as mono floats.
+// The .ncs, Rhythm and zip readers are RosettaGM's (vendor/).
 import { readZip } from './vendor/zip.js';
 import { parseNCS } from './vendor/ncs.js';
+import { parseRhythm, rhythmMagic } from './vendor/rhythm.js';
 
 const DEFAULT_DRUMS = 0x1a278;           // 4 bytes: each drum track's sample slot
 const PATCH_EMBED = [0x26d14, 0x26e68];  // each synth's own copy of its patch (340 bytes): what it plays
@@ -14,20 +15,20 @@ export async function loadPack(buffer, fileName = '') {
   if (!getIndex) throw new Error('This file has no index.json, so it is not a Novation Components pack.');
   let index;
   try { index = JSON.parse(new TextDecoder().decode(await getIndex())); } catch { throw new Error("The pack's index.json could not be read."); }
-  if (index.product === 'circuit-rhythm' || (!index.product && /rhythm/i.test(fileName)))
-    throw new Error('This is a Circuit Rhythm pack. Only Circuit Tracks packs can be converted for now.');
-  if (index.product && index.product !== 'circuit-tracks') throw new Error(`This pack is for "${index.product}", not the Circuit Tracks.`);
+  const rhythm = index.product === 'circuit-rhythm' || (!index.product && /rhythm/i.test(fileName));
+  if (index.product && !rhythm && index.product !== 'circuit-tracks') throw new Error(`This pack is for "${index.product}", not the Circuit Tracks or the Circuit Rhythm.`);
   const projects = [], errors = [];
   for (const [slot, p] of (index.projects ?? []).entries()) {
     const get = p?.url ? zip.get(p.url) : null;
     if (!get) continue;
     const raw = await get(), d = new Uint8Array(raw);
-    if (String.fromCharCode(d[0], d[1], d[2], d[3]) !== 'USER') continue;   // Components' blank slot
+    if (rhythmMagic(raw) !== (rhythm ? 'RUSE' : 'USER')) continue;   // Components' blank slot
     let ncs;
-    try { ncs = parseNCS(raw); } catch (e) { errors.push({ slot, message: e.message }); continue; }
+    try { ncs = rhythm ? readRhythm(raw) : parseNCS(raw); } catch (e) { errors.push({ slot, message: e.message }); continue; }
     if (!hasNotes(ncs)) continue;
-    projects.push({
-      slot, ncs, name: (p.name || ncs.name || `Project ${slot + 1}`).trim(),
+    const name = (p.name || ncs.name || `Project ${slot + 1}`).trim();
+    projects.push(rhythm ? { slot, ncs, name, rhythm, defaultSamples: ncs.defaultSamples } : {
+      slot, ncs, name,
       patches: PATCH_EMBED.map((o) => d.slice(o, o + 340)),
       defaultDrums: [...d.subarray(DEFAULT_DRUMS, DEFAULT_DRUMS + 4)],
     });
@@ -42,7 +43,15 @@ export async function loadPack(buffer, fileName = '') {
     return cache.get(slot);
   }
   const sampleSizes = (index.samples ?? []).reduce((n, s) => n + (s?.url && zip.sizes.get(s.url) || 0), 0);
-  return { name: index.name || fileName.replace(/\.[^.]+$/, ''), projects, errors, sampleNames: names, sample, sampleSizes, bytes: buffer.byteLength };
+  return { name: index.name || fileName.replace(/\.[^.]+$/, ''), rhythm, projects, errors, sampleNames: names, sample, sampleSizes, bytes: buffer.byteLength };
+}
+
+const SLICES = 0x28ce4 + 438;            // 8 tracks x 16 slices: start and length (less one), of 16384
+/** a Rhythm project, with its tracks' slices */
+function readRhythm(raw) {
+  const ncs = parseRhythm(raw), v = new DataView(raw);
+  ncs.mix.slices = ncs.mix.rows.map((_, t) => Array.from({ length: 16 }, (_, k) => [0, 2].map((o) => v.getUint16(SLICES + (t * 16 + k) * 4 + o, true))));
+  return ncs;
 }
 
 function hasNotes(ncs) {

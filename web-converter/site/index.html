@@ -4,16 +4,16 @@
 <head>
 <meta charset="utf-8">
 <title>Circuit2FM1 converter</title>
-<meta name="claude:search" content="A converter that turns a song from a Novation Circuit Tracks pack into a MiniTraxFM project for the M-VAVE FM-1. You open a pack, pick a song, listen to its samples and choose which to keep, see how much memory it needs, play it on an FM-1 emulator on the page, and download it for the standard firmware (a .mtx file loaded over USB) or for the SD version (files for an SD card or USB stick). Numbered steps in a plain light or dark layout, like the RosettaGM converters.">
+<meta name="claude:search" content="A converter that turns songs from a Novation Circuit Tracks or Circuit Rhythm pack into a MiniTraxFM project for the M-VAVE FM-1. You open a pack, pick a song, listen to its samples and choose which to keep, see how much memory it needs, play it on an FM-1 emulator on the page, and download it for the standard firmware (a .mtx file loaded over USB) or for the SD version (files for an SD card or USB stick). Numbered steps in a plain light or dark layout, like the RosettaGM converters.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="page.css">
 </head>
 <body class="simple is-standard">
 <header class="wrap">
-  <h1>Circuit2FM1 <span>Circuit Tracks songs on the FM-1</span></h1>
-  <p class="lede">Open a Circuit Tracks pack, choose up to eight of its projects, and play them on MiniTraxFM below. The page runs the real firmware, so what it saves is what your FM-1 would open.</p>
-  <p class="tried">Packs of up to eight songs made here load and play on a real FM-1. The SD version's files have only been tried in the emulator so far.</p>
+  <h1>Circuit2FM1 <span>Circuit Tracks and Rhythm songs on the FM-1</span></h1>
+  <p class="lede">Open a Circuit Tracks or Circuit Rhythm pack, choose up to eight of its projects, and play them on MiniTraxFM below. The page runs the real firmware, so what it saves is what your FM-1 would open.</p>
+  <p class="tried">Packs of up to eight Circuit Tracks songs made here load and play on a real FM-1. Rhythm songs are new and have only been tried in the emulator. The SD version's files have only been tried in the emulator so far.</p>
 </header>
 <main class="wrap">
   <section>
@@ -27,9 +27,9 @@
       <p class="modechanged" id="modechanged" role="status" hidden></p>
     </div>
     <label class="drop" id="drop">
-      <input type="file" id="file" accept=".circuittrackspack,.zip,.mtx,.mtxpack">
-      <b>Drop a Circuit Tracks pack here, or <u>choose one</u></b>
-      <span>A .circuittrackspack from Novation Components. Or a <b>.mtxpack</b> or <b>.mtx file</b> you saved here, to load it onto the FM-1. Files stay in your browser; nothing is uploaded.</span>
+      <input type="file" id="file" accept=".circuittrackspack,.circuitrhythmpack,.zip,.mtx,.mtxpack">
+      <b>Drop a Circuit Tracks or Rhythm pack here, or <u>choose one</u></b>
+      <span>A .circuittrackspack or .circuitrhythmpack from Novation Components. Or a <b>.mtxpack</b> or <b>.mtx file</b> you saved here, to load it onto the FM-1. Files stay in your browser; nothing is uploaded.</span>
     </label>
     <p class="status" id="packinfo" role="status"></p>
     <fieldset class="versions" id="version">

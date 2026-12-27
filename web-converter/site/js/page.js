@@ -3,6 +3,7 @@
 import { Player, Sound } from './player.js';
 import { writeZip } from './vendor/zip.js';
 import { TRACKS } from './convert.js';
+import { TRACKS as RHYTHM_TRACKS } from './rhythm.js';
 import { isMarker, savedName } from './job.js';
 import { GM } from './vendor/gm.js';
 import { infoTip } from './vendor/infotip.js';
@@ -89,7 +90,7 @@ async function open(from) {
     if (!p.projects.length) throw new Error('This pack has no projects with notes in them.');
     pack = p; choice = {}; rates = {}; picks = {}; names = {}; places = fill([]);
     place = 0; needs = []; needing++;
-    say('packinfo', `${p.name}: ${count(p.projects.length, 'project')}, ${kb(p.bytes)}.${p.errors.length ? ` ${count(p.errors.length, 'project')} could not be read.` : ''}`);
+    say('packinfo', `${p.name}: a Circuit ${p.rhythm ? 'Rhythm' : 'Tracks'} pack, ${count(p.projects.length, 'project')}, ${kb(p.bytes)}.${p.errors.length ? ` ${count(p.errors.length, 'project')} could not be read.` : ''}`);
     $('songs').replaceChildren(...p.projects.map((x, i) => el('div', { className: 'cell' }, el('button', { type: 'button', className: 'pick', onclick: () => pick(i) },
       el('i', { textContent: x.slot + 1 }), el('b', { textContent: x.name }), 
       el('span', { className: 'facts' }, ...[x.bars ? count(x.bars, 'bar') : '', `${x.tempo} BPM`, count(x.parts, 'scene'), x.bars ? time(x.bars * 240 / x.tempo) : ''].map((t) => el('span', { textContent: t })), el('span', { className: 'need' }))), hearButton(i))));
@@ -312,7 +313,7 @@ function showSamples() {
     const box = el('input', { type: 'checkbox', checked: on, disabled: !!s.missing, ariaLabel: `Use ${s.name}`, onchange: (e) => { choice[s.slot] = e.target.checked; e.target.closest('li').classList.toggle('off', !e.target.checked); update(); } });
     const hear = el('button', { type: 'button', className: 'hear', disabled: !!s.missing, ariaLabel: `Play ${s.name}`, onclick: (e) => preview(s, e.currentTarget) });
     return el('li', { className: on ? '' : 'off' }, box, hear,
-      el('div', {}, el('b', { textContent: s.name }), el('small', { textContent: s.missing ? 'This slot is empty in the pack.' : `${s.tracks.map((t) => TRACKS[4 + t]).join(', ')}, ${count(s.hits, 'hit')}${s.heard !== null && s.heard > 0 && s.heard < secs - 0.01 ? `, heard for up to ${s.heard.toFixed(2)} s` : ''}` }),
+      el('div', {}, el('b', { textContent: s.name }), el('small', { textContent: s.missing ? 'This slot is empty in the pack.' : `${s.tracks.map((t) => (pack.rhythm ? RHYTHM_TRACKS[t] : TRACKS[4 + t])).join(', ')}, ${count(s.hits, 'hit')}${s.heard !== null && s.heard > 0 && s.heard < secs - 0.01 ? `, heard for up to ${s.heard.toFixed(2)} s` : ''}` }),
         ...(s.state === 'out' || s.state === 'alt' ? [el('small', { className: 'why', textContent: ` ${s.state === 'alt' ? `Doesn't fit, so a built-in ${s.alt === 'openhat' ? 'open hat' : s.alt} plays` : WHY.out}.` })] : [])),
       el('div', { className: 'size' }, s.missing ? '' : `${secs.toFixed(2)} s`, el('small', { textContent: s.missing || !s.size ? '' : kb(s.size) }), ...(standard && !s.missing ? [quality(s)] : [])));
   }));

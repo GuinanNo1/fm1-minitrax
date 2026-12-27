@@ -10,6 +10,7 @@ The page turns the song into the host commands `tools/ct2mtx` writes; the firmwa
 - `test/parity.mjs REPO PACK ...`: the commands against `tools/ct2mtx`.
 - `test/fx.mjs REPO`: the reverb and delay settings against `fxmap.py`.
 - `test/notes.mjs PACK ...`: every note and drum hit of a song's parts, straight from the pack, against the commands' patterns.
+- `test/rhythm.mjs PACK ...`: the same for Circuit Rhythm packs, with each hit's sample, pitch, level, pan, sends and gate, on shared drum tracks and on a track each.
 - `test/songs.mjs PACK ...`: every song converted, reopened from its files alone and played.
 - `test/firstrun.mjs PACK`: songs put on a stick for an FM-1 that already has projects of its own (`PROJ/NEWn`).
 - `test/standard.mjs REPO PACK ...`: the `.mtx` files against `tools/ct2mtx --fill`, then loaded and played.
@@ -19,5 +20,7 @@ The page turns the song into the host commands `tools/ct2mtx` writes; the firmwa
 - `test/usb.mjs SONG.mtx [FULLER.mtx]`: sending and reading over USB, and what can go wrong, with a simulated FM-1 (`test/fm1sim.mjs`).
 - `test/page.mjs PACK SHOTS_DIR [SONG]`: the page in a browser.
 - `test/onefile.mjs PACK SHOTS_DIR OUT.html`: the one-file page from the disk with the simulated FM-1, and the served one where USB isn't allowed.
+
+Circuit Rhythm songs (`site/js/rhythm.js`; `site/js/song.js` picks between the two): the FM-1 has four drum tracks, so in a song with more than four Rhythm tracks two share one, each with its own choke group (CHOKE1, CHOKE2), which records where every hit came from. For firmware with eight kits, `project.own` puts Rhythm track n on track n. Left out: Grid FX, side chains, loop mode (plays once), a second filter on one sound, Start on a reversed sample. Two commands the page adds to the firmware's own (`firmware/converter_web.c`): `mtkitadd` and `mtkitat`. The 3-song version (`site/three.wasm`) lacks them, so it takes no Rhythm songs. Which note is which slice (12 is slice 1) is our reading of one saved project.
 
 Packs are not in the repository: they belong to whoever made them.
