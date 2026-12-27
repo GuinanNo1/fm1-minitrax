@@ -93,3 +93,13 @@ Candidates, roughly biggest first. Check each before removing it.
 - **Six notes a step**: not done. Two more bytes a step is 10 KB of RAM (80 pages of 64 steps), and the standard build
   has 4.8 KB free, the SD build 7.2 KB. It needs memory taken from elsewhere, or the extra notes kept only for the steps
   that have them (a lane, as a kit's own velocities are).
+
+## One pack at a time (27 Dec 2026)
+
+- Ian's model: one **MiniTrax pack** (three projects and their samples, one `.mtx`) is on the FM-1 at a time, as a pack
+  is on the Circuit Tracks. The converter page helps pick which three projects of a Circuit pack go in. The `.mtx`
+  format, the restore and the firmware stay as they are for this.
+- **Later, SD version: swapping between packs** on the card or USB drive. An idea of Ian's; not designed, nothing built.
+- **Dropped: choosing the project slot on the FM-1**, with one song in a `.mtx`. All three projects share one 200 KB
+  sample bank, so a song can't be added without rebuilding the bank round the other two; the firmware hasn't the memory
+  to do that, and a page would have had to read the FM-1 back and merge.
