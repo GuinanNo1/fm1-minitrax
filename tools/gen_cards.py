@@ -207,7 +207,7 @@ STRS_CORE = [
     ('S_A_KIT_S_STEPS', "a kit's steps"),
     ('S_A_NOTE_IS_TOO_HIGH', 'a note is too high'),
     ('S_A_NOTE_IS_TOO_LOW', 'a note is too low'),
-    ('S_A_POCKET_GROOVEBOX', 'a pocket groovebox'),
+    ('S_BUILT_ON_LOOM_8', 'built on LOOM-8 by Charles Vestal'),
     ('S_A_SIXTEENTH_EACH', 'a sixteenth each'),
     ('S_A_STEP_OF', 'a step of '),
     ('S_BACK', 'back'),

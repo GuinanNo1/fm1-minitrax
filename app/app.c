@@ -810,27 +810,30 @@ void app_redraw(void) { ui_redraw(); }
 #endif
 int app_sysex(const uint8_t *p, uint32_t n) { return smp_frame(p, n); }
 
-/* the name over the eight tracks' inks woven as threads, in the default theme (pages.c THEME_BW: the splash comes
- * before the project, so before the theme picked) */
+/* MiniTraxFM's start-up screen: the Tracks' four rows of eight pads, a pattern lit across them in the eight tracks' inks,
+ * over the name and the credit to LOOM-8; in the default theme (pages.c THEME_BW: it comes before the project, so before
+ * the theme picked) */
 void app_splash(void)
 {
+    static const uint8_t lit[4] = {0x91, 0x4A, 0xA4, 0x35};   /* a row's pads, bit 0 the left one */
     const theme_t *t = &THEMES[THEME_BW];
     res_load();
     lcd_fill(0, 0, 240, 240, t->bg);
-    for (int32_t r0 = 0; r0 < 96; r0 += CV_ROWS) {   /* (taller than the canvas: in strips) */
-        strip_begin(96, r0, t->bg);
+    for (int32_t r0 = 0; r0 < 200; r0 += CV_ROWS) {   /* (taller than the canvas: in strips) */
+        const char *nm = APP_NAME;
 #if LOOM_CARD
-        const char *nm = "LOOM-8 SD";                /* (the card build's name: LOOM-8 SD) */
+        const char *ver = "SD " APP_VERSION;
 #else
-        const char *nm = "LOOM-8";
+        const char *ver = APP_VERSION;
 #endif
-        int32_t w = text_w(&FONT_L, nm);
-        cv_text((240 - w) / 2, 0, &FONT_L, nm, t->text);
-        for (int i = 0; i < 8; i++)                  /* the warp: eight threads, each over and under the weft */
-            for (int j = 0; j < 12; j++)
-                cv_rect(56 + i * 16, 44 + j * 3, 8, (i + j) & 1 ? 3 : 2, (i + j) & 1 ? t->ink[i] : t->panel2);
-        text_c_b(120, 76, &FONT_S, S_A_POCKET_GROOVEBOX, t->dim);
-        cv_blit(0, (uint32_t)(76 + r0));
+        strip_begin(200, r0, t->bg);
+        for (int r = 0; r < 4; r++)
+            for (int c = 0; c < 8; c++)
+                cv_rect(18 + c * 26, r * 26, 22, 22, lit[r] >> c & 1 ? t->ink[c] : t->panel);
+        cv_text((240 - text_w(&FONT_L, nm)) / 2, 118, &FONT_L, nm, t->text);
+        cv_text((240 - text_w(&LFONT_S, ver)) / 2, 152, &LFONT_S, ver, t->text);
+        text_c_b(120, 180, &LFONT_S, S_BUILT_ON_LOOM_8, t->dim);
+        cv_blit(0, (uint32_t)(22 + r0));
     }
 }
 

@@ -121,3 +121,14 @@ Candidates, roughly biggest first. Check each before removing it.
 - **Object numbers**: `OBJ_PROJ`, `OBJ_PLACE` and `OBJ_PART`; places 4 to 8 come after the presets. The radio's pairing
   (`OBJ_BLE`) moved, so a paired device has to be paired once more.
 - The SD build keeps three places in the flash, backup version 2 and the 200 KB bank.
+
+## The start-up screen (27 Dec 2026, standard 0.3, SD 0.2)
+
+Ian saw LOOM-8's splash still there. `app_splash` (app/app.c) now draws the Tracks' four rows of eight pads in the eight
+tracks' inks, MiniTraxFM, the version ("SD" before it on the SD build) and "built on LOOM-8 by Charles Vestal": keep that
+credit. `GET_SOUNDS` (app/app.h) sent people to LOOM-8's own installer, which would replace MiniTraxFM; it now says to use
+the installer. Left on purpose: the name the firmware answers over USB (`SB_INFO`, "LOOM-8 0.3"), which the song loader
+and the converter page look for (`IS_LOOM`), and which is never shown on the FM-1; and firmware.json's author, repo and
+description, still LOOM-8's, to be written before a public release.
+
+The 8-song packs (0.2) load and play on Ian's FM-1.

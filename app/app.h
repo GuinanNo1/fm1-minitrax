@@ -3,8 +3,8 @@
  * (base/device/unity.c, base/host/plat_host.c). Included first by fm1-base's unity build and by its simulator. */
 #pragma once
 #include <stdint.h>
-#define GET_SOUNDS "install sounds: bit.ly/fm1-loom8"   /* (our site: its installer adds LOOM-8's own sounds and what
-                                                  * the resource region lacks; the hub's writes the package alone. From its
+#define GET_SOUNDS "missing sounds: use the installer"   /* (MiniTraxFM's installer adds its sounds and what the
+                                                  * resource region lacks; LOOM-8's site would put LOOM-8 on. From its
                                                   * ninth letter on, "sounds: ...": jacquard's picture in large type) */
 #define SYNC_AT 16u                              /* proj.rsv[9] / SYNC_AT (its high four bits): Setup's SYNC, SYNC_MS's
                                                   * index; 0 auto: 75 ms before a Bluetooth clock (it comes that late), else 0 */
@@ -227,7 +227,7 @@ void app_input_only(void);
 void app_tick(void);
 void app_say(const char *a, const char *b);
 #define APP_BTDEV                       /* Bluetooth MIDI devices (fm1-base lib/btdev.h): GLO's BT DEVICE list (bt.c) */
-#define APP_SPLASH                      /* the name over the eight tracks' inks woven as threads */
+#define APP_SPLASH                      /* the Tracks' pads lit in the eight tracks' inks, the name and the credit to LOOM-8 */
 void app_splash(void);
 #define APP_REDRAW                      /* the screen mirror lost a part (or a viewer came): every band again */
 void app_redraw(void);
