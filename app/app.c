@@ -810,30 +810,44 @@ void app_redraw(void) { ui_redraw(); }
 #endif
 int app_sysex(const uint8_t *p, uint32_t n) { return smp_frame(p, n); }
 
-/* MiniTraxFM's start-up screen: the Tracks' four rows of eight pads, a pattern lit across them in the eight tracks' inks,
- * over the name and the credit to LOOM-8; in the default theme (pages.c THEME_BW: it comes before the project, so before
- * the theme picked) */
+/* MiniTraxFM's start-up screen: Ian's logo (a Circuit's knobs, buttons and pads between "mini" and "trax"), drawn for the
+ * screen's own pixels, and under it the version and the credit to LOOM-8 */
+#include "logo.h"
 void app_splash(void)
 {
-    static const uint8_t lit[4] = {0x91, 0x4A, 0xA4, 0x35};   /* a row's pads, bit 0 the left one */
-    const theme_t *t = &THEMES[THEME_BW];
+    static const uint16_t PAD[4] = {RGB(0, 208, 255), RGB(255, 0, 122), RGB(255, 121, 0), RGB(75, 226, 0)};
+    static const uint8_t PADS[4][9] = {"01230013", "10302201", "23011230", "31103021"};   /* (PAD's, a row a string) */
+    const uint16_t bg = RGB(11, 14, 19), body = RGB(25, 28, 35), edge = RGB(88, 94, 106), key = RGB(88, 98, 110),
+                   side = RGB(96, 105, 120);
+    enum { X = 22, Y = 35, W = 195, H = 155 };         /* the Circuit */
     res_load();
-    lcd_fill(0, 0, 240, 240, t->bg);
-    for (int32_t r0 = 0; r0 < 200; r0 += CV_ROWS) {   /* (taller than the canvas: in strips) */
-        const char *nm = APP_NAME;
+    for (int32_t r0 = 0; r0 < 240; r0 += CV_ROWS) {   /* (taller than the canvas: in strips) */
+        char ver[56];
+        strip_begin(240, r0, bg);
+        cv_round(X, Y, W, H, 4, edge);
+        cv_round(X + 1, Y + 1, W - 2, H - 2, 3, body);
+        for (int k = 0; k < 10; k++)
+            cv_round(X + 14 + k % 5 * 31 + (k < 5 ? 0 : 16), Y + (k < 5 ? 25 : 44), 12, 12, 6, key);
+        for (int c = 0; c < 10; c++) {
+            const int32_t x = X + 7 + c * 18 + (c > 0 ? 2 : 0) + (c > 8 ? 2 : 0);
+            cv_round(x, Y + 66, 15, 8, 1, key);
+            for (int r = 0; r < 4; r++)
+                cv_round(x, Y + 78 + r * 18, 15, 15, 2, c > 0 && c < 9 ? PAD[PADS[r][c - 1] - '0'] : side);
+        }
+        for (int k = 0; k < 8; k++)
+            for (int32_t j = 0; j < LOGO[k].h; j++)
+                for (int32_t i = 0; i < LOGO[k].w; i++) {
+                    const uint32_t a = LOGO[k].a[j * ((LOGO[k].w + 1) / 2) + i / 2] >> (i & 1 ? 0 : 4) & 15u;
+                    if (a)
+                        cv_blend(LOGO[k].x + i, LOGO[k].y + j, RGB(255, 255, 255), a * 256u / 15u);
+                }
 #if LOOM_CARD
-        const char *ver = "SD " APP_VERSION;
+        bpe_cat(s_cat(ver, "SD " APP_VERSION "  "), S_BUILT_ON_LOOM_8);
 #else
-        const char *ver = APP_VERSION;
+        bpe_cat(s_cat(ver, APP_VERSION "  "), S_BUILT_ON_LOOM_8);
 #endif
-        strip_begin(200, r0, t->bg);
-        for (int r = 0; r < 4; r++)
-            for (int c = 0; c < 8; c++)
-                cv_rect(18 + c * 26, r * 26, 22, 22, lit[r] >> c & 1 ? t->ink[c] : t->panel);
-        cv_text((240 - text_w(&FONT_L, nm)) / 2, 118, &FONT_L, nm, t->text);
-        cv_text((240 - text_w(&LFONT_S, ver)) / 2, 152, &LFONT_S, ver, t->text);
-        text_c_b(120, 180, &LFONT_S, S_BUILT_ON_LOOM_8, t->dim);
-        cv_blit(0, (uint32_t)(22 + r0));
+        cv_text((240 - text_w(&LFONT_XS, ver)) / 2, 224, &LFONT_XS, ver, THEMES[THEME_BW].dim);
+        cv_blit(0, (uint32_t)r0);
     }
 }
 
