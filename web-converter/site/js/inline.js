@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 // Where the page's own files are: beside it, or inside it in the one-file version (onefile.mjs), which opens from the disk.
-const kept = globalThis.CIRCUIT2FM1;                   // { files: { name: gzip in base64 }, scripts: { name: source } }
+const kept = globalThis.CIRCUIT2MINITRAX;                   // { files: { name: gzip in base64 }, scripts: { name: source } }
 export const oneFile = !!kept;
 
 export async function file(name) {

@@ -1,4 +1,4 @@
-# Circuit2FM1, the song converter page
+# Circuit2MiniTrax, the song converter page
 
 Turns projects from a Circuit Tracks pack into MiniTraxFM ones in the browser, plays them, and sends them to the FM-1: a MiniTrax pack for the standard version (one file, projects with shared samples, over USB; loading one replaces what is there), or files for the SD version's card. A `.mtx` file saved before can be opened by itself, played and sent.
 The page turns the song into the host commands `tools/ct2mtx` writes; the firmware itself, built to WebAssembly, runs them and saves the project, so the page holds no copy of the project format.

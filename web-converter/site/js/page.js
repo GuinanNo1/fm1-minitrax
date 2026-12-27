@@ -629,7 +629,7 @@ const read = () => transfer('baseinfo', async () => {
 $('readfm1').onclick = read;
 $('getpage').onclick = async () => {
   $('getpage').disabled = true;
-  try { await hand(new Blob([JSON.parse(new TextDecoder().decode(await file('onefile.json')))], { type: 'text/html' }), `Circuit2FM1 ${$('version').textContent}.html`); } catch (e) { say('mtxstate', `The page was not saved: ${e.message}`, true); }
+  try { await hand(new Blob([JSON.parse(new TextDecoder().decode(await file('onefile.json')))], { type: 'text/html' }), `Circuit2MiniTrax ${$('version').textContent}.html`); } catch (e) { say('mtxstate', `The page was not saved: ${e.message}`, true); }
   $('getpage').disabled = false;
 };
 usbHere();
@@ -648,7 +648,7 @@ function setVersion(v) {
     for (const s of ['s-play', 's-usb']) $(s).hidden = true;
   }
 }
-const VERSION = 'circuit2fm1-version', versions = [...document.querySelectorAll('[name="version"]')];
+const VERSION = 'circuit2minitrax-version', versions = [...document.querySelectorAll('[name="version"]')];
 function pickVersion(v) {
   versions.find((x) => x.value === v).checked = true;
   try { localStorage.setItem(VERSION, v); } catch { /* a private window */ }
@@ -668,7 +668,7 @@ $('slot').onchange = () => update();
 $('trim').onchange = () => update();
 
 // Simple and Advanced, as on the RosettaGM converters: remembered in this browser, and hidden settings still apply.
-const MODE = 'circuit2fm1-advanced', modeTip = infoTip('', 'About Simple and Advanced');
+const MODE = 'circuit2minitrax-advanced', modeTip = infoTip('', 'About Simple and Advanced');
 $('modebar').insertBefore(modeTip.btn, $('modechanged'));
 /** in simple mode, how many hidden settings differ from how they start */
 function modeNote() {
