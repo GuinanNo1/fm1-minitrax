@@ -223,11 +223,11 @@ export function standardFor(loom, SONGS, BLOCKS = Infinity) {
       report: { songs: done, used: p.used, room: ROOM, blocks: blocksOf(backup), blockRoom: BLOCKS, samples: p.entries.length, keptBytes: [...kept.user, ...kept.factory].reduce((n, x) => n + (x ? bytesOf(x) : 0), 0) } };
   }
 
-  /** how many of a backup's parts hold something */
+  /** how many of a backup's parts hold something (but the presets, object 1, which have a place of their own) */
   function blocksOf(backup) {
     const v = new DataView(backup.buffer, backup.byteOffset, backup.length);
     let at = 16, used = 0;
-    for (let i = v.getUint16(6, true); i > 0; i--) { const n = v.getUint16(at + 2, true); if (n && n !== 0xffff) used++; at += 8 + (n === 0xffff ? 0 : n); }
+    for (let i = v.getUint16(6, true); i > 0; i--) { const n = v.getUint16(at + 2, true); if (n && n !== 0xffff && v.getUint16(at, true) !== 1) used++; at += 8 + (n === 0xffff ? 0 : n); }
     return used;
   }
 

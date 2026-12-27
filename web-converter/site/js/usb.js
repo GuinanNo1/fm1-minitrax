@@ -72,7 +72,7 @@ export async function sendAll(file, kind, on = () => {}) {
   const { link, id } = await connect();
   let code;
   try {
-    if (kind === 'eight' && kindOn(id) === 'three') throw fail('three', 'This pack needs the 8-song MiniTraxFM. Your FM-1 has the 3-song version, so nothing was sent. Install the 8-song version, or switch this page to 3 songs.');
+    if (kind === 'eight' && kindOn(id) === 'three') throw fail('three', 'This pack needs the 8-song MiniTraxFM. Your FM-1 has the 3-song version, so nothing was sent. Install the 8-song version first.');
     on('song', 0);
     try { code = await PB.restore(link, image, (what, pct) => (what === 'ask' ? on('ask') : on('song', pct / 100))); } catch (e) { throw fail(e.code, plain(e)); }
     if (code) throw fail('refused', REFUSED[code] ?? `The FM-1 could not take the song: ${PB.ERRORS[code] ?? `error ${code}`}.`);

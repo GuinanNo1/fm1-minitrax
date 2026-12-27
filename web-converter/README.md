@@ -1,9 +1,10 @@
 # Circuit2FM1, the song converter page
 
-Turns projects from a Circuit Tracks pack into MiniTraxFM ones in the browser, plays them, and sends them to the FM-1: a MiniTrax pack, one `.mtx` file, for the standard version (up to three projects with shared samples, over USB; loading one replaces what is there), or files for the SD version's card. A `.mtx` file saved before can be opened by itself, played and sent.
+Turns projects from a Circuit Tracks pack into MiniTraxFM ones in the browser, plays them, and sends them to the FM-1: a MiniTrax pack for the standard version (one file, projects with shared samples, over USB; loading one replaces what is there), or files for the SD version's card. A `.mtx` file saved before can be opened by itself, played and sent.
 The page turns the song into the host commands `tools/ct2mtx` writes; the firmware itself, built to WebAssembly, runs them and saves the project, so the page holds no copy of the project format.
 
 - `site/`: the page. Serve it as it is (`python3 -m http.server -d site`).
+- The standard version has two kinds (`site/js/kinds.js`): packs of eight projects (`.mtxpack`, `site/standard.wasm`, identity FM-1_13000200 on) and of three (`.mtx`, `site/three.wasm` and `site/js/three/`, the last such firmware's files, kept as they were). Drop the second when nobody has it. The tests take `KIND=three`; `test/standard.mjs` then needs a checkout of that firmware (5d575e8).
 - `firmware/build.sh CHECKOUT`: makes `site/standard.wasm` and `site/firmware.wasm` (the SD version) from a checkout of the firmware (its submodules there, emsdk 6.0.10 on PATH), and copies the parts of the page that are the firmware's: `vendor/csp.js`, `vendor/loom_samples.js`, and `vendor/fm1usb.js` (by `firmware/usb.mjs`).
 - `onefile.mjs ESBUILD OUT.html`: the page as one file that opens from the disk. A page published on claude.ai can't use USB MIDI, so it hands out this copy: run this before publishing `site/`, since it also writes `site/onefile.json`, which the page hands out (not kept in the repository). ESBUILD: esbuild 0.25's program.
 - `test/parity.mjs REPO PACK ...`: the commands against `tools/ct2mtx`.

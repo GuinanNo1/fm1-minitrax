@@ -450,8 +450,9 @@ async function transfer(into, act, again) {
   $(`${into}ports`).replaceChildren();
   try { await act(); } catch (e) {
     if (e.code === 'page') { document.body.classList.add('no-usb'); $('getpage').hidden = oneFile; }
-    say(into, e.message, true);
-    if (e.code === 'three' || e.code === 'eight') $(`${into}ports`).replaceChildren(el('button', { type: 'button', className: 'btn', textContent: `Switch this page to ${PLACES[e.code]} songs`, onclick: () => { $(`${into}ports`).replaceChildren(); pickVersion(e.code); update(); } }));
+    const other = PLACES[e.code] && !result?.at;         // (a saved pack stays the kind it is)
+    say(into, `${e.message}${e.code === 'three' && other ? ' Or switch this page to 3 songs.' : ''}`, true);
+    if (other) $(`${into}ports`).replaceChildren(el('button', { type: 'button', className: 'btn', textContent: `Switch this page to ${PLACES[e.code]} songs`, onclick: () => { $(`${into}ports`).replaceChildren(); pickVersion(e.code); update(); } }));
     // other MIDI ports, one of which may be the FM-1 under another name
     if (e.ports?.length) $(`${into}ports`).replaceChildren('Is it one of these? ', ...e.ports.map((name) => el('button', { type: 'button', className: 'btn', textContent: name, onclick: async () => {
       say(into, `Asking ${name}…`);
@@ -477,13 +478,13 @@ const send = () => transfer('mtxstate', async () => {
     const kept = await ask('base', { kind, buffer: mtx.slice().buffer });
     if (base && pack) { base = { ...kept, file: mtx, ext: FILE[kind] }; say('baseinfo', `On your FM-1 now: projects ${base.projects.filter((x) => x !== null).join(', ')}.`); showPlaces(result?.report); }
   }
-  show(`Done. The FM-1 has ${at.length > 1 ? `the songs in projects ${at.join(' and ')}` : `the song in project ${at[0]}`}. Press PLAY on it.`);
+  show(`Done. The FM-1 has ${at.length > 1 ? `the songs in projects ${at.slice(0, -1).join(', ')} and ${at.at(-1)}` : `the song in project ${at[0]}`}. Press PLAY on it.`);
 }, send);
 $('send').onclick = send;
 
 const read = () => transfer('baseinfo', async () => {
   const { file: bytes, playing: on, kind: has } = await readAll((step, f) => say('baseinfo', step === 'find' ? 'Looking for the FM-1…' : step === 'song' ? `Reading its projects and presets: ${kb(f)}` : `Reading its samples: ${pct(f)}`));
-  if (has !== kind) throw Object.assign(new Error(`Your FM-1 has the ${PLACES[has]}-song version, and this page is set to ${PLACES[kind]} songs.${has === 'three' ? ' Install the 8-song version, or switch this page.' : ''}`), { code: has });
+  if (has !== kind) throw Object.assign(new Error(`Your FM-1 has the ${PLACES[has]}-song version, and this page is set to ${PLACES[kind]} songs.`), { code: has });
   await keepBase(bytes, 'From your FM-1');
   if (on && base) $('baseinfo').append(' It was playing, so changes it had not saved yet are not in this.');
 }, read);

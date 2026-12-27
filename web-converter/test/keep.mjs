@@ -13,7 +13,7 @@ const [packPath, ...bases] = process.argv.slice(2), pack = await loadPack(bytes(
 let bad = 0;
 const check = (ok, what) => { if (!ok) bad++; console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${what}`); };
 const same = (a, b) => (a === null) === (b === null) && (a === null || Buffer.compare(Buffer.from(a), Buffer.from(b)) === 0);
-const PROJ0 = 2, EACH = 7, UP0 = PROJ0 + 3 * EACH, MORE = KIND === 'eight' ? 26 : 1e9;      // (app/app.h's objects: the presets, 3 x 7 of the projects, 2 of user presets, and the other projects' after them all)
+const PROJ0 = 2, EACH = 7, UP0 = PROJ0 + 3 * EACH, MORE = KIND === 'eight' ? 25 : 1e9;      // (app/app.h's objects: the presets, 3 x 7 of the projects, 2 of user presets, and the other projects' after them all)
 const projectOf = (i) => (i >= PROJ0 && i < UP0 ? Math.floor((i - PROJ0) / EACH) : i >= MORE ? 3 + Math.floor((i - MORE) / EACH) : -1);
 async function open(file) { const fw = await Firmware.start(wasm, readMtx(file)); return { fw, store: fw.store() }; }
 
