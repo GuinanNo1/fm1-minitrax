@@ -308,8 +308,13 @@ static const char *const BTN_LABEL[NB] = {"FX", "SEL", "ENV", "LFO", "EDIT", "GL
                                           "PLAY", "REC", "OCT-", "OCT+"};
 
 /* the tracks: 1-8, then the aux tracks (the tag's short names, the pages' long ones) */
-static const char *const TRACK_NAME[NALLTRK] = {"SYN1", "SYN2", "MIDI1", "MIDI2", "DRUM1", "DRUM2", "DRUM3", "DRUM4", "COND", "THROW",
+static const char *const TRK_NAMES[NALLTRK] = {"SYN1", "SYN2", "MIDI1", "MIDI2", "DRUM1", "DRUM2", "DRUM3", "DRUM4", "COND", "THROW",
                                                 "FX I", "FX II", "WEAVE"};
+static const char *trk_name(int t)                 /* (a Circuit Rhythm song's are its tracks 1-8: mt_rhythm) */
+{
+    static const char *const R[NTRK] = {"TRK1", "TRK2", "TRK3", "TRK4", "TRK5", "TRK6", "TRK7", "TRK8"};
+    return t < NTRK && mt_rhythm() ? R[t] : TRK_NAMES[t];
+}
 static const char *const NOTE_NAME[12] = {"C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"};
 /* the step components (SC_*: the OP-XY's 14, on the white keys with HOME and a step held), their letter on
  * the grid and their name */
@@ -1257,7 +1262,7 @@ static int grp_knob(int t) { return t < NTRK && !is_drum(t) && !is_midi(t); }   
 /* "T2 P5": track t's pattern p (0-based); its end */
 static __attribute__((noinline)) char *trk_pat(char *o, int t, int p)
 {
-    return s_num(s_cat(o, TRACK_NAME[t]), " P", (uint32_t)p + 1u);
+    return s_num(s_cat(o, trk_name(t)), " P", (uint32_t)p + 1u);
 }
 static int grp_page(int g, int i)
 {
@@ -1652,7 +1657,7 @@ static __attribute__((noinline)) void draw_header(void)
         if (((ui.page >= P_STEPS && ui.page <= P_LFO2) || ui.page == P_MOD || ui.page == P_NOFX) && !fx_page(ui.page)) {   /* a track's page (the MOD track's:
                                                       * its own pill; FX I and II: GLO's, named by their title) */
             int pt = ui.page == P_MOD ? AUX_BRAIN : page_trk(ui.page);
-            const char *tn = ui.page == P_MOD ? "MOD" : TRACK_NAME[pt];
+            const char *tn = ui.page == P_MOD ? "MOD" : trk_name(pt);
             int32_t tw = ui_tw(FT_XS, tn) + 10;
             ui_r(x, py, 5, HRC(ph, 2, CK_PANEL));    /* the meter's well, then its level from the foot */
             if (mh)
@@ -2069,7 +2074,7 @@ static void mod_tgt_name(int tgt, int p, char *t)
     char *e;
     memset(&k, 0, sizeof k);
     mod_knob_v(&k, tgt, p, tgt == MODT_MST && mfilt_k(p) >= 0 ? MS_FILT_OFF : mod_val(tgt, p));
-    e = s_cat2(t, tgt == MODT_MST ? "master" : TRACK_NAME[tgt % NALLTRK], " ");
+    e = s_cat2(t, tgt == MODT_MST ? "master" : trk_name(tgt % NALLTRK), " ");
     if (tgt < NTRK && (tp_is_dkey(p) || tp_is_dknob2(p)))   /* a kit key's: which */
         e = s_cat2(e, DL_SOUND_NAME[(tp_is_dkey(p) ? (p - TP_DRUM0) / DP_N : (p - TP_DRUMX0) / DPX_N) % DL_NSOUND], " ");
     s_cat(e, k.name ? k.name : "?");
@@ -2852,10 +2857,10 @@ static void page_knobs(knob_t *k)
                 k[2].ctr = 1;
             }
             pn[0] = 0;
-            if (s_len(TRACK_NAME[trk]) > 3)      /* (COND PAT did not fit: the chip names the track) */
+            if (s_len(trk_name(trk)) > 3)      /* (COND PAT did not fit: the chip names the track) */
                 bpe_cat(pn, S_PATTERN);
             else
-                s_cat2(pn, TRACK_NAME[trk], " PAT");
+                s_cat2(pn, trk_name(trk), " PAT");
             kpat_cued(&k[3], pn, pn, trk);
             if (p == P_PATS) {                       /* (Patterns: how many follow each other) */
                 const int c = pat_cued(trk) >= 0 ? pat_cued(trk) : seq.chain[trk];
@@ -2949,13 +2954,13 @@ static void page_knobs(knob_t *k)
     case P_MIX:                                      /* a knob a track (mix_trk) */
         for (int i = 0; i < 4; i++) {
             ktp(&k[i], mix_trk(i), tp_page_param(p, i, trk));
-            k[i].name = TRACK_NAME[mix_trk(i)];
+            k[i].name = trk_name(mix_trk(i));
         }
         break;
     case P_FXS:                                      /* a knob a track (fxs_trk) */
         for (int i = 0; i < 4; i++) {
             ktp(&k[i], fxs_trk(i), tp_page_param(p, i, trk));
-            k[i].name = TRACK_NAME[fxs_trk(i)];
+            k[i].name = trk_name(fxs_trk(i));
         }
         break;
     case P_MASTER: case P_MFILT: case P_MASTER3:
@@ -3205,7 +3210,7 @@ static __attribute__((noinline)) void draw_knobs(void)
 static void track_crumb(char *t)
 {
     int trk = sel_trk();
-    char *e = s_cat(t, TRACK_NAME[trk]);
+    char *e = s_cat(t, trk_name(trk));
     if (is_seqt(trk)) {                              /* (MiniTraxFM: no engine name: a track is a synth or a drum) */
         e = s_num(e, ">P", (uint32_t)cur_pat(trk) + 1u);
         if (pat_cued(trk) >= 0)                      /* cued: it comes at the bar */
@@ -3216,7 +3221,7 @@ static void track_crumb(char *t)
 /* a track's name and, an instrument's, its engine ("T4 lace"): the start of a page's tag */
 static char *trk_eng(char *t, int trk)
 {
-    char *e = s_cat(t, TRACK_NAME[trk]);
+    char *e = s_cat(t, trk_name(trk));
     if (trk >= 0 && trk < NTRK)
         e = s_cat2(e, " ", EG_NAME[proj.trk[trk].par[TP_ENGINE] % NENGINE]);
     return e;
@@ -3490,7 +3495,7 @@ static void foot_trk(char *t)
     const uint32_t n = s_len(t);
     const int trk = sel_trk();                       /* (COND and THROW: their own keys; an FX track's play the last) */
     if (page_proj() && !lst.open && n >= 9 && keys_play(t + n - 9, 9))
-        s_cat2(t + n, " ", TRACK_NAME[fx_trk(trk) ? inst_trk() : trk]);
+        s_cat2(t + n, " ", trk_name(fx_trk(trk) ? inst_trk() : trk));
 }
 static int page_footer_str(int trk)
 {
@@ -3650,7 +3655,7 @@ static void page_footer(char *t)
         slot_hint(t, ui.page);
         foot_trk(t);
     } else if (is_aux(trk)) {
-        s_cat(bpe_cat(t, S_KEYS_PLAY_3), TRACK_NAME[ui.last_inst % NTRK]);
+        s_cat(bpe_cat(t, S_KEYS_PLAY_3), trk_name(ui.last_inst % NTRK));
     }
 }
 static void enc_line(char *t)
@@ -4348,7 +4353,7 @@ static void list_mod_target(int tg, int p, int ida)   /* TRACK, PAGE, KNOB of ta
         p = mod_pick_param(&pg);
     {                                                /* "T5 jacquard - velvet": its engine and its sound */
         char tr[8 + 12 + NAME_LEN];
-        char *e = s_cat(tr, tg == MODT_MST ? "master" : TRACK_NAME[tg]);
+        char *e = s_cat(tr, tg == MODT_MST ? "master" : trk_name(tg));
         if (tg < NTRK) {
             const char *eg = EG_NAME[proj.trk[tg].par[TP_ENGINE] % NENGINE], *nm = proj.trk[tg].name;
             const int own = nm[0] && !s_eq(nm, eg);
@@ -4382,7 +4387,7 @@ static void list_mod_target(int tg, int p, int ida)   /* TRACK, PAGE, KNOB of ta
     t[0] = 0;
     if (p >= 0)
         mod_tgt_name(tg, p, t);
-    list_add_b(ACTION_NAME_OFF[ida + 2], p >= 0 ? t + s_len(tg == MODT_MST ? "master " : TRACK_NAME[tg]) + (tg != MODT_MST)
+    list_add_b(ACTION_NAME_OFF[ida + 2], p >= 0 ? t + s_len(tg == MODT_MST ? "master " : trk_name(tg)) + (tg != MODT_MST)
                                           : "-", LK_PICK, ida + 2);
 }
 static void list_mod(void)
@@ -4716,7 +4721,9 @@ static void list_settings(int sm)
         list_pick_b(A_USB_HOST, proj.rsv[9] & USB_HOST_ON ? S_HOST : S_STANDARD);
 #endif
         t[0] = 0;
-        bpe_cat(s_cat2(t, "MIDI ", bt.midi ? "on" : "off"), bt.want ? S_AUDIO_ON : S_AUDIO_OFF);
+        s_cat2(t, "MIDI ", bt.midi ? "on" : "off");
+        if (BT_AUDIO)
+            bpe_cat(t + s_len(t), bt.want ? S_AUDIO_ON : S_AUDIO_OFF);
         list_menu(SM_NAME[SM_BT], t, SM_BT);         /* (a row's name is drawn in capitals) */
         list_pick(A_USB_AUDIO, USBA_NAME[proj.usb_full < 3u ? proj.usb_full : 0u]);
         for (int i = 0; i < (DEBUG_BUILD ? 4 : 3); i++)
@@ -4728,9 +4735,11 @@ static void list_settings(int sm)
         list_pick(A_BT_MIDI, bt.midi ? "on" : "off");
         bt_dev_text(t, "choose", "BT MIDI off");
         list_act(A_BT_DEVICE, t);
-        list_pick(A_BT_AUDIO, bt.want ? "on" : "off");
-        bt_adev_text(t);
-        list_act(A_BT_ADEV, t);
+        if (BT_AUDIO) {
+            list_pick(A_BT_AUDIO, bt.want ? "on" : "off");
+            bt_adev_text(t);
+            list_act(A_BT_ADEV, t);
+        }
         break;
     case SM_MIDI:
         list_page_knobs(P_SETUP, 6u);                /* CLOCK, NOTES OUT */
@@ -5324,7 +5333,12 @@ static void arrange_large(const int *mh)
         }
     }
 }
-static const char *const MIX_NM[NTRK] = {"S1", "S2", "M1", "M2", "D1", "D2", "D3", "D4"};
+static const char *mix_nm(int t)                  /* (trk_name's, for a narrow column) */
+{
+    static const char *const N[2][NTRK] = {{"S1", "S2", "M1", "M2", "D1", "D2", "D3", "D4"},
+                                           {"T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8"}};
+    return N[mt_rhythm()][t];
+}
 /* MiniTraxFM: the scenes chained (the song's, bit n: scene n + 1), as the Circuit Tracks shows a chain: while the song
  * plays, or stopped, when PLAY plays it; a scene played by itself leaves the chain */
 static uint32_t scenes_chained(void)
@@ -5419,7 +5433,7 @@ static void draw_arrange(void)
         cv_round(x, 74, 27, 14, 3, ink);
         if (muted || off)
             cv_round(x + 1, 75, 25, 12, 2, K_BG);
-        text_c(x + 13, 73, &FONT_XS, MIX_NM[tr], muted || off ? K_DIM : K_BG);
+        text_c(x + 13, 73, &FONT_XS, mix_nm(tr), muted || off ? K_DIM : K_BG);
         t[0] = 0;
         if (off)
             s_cat(t, "-");
@@ -5478,7 +5492,7 @@ static void draw_pats(void)
         const uint16_t ink = muted ? K_FAINT : trk_ink(t);
         if (sel)
             cv_round(4, y, 44, ch, 3, muted ? K_DIM : ink);
-        text_c(26, ty, &FONT_XS, TRACK_NAME[t], sel ? K_BG : ink);
+        text_c(26, ty, &FONT_XS, trk_name(t), sel ? K_BG : ink);
         if (CH_N(c) > 1)                             /* (the chain's line, behind its patterns) */
             cv_rect(52 + CH_P(c) * 19 + 8, y + ch / 2 - 1, (CH_N(c) - 1) * 19, 3, ink);
         for (int p = 0; p < NPATT; p++) {
@@ -5990,7 +6004,7 @@ static __attribute__((noinline)) void draw_steps_as(void)
             return;
         cv_text(12, LY(40, 6), &FONT_L, "No pattern", K_TEXT);   /* (large type: above the sound's row) */
         t[0] = 0;
-        bpe_cat(s_cat(t, TRACK_NAME[sel_trk()]), S_IS_STOPPED_IN_THIS_SCENE);
+        bpe_cat(s_cat(t, trk_name(sel_trk())), S_IS_STOPPED_IN_THIS_SCENE);
         wrap(12, LY(80, 40), 216, LARGE ? &LFONT_S : &FONT_XS, t, K_DIM);
         main_blit();
         return;
@@ -6014,7 +6028,7 @@ static __attribute__((noinline)) void draw_steps_as(void)
         h = hash_u(h, 0xFEu);
         if (!begin_main(h))
             return;
-        ui_t(120, 40, TRACK_NAME[trk], FSPEC(FT_B, AL_C, CK_TEXT));
+        ui_t(120, 40, trk_name(trk), FSPEC(FT_B, AL_C, CK_TEXT));
         ui_tb(120, 62, S_HAS_NO_STEPS_TURN_ALGORITHM, FSPEC(FT_S, AL_C, CK_DIM));
         main_blit();
         return;
@@ -7455,7 +7469,7 @@ static void draw_slot(int pg)
     else if (send)
         s_cat(t, "fed by the sends");
     else
-        bpe_cat(s_cat(bpe_cat(t, drum && !q ? S_ON_ALL_OF : S_AFTER), TRACK_NAME[trk]), q ? S_S_INSERT_1 : drum ? S_S_KEYS : S_S_FILTER);
+        bpe_cat(s_cat(bpe_cat(t, drum && !q ? S_ON_ALL_OF : S_AFTER), trk_name(trk)), q ? S_S_INSERT_1 : drum ? S_S_KEYS : S_S_FILTER);
     if (LARGE || !nomem)                             /* where it is: always at the foot (no memory: that note's place) */
         ui_t(12, LY(88, ef == EF_REVERB && !nomem ? 64 : 42), t, FSPEC(FT_LXS, AL_L, CK_DIM));
     if (efx_is_char(ef) || ef == EF_OFF) {           /* the curve, the dry one faint behind */
@@ -7599,7 +7613,7 @@ static void draw_sends(void)                         /* the instrument's two sen
                       (uint32_t)fx_mode(AUX_FX2) << 14 | (uint32_t)(drum ? key + 1 : 0) << 18);
     if (!begin_main(h))
         return;
-    bpe_cat(s_cat(t, drum ? DL_SOUND_NAME[key] : TRACK_NAME[trk]), S_SENDS_TO);
+    bpe_cat(s_cat(t, drum ? DL_SOUND_NAME[key] : trk_name(trk)), S_SENDS_TO);
     ui_t(12, 4, t, FSPEC(FT_B, AL_L, CK_TEXT));
     for (int i = 0; i < 2; i++) {
         int32_t y = LY(40, 28) + i * LY(32, 27);
@@ -7922,7 +7936,7 @@ static void draw_mix(void)
         ui_r(x, y0 + 9, MIX_W, HRC(1, 0, CK_LINE));
         ui_r(cx - 1, y0 + 7, 1, HRC(5, 0, CK_LINE));
         ui_r(px, y0 + 6, 3, HRC(7, 1, quiet || !on ? CK_FAINT : pans ? CK_TEXT : CK_DIM));
-        ui_t(cx, y0 + 14, MIX_NM[t], FSPEC(FT_XS, AL_C, quiet ? CK_FAINT : on ? CK_TEXT : CK_DIM));
+        ui_t(cx, y0 + 14, mix_nm(t), FSPEC(FT_XS, AL_C, quiet ? CK_FAINT : on ? CK_TEXT : CK_DIM));
         if (muted)                               /* the scene's (note) mute: a bar through its name */
             ui_r(x + 2, y0 + 22, MIX_W - 4, HRC(1, 0, CK_DIM));
         if (on)                                  /* (the knobs' four: a line of the track's under them) */
@@ -7955,7 +7969,7 @@ static void draw_fxs(void)
         if (f > 0)
             cv_round(x, y0 - f, MIX_W, f, f > 5 ? 3 : 1, on ? trk_ink(t) : trk_tint(t));
         ui_t(x + MIX_W / 2, 2, n, FSPEC(FT_XS, AL_C, !on ? CK_FAINT : v[t] ? CK_TEXT : CK_DIM));
-        ui_t(x + MIX_W / 2, y0 + 4, MIX_NM[t], FSPEC(FT_XS, AL_C, on ? CK_TEXT : CK_DIM));
+        ui_t(x + MIX_W / 2, y0 + 4, mix_nm(t), FSPEC(FT_XS, AL_C, on ? CK_TEXT : CK_DIM));
         if (on)
             cv_rect(x, y0 + 20, MIX_W, 2, trk_ink(t));
     }
@@ -8066,7 +8080,7 @@ static void draw_nofx(void)                         /* FX on the conductor: it p
     if (!begin_main(hash_u(hash_tag(0x7F1u), (uint32_t)sel_trk())))
         return;
     const int32_t up = LY(0, 27);
-    ui_t(120, 30 - up / 2, (bpe_cat(s_cat(t, TRACK_NAME[sel_trk()]), S_TAKES_NO_EFFECTS), t), FSPEC(FT_B, AL_C, CK_TEXT));
+    ui_t(120, 30 - up / 2, (bpe_cat(s_cat(t, trk_name(sel_trk())), S_TAKES_NO_EFFECTS), t), FSPEC(FT_B, AL_C, CK_TEXT));
     ui_tb(120, 56 - up / 2, S_SET_EFFECTS_ON_T1_TO_T8, FSPEC(FT_S_CAP, AL_C, CK_DIM));
     main_blit();
 }
@@ -8126,7 +8140,7 @@ static void draw_glfo(void)
     for (int i = 0; i < NTRK; i++) {             /* the tracks it moves: black keys 1-8 */
         int32_t x = 16 + i * 26, on = route >> i & 1;
         cv_round(x, 90 - up, 22, 16, 4, on ? trk_ink(i) : K_PANEL);
-        ui_t(x + 11, 92 - up, MIX_NM[i], FSPEC(FT_LXS, AL_C, on ? CK_BG : CK_DIM));
+        ui_t(x + 11, 92 - up, mix_nm(i), FSPEC(FT_LXS, AL_C, on ? CK_BG : CK_DIM));
     }
     main_blit();
 }

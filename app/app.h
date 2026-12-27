@@ -296,20 +296,12 @@ void app_usb_port(void);                         /* USB PORT or CARD changed (ap
                      (!APP_VERSION[3] || APP_VERSION[3] == 'T'))   /* DEV, or the load test's DEVTEST */
 /* MiniTraxFM's fixed track layout, after the Circuit Tracks: tracks 1-4 (MT_SYN0..) are polyphonic synths (Synth 1,
  * Synth 2, MIDI 1, MIDI 2 of a converted pack), tracks 5-8 (MT_DRM0..) sample drum tracks (Drum 1-4: a kit whose keys
- * all play samples, one choke group, so a track sounds one hit at a time). mt_engine_ok: the engines a track may take */
+ * all play samples, one choke group, so a track sounds one hit at a time). A Circuit Rhythm's song has eight such kits,
+ * its tracks 1-8 (mt_rhythm). mt_engine_ok: the engines a track may take */
 #define MT_SYN0 0
 #define MT_NSYN 4
 #define MT_DRM0 4
 #define MT_NDRM 4
-static inline int mt_is_drum_trk(int t) { return t >= MT_DRM0 && t < MT_DRM0 + MT_NDRM; }
-static inline int mt_engine_ok(int t, int e)
-{
-    if (t < 0 || t >= MT_DRM0 + MT_NDRM)
-        return 1;                                /* (the aux tracks: their own rules) */
-    if (mt_is_drum_trk(t))
-        return e == EG_DRUMLINE;
-    return e == EG_KNIT || e == EG_JACQUARD;
-}
 #define PROJ_MAGIC 0x3158544Du          /* "MTX1" (LOOM-8: "LOM8") (was "XXY1": XY-1's projects start fresh) */
 #define PROJ_FORMAT 40u                 /* (10, 0.5-beta's, to 12 load too: project.c migrate_old; older ones do not)
                                          * 40: the tricks' chances (patterns_t tcond, comp's top bits: pattern.h TC_OF;
@@ -432,6 +424,20 @@ typedef struct {
 } user_preset_t;
 
 extern settings_t proj;                 /* the project's settings (RAM) */
+/* a Circuit Rhythm's song: track 1 is a kit (mt_engine_ok keeps it one, and a Tracks song's Synth 1 a synth) */
+static inline int mt_rhythm(void) { return proj.trk[MT_SYN0].par[TP_ENGINE] == EG_DRUMLINE; }
+static inline int mt_is_drum_trk(int t) 
+{
+    return t < MT_DRM0 + MT_NDRM && (t >= MT_DRM0 || (t >= 0 && mt_rhythm()));
+}
+static inline int mt_engine_ok(int t, int e)
+{
+    if (t < 0 || t >= MT_DRM0 + MT_NDRM)
+        return 1;                                /* (the aux tracks: their own rules) */
+    if (mt_is_drum_trk(t))
+        return e == EG_DRUMLINE;
+    return e == EG_KNIT || e == EG_JACQUARD;
+}
 extern uint8_t proj_par[NALLTRK][NTP];  /* the tracks' par[] as one contiguous array: what the synth and the
                                          * sequencer read (engine_init gets it); engine_set / engine_set_all
                                          * keep it in step with proj.trk[].par (the UI writes those) */

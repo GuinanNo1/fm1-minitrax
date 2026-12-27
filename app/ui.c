@@ -200,7 +200,7 @@ static void kits_check(void)                      /* three kits sound at once (e
     for (int t = 0; t < NTRK; t++)
         if (n >> t & 1u) {
             char a[16];
-            bpe_cat(s_cat(a, TRACK_NAME[t]), S_SILENT);
+            bpe_cat(s_cat(a, trk_name(t)), S_SILENT);
             say_no_sb(a, S_ONLY_3_KITS_PLAY);
             break;
         }
@@ -410,7 +410,7 @@ static void mix_send(void)
 }
 static void mix_say(int t)
 {
-    say_bs(proj.mixm[t] == MIX_MUTE ? S_MUTED : proj.mixm[t] == MIX_WET ? S_WET_ONLY : S_UNMUTED, TRACK_NAME[t]);
+    say_bs(proj.mixm[t] == MIX_MUTE ? S_MUTED : proj.mixm[t] == MIX_WET ? S_WET_ONLY : S_UNMUTED, trk_name(t));
 }
 static void solo_end(void);
 static void mix_put(int t, int st)
@@ -911,7 +911,7 @@ static __attribute__((noinline)) void do_undo(int redo)
     case U_CUTS:
         if (undo_cuts_swap())
             return;
-        bpe_cat(s_cat(t, TRACK_NAME[undo.trk]), S_SLICES);
+        bpe_cat(s_cat(t, trk_name(undo.trk)), S_SLICES);
         break;
     case U_SOUND:
         if (undo.nl && undo_cuts_swap())         /* (PASTE SOUND: no lane for its points, its sound stays too) */
@@ -927,9 +927,9 @@ static __attribute__((noinline)) void do_undo(int redo)
         if (grp_index(ui.page) < 0)              /* (a kit has a page more under ENV: off it, back to the first) */
             ui.page = (uint8_t)grp_open(page_group(ui.page));
         if (undo.n > 1)
-            s_cat2(s_cat(t, TRACK_NAME[undo.trk]), " to ", TRACK_NAME[undo.trk + undo.n - 1]);
+            s_cat2(s_cat(t, trk_name(undo.trk)), " to ", trk_name(undo.trk + undo.n - 1));
         else
-            s_cat2(t, TRACK_NAME[undo.trk], " sound");
+            s_cat2(t, trk_name(undo.trk), " sound");
         break;
     case U_MASTER:
         swap_bytes(proj.master, undo.u.master, NMS);
@@ -2360,7 +2360,7 @@ static int mix_key(int k, int b, int w)
             ui.solo ^= (uint16_t)(1u << T[b]);
             ui.solo_lat = ui.solo;
             if (ui.solo >> T[b] & 1u)
-                say("SOLO", TRACK_NAME[T[b]]);
+                say("SOLO", trk_name(T[b]));
             else
                 say_b(S_SOLO_OFF);
             return 1;
@@ -2391,7 +2391,7 @@ static __attribute__((noinline)) void toggle_mute(int b)
     if (b == MOD_BIT)
         say_bb(verb, S_MOD);
     else
-        say_bs(verb, TRACK_NAME[b]);
+        say_bs(verb, trk_name(b));
 }
 static void pattern_chain(int trk, int p, int n);
 /* MiniTraxFM: Patterns' keys: white 1-8 the track's pattern, at the next bar line; one held and another pressed: a chain from
@@ -2553,7 +2553,7 @@ static void key_down(int k)
         int q = b < 4 ? TP_LX : TP_LX2, bit = 1 << (b & 3);
         uint8_t v = proj.trk[AUX_BRAIN].par[q];
         set_tp(AUX_BRAIN, q, (v & 15) ^ bit);
-        say_bs(proj.trk[AUX_BRAIN].par[q] & bit ? S_LFO_ON : S_LFO_OFF_2, TRACK_NAME[b]);
+        say_bs(proj.trk[AUX_BRAIN].par[q] & bit ? S_LFO_ON : S_LFO_OFF_2, trk_name(b));
         return;
     }
     if (p == P_PATS) {
@@ -7214,7 +7214,7 @@ static void sp_main(void)
             sp_cat_b(S_OFF_TURN_PULSES_TO_ADD_HITS);
     } else if (steps_page(ui.page) && pat_none(trk)) {  /* (as its page says: "No pattern", why, what to do) */
         sp_cat_b(S_NO_PATTERN_DOT);
-        sp_cat(TRACK_NAME[trk]);
+        sp_cat(trk_name(trk));
         sp_cat_b(S_IS_STOPPED_IN_THIS_SCENE);
     } else if (steps_page(ui.page) && is_seqt(trk)) {
         const tpat_t *tp = tpat(trk);
@@ -7250,14 +7250,14 @@ static void sp_main(void)
             for (int t = 0; t < NTRK; t++)
                 if (st ? proj.mixm[t] == st : ui.solo >> t & 1u) {
                     sp_cat(n++ ? ", " : H[st]);
-                    sp_cat(TRACK_NAME[t]);
+                    sp_cat(trk_name(t));
                 }
             if (n)
                 sp_cat(". ");
         }
         for (int t = 0; t < NTRK; t++)           /* a kit's keys muted there */
             if (is_drum(t) && mix_keys(t)) {
-                sp_cat(TRACK_NAME[t]);
+                sp_cat(trk_name(t));
                 sp_cat_b(S_KEYS_MUTED);
                 for (int i = 0, n = 0; i < NDRUM; i++)
                     if (mix_keys(t) >> i & 1)
@@ -7269,7 +7269,7 @@ static void sp_main(void)
         sp_cat_b(S_MUTED_2);
         for (int t = 0; t <= MOD_BIT; t++)
             if (seq.mute >> t & 1u)
-                sp_item(&n, t == MOD_BIT ? "MOD" : TRACK_NAME[t]);
+                sp_item(&n, t == MOD_BIT ? "MOD" : trk_name(t));
         if (!n)
             sp_cat("none");
     } else if (sl_page()) {
@@ -7741,7 +7741,7 @@ void ui_init(void)
     memset(&lst, 0, sizeof lst);
     ui.touched = -1;
     ui.solo_tap_trk = 0xFF;
-    bt.want = (uint8_t)((proj.rsv[2] & BT_AUDIO_ON) != 0);   /* (Bluetooth audio as it was: on, the last device) */
+    bt.want = (uint8_t)(BT_AUDIO && (proj.rsv[2] & BT_AUDIO_ON) != 0);   /* (Bluetooth audio as it was: on, the last device) */
     bt.midi = (uint8_t)((proj.rsv[2] & BT_MIDI_OFF) == 0);   /* (Bluetooth MIDI as it was: on unless switched off) */
     bt.boot = 1;
     bt.pin = -1;

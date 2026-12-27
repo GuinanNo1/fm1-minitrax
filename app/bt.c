@@ -6,6 +6,9 @@
  * LOOM-8 switches Bluetooth MIDI off again (once the radio is up) when it was off, and connects the last audio
  * device again when audio was on. Included by pages.c, after its string helpers. */
 
+/* MiniTraxFM leaves Bluetooth audio out (Ian, 27 Dec 2026): its 32 KB of RAM are the kits' for eight sample tracks (engine.c
+ * NDL) and room to spare. Bluetooth MIDI stays. To have it again: 1 here, and app/fm1.toml's bt_audio lines */
+#define BT_AUDIO 0
 #define BT_AUDIO_ON 64u                              /* proj.rsv[2]: Bluetooth audio on (the last device at power-on) */
 #define BT_MIDI_OFF 128u                             /* proj.rsv[2]: Bluetooth MIDI off (no advertising, no links) */
 #define BT_ROWS 8                                    /* the devices a list shows (remembered first, for audio) */

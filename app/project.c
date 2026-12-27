@@ -455,6 +455,44 @@ static const uint8_t MS_DEF[NMS] = {64, 64, 64, 0, EF_OFF, 40, 64, 127, 100, 100
                                     0, 0, 0, 0, 0, MS_FILT_OFF, MS_FILT_OFF, MS_FILT_OFF, 0};
 _Static_assert(NMS == 25, "a new master value: its default here");
 int project_master_def(int m) { return m >= 0 && m < NMS ? MS_DEF[m] : 0; }
+/* MiniTraxFM's drum track: a kit of samples, tr's engine a kit already (sound_default) */
+static void sample_kit(trk_t *tr)
+{
+    int k;
+    for (k = 0; k < DL_NSOUND; k++) {
+        int j;
+        for (j = 0; j < DP_N; j++)
+            tr->par[TP_DRUM(k, j)] = DL_DEFAULT_KIT[k][j];
+        /* MiniTraxFM: every key a sample (key k + 1 plays user sample k of the bank, until a converted
+         * project says otherwise), at its own pitch, the whole track one choke group: one hit at a time */
+        tr->par[TP_DRUM(k, DP_MODEL)] = DM_SAMPLE;
+        for (j = 0; j < 4; j++)
+            tr->par[TP_DRUM(k, DP_K1 + j)] = DM_DEFAULT[DM_SAMPLE][j];
+        tr->par[TP_DRUM(k, DP_K1)] = (uint8_t)(smp_factory() + k);
+        tr->par[TP_DRUM(k, DP_MODE)] = PM_CHOKE1;
+    }
+    tr->par[TP_A] = 0;                            /* the track-wide drum envelope, neutral (drumline.c): */
+    tr->par[TP_D] = 0;                            /* funk 0, attack 0, random 0, length 64 */
+    tr->par[TP_S] = 0;
+    tr->par[TP_R] = 64;
+}
+#ifdef PLAT_HOST
+/* a Circuit Rhythm's song (app.h mt_rhythm): all eight tracks such kits (host.c mtrhythm, after mtclear) */
+static void project_rhythm(void)
+{
+    for (int t = 0; t < NTRK; t++) {
+        trk_t *tr = &proj.trk[t];
+        char nm[8] = "track 1";
+        nm[6] = (char)('1' + t);
+        sound_default(tr->par, EG_DRUMLINE);
+        sample_kit(tr);
+        set_name(tr, nm);
+        tr->par[TP_ENGINE] = EG_DRUMLINE;
+        tr->par[TP_BRAIN] = 0;
+        tr->par[TP_CHAN] = 1;
+    }
+}
+#endif
 void project_defaults(void)
 {
     /* MiniTraxFM: Synth 1, Synth 2, MIDI 1, MIDI 2 as knit voices; Drum 1-4 as sample kits */
@@ -493,22 +531,7 @@ void project_defaults(void)
         trk_t *tr = &proj.trk[t];
         sound_default(tr->par, ORDER[t]);
         if (ORDER[t] == EG_DRUMLINE) {
-            for (k = 0; k < DL_NSOUND; k++) {
-                int j;
-                for (j = 0; j < DP_N; j++)
-                    tr->par[TP_DRUM(k, j)] = DL_DEFAULT_KIT[k][j];
-                /* MiniTraxFM: every key a sample (key k + 1 plays user sample k of the bank, until a converted
-                 * project says otherwise), at its own pitch, the whole track one choke group: one hit at a time */
-                tr->par[TP_DRUM(k, DP_MODEL)] = DM_SAMPLE;
-                for (j = 0; j < 4; j++)
-                    tr->par[TP_DRUM(k, DP_K1 + j)] = DM_DEFAULT[DM_SAMPLE][j];
-                tr->par[TP_DRUM(k, DP_K1)] = (uint8_t)(smp_factory() + k);
-                tr->par[TP_DRUM(k, DP_MODE)] = PM_CHOKE1;
-            }
-            tr->par[TP_A] = 0;                            /* the track-wide drum envelope, neutral (drumline.c): */
-            tr->par[TP_D] = 0;                            /* funk 0, attack 0, random 0, length 64 */
-            tr->par[TP_S] = 0;
-            tr->par[TP_R] = 64;
+            sample_kit(tr);
         } else {
             apply_preset(tr, preset_first(ORDER[t]));
             tr->par[TP_VMODE] = VM_POLY;                  /* (six voices a track, as the Circuit's synths) */

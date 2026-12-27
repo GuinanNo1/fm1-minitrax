@@ -76,17 +76,30 @@ volatile uint16_t eng_quiet;
 
 /* the units, in the pool (their structs are opaque: a byte array each, 8-aligned for their floats) */
 static uint8_t synth_mem[SYNTH_BYTES] POOL __attribute__((aligned(8)));
-/* drumline units: one for each of the Circuit's four drum tracks (LOOM-8 has three, a fourth kit silent: MiniTraxFM's
- * songs play all four). A fifth kit would stay silent, eng_kit_silent, until another track changes engine: dl_rehome */
+/* drumline units. The standard build has one for every track, for the Circuit Rhythm's eight sample tracks; the SD build
+ * one for each of the Circuit Tracks' four drum tracks (LOOM-8 has three). A kit past them stays silent, eng_kit_silent,
+ * until another track changes engine: dl_rehome */
+#if FM1B_SD
 #define NDL 4
-static uint8_t dl_mem[NDL][DRUMLINE_BYTES] PLAT_SPARE __attribute__((aligned(8)));   /* (the kits: in NOINIT's spare
-                                                       * room, outside the SRAM budget) */
+#define NDL_SPARE 4
+#else
+#define NDL 8
+#define NDL_SPARE 5
+#endif
+static uint8_t dl_mem[NDL_SPARE][DRUMLINE_BYTES] PLAT_SPARE __attribute__((aligned(8)));   /* (as many as NOINIT's spare
+                                                       * room holds, outside the SRAM budget; the rest in the pool) */
+#if NDL > NDL_SPARE
+static uint8_t dl_mem2[NDL - NDL_SPARE][DRUMLINE_BYTES] POOL __attribute__((aligned(8)));
+static uint8_t *dl_at(int k) { return k < NDL_SPARE ? dl_mem[k] : dl_mem2[k - NDL_SPARE]; }
+#else
+static uint8_t *dl_at(int k) { return dl_mem[k]; }
+#endif
 static uint8_t dl_slot[NTRK];                              /* the unit a drum track owns, 0xFF none */
 static uint8_t dl_owner[NDL];                              /* the track owning each unit, 0xFF free */
 static uint8_t fx_mem[2][FXSLOT_BYTES] POOL __attribute__((aligned(8)));
 static uint8_t mst_mem[MASTER_BYTES] __attribute__((aligned(8)));
 #define SY ((synth_t *)(void *)synth_mem)
-#define DL(t) ((drumline_t *)(void *)dl_mem[dl_slot[t]])
+#define DL(t) ((drumline_t *)(void *)dl_at(dl_slot[t]))
 static int dl_take(int t)                                  /* a free unit for track t: 1 = got one */
 {
     int k;

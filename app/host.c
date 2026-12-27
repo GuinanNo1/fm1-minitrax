@@ -452,6 +452,7 @@ static tpat_t *pat_of(int t, int p)             /* track T, pattern P (1-based; 
 /* MiniTraxFM's import commands: what tools/ct2mtx.py writes for a converted Circuit Tracks project, raw into the
  * project (no UI, no undo), then "projsave" and "backup" keep it. Tracks, patterns, steps, keys and scenes from 1.
  *   mtclear                          a new project's settings and empty patterns (projnew without the UI)
+ *   mtrhythm                         after mtclear: the eight tracks as a Circuit Rhythm's, each a kit of samples
  *   mtpat T PAT LEN SCALE NLEN GRV   pattern PAT of track T: LEN steps (1..64), track scale TS_* (0 = half .. 8 = 16),
  *                                    note length 0..100 % of a step, groove amount -99..99
  *   mtstep T PAT S LEN VEL NUDGE N1 [N2 [N3 [N4]]]   a synth step: notes (MIDI), length in quarter steps (1..64) or
@@ -478,6 +479,10 @@ static int mt_import_cmd(const char *cmd)
         for (int t = 0; t < NALLTRK; t++)
             engine_set_all(t);
         engine_tempo(proj.tempo_x10);
+    } else if (!strcmp(cmd, "mtrhythm")) {
+        project_rhythm();
+        for (int t = 0; t < NTRK; t++)
+            engine_set_all(t);
     } else if (!strcmp(cmd, "mtpat")) {
         tpat_t *tp = pat_of(v[0], v[1]);
         if (!tp || n < 6)

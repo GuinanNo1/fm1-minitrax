@@ -49,6 +49,10 @@ the [emulator](https://guinanno1.github.io/fm1-minitrax/emu/) if you have no FM-
 The tracks keep the Circuit's colours on the screen: synth 1 violet, synth 2 pale green, midi 1 blue, midi 2 pink,
 drum 1 orange, drum 2 yellow, drum 3 purple and drum 4 aqua.
 
+**From a Circuit Rhythm (a test, 0.4):** a Rhythm song's eight tracks play on tracks 1 to 8, each a sample drum track
+like drum 1, with its own fader, mute and track button. The screen calls them TRK1 to TRK8. The SD version plays four
+such tracks at once, so a song with more has silent ones there.
+
 What is different:
 
 - **Patterns** have up to 64 steps (the Circuit's have 32) and up to **four notes a step** (the Circuit's six). Of a
@@ -210,7 +214,6 @@ Count the white keys 1 to 16 from the left, and the black keys 1 to 11. "Hold **
 | save | MiniTraxFM saves by itself when it is stopped and quiet. **SAVE** saves at once. Hold **SAVE** and press white key 1 to 8 to save to that slot. <!-- hint: press SAVE --> |
 | keep a sound | On a sound page, hold **SAVE** and press a white key. The sound becomes that user preset. <!-- hint: hold SAVE; white 1 --> |
 | load a project | Press **GLO**, then **SEL** twice for PROJECTS. Turn **SELECT** to the project and press **SEL**. NEW PROJECT starts an empty project in a free slot, with its sounds picked at random (new ones, as RANDOMIZE PRESETS gives). <!-- hint: press GLO, SEL; turn SELECT --> |
-| listen on Bluetooth headphones | Put them in pairing mode. Press **GLO**, turn **SELECT** to Setup and press **SEL**. Turn **SELECT** to AUDIO DEVICE and press **SEL**. Turn **SELECT** to the headphones and press **SEL**. |
 
 ### The buttons
 
@@ -1086,10 +1089,10 @@ Turn **SELECT** for more pages:
 On Setup, the knobs set the lights, the MIDI clock, sending MIDI notes and the theme. The clock is internal, receive
 or send (see MIDI, below). Sending notes is on to start with. The theme is b/w to start with, or tape deck or
 blueprint. The page also shows where the tempo comes from (MiniTraxFM, or a MIDI clock coming in), the USB audio level,
-the autosave, Bluetooth audio and the Bluetooth MIDI device (see Bluetooth, below). The version is on the next page,
+the autosave and the Bluetooth MIDI device (see Bluetooth, below). The version is on the next page,
 Debug. The **SEL** list on Setup has the FM-1's own settings, in three groups:
 
-- Bluetooth: BT MIDI, MIDI DEVICE, BT AUDIO and AUDIO DEVICE.
+- Bluetooth: BT MIDI and MIDI DEVICE.
 - USB and MIDI: the USB audio level, USB PORT, CLOCK, NOTES, CC IN, CC OUT and SCENES OUT.
 - MiniTraxFM: LIGHTS, THEME, AUTOSAVE and LOOP THROWS.
 
@@ -1148,34 +1151,17 @@ gets out of the kick's way while the rest plays on.
 
 ### Bluetooth
 
-MiniTraxFM can play through Bluetooth headphones or a Bluetooth speaker, and it can connect to a Bluetooth MIDI keyboard
-or controller. Setup shows both. **BT audio** says off, the device playing, or what it is doing. **BT MIDI** says
-off, on, or the MIDI device connected. Press **SEL** on Setup and the list opens on BT MIDI. Its Bluetooth rows
-come in two pairs:
+MiniTraxFM can connect to a Bluetooth MIDI keyboard or controller, and shows up as a Bluetooth MIDI device itself. Unlike
+LOOM-8 it doesn't play through Bluetooth headphones or speakers: their memory is used for the sample tracks. Press
+**GLO**, turn **SELECT** to Setup and press **SEL**, and the list opens on BT MIDI:
 
 - **BT MIDI** turns Bluetooth MIDI on or off. Turn **ALGORITHM**, or press **SEL**. When it's off, the FM-1 stops
-  showing up as a Bluetooth MIDI device and lets go of any computer, phone or MIDI device connected. Bluetooth audio
-  keeps working. It is on to start with.
+  showing up as a Bluetooth MIDI device and lets go of any computer, phone or MIDI device connected. It is on to start
+  with.
 - **MIDI DEVICE** shows the MIDI device connected, "choose", or "BT MIDI off". Press **SEL** to choose one. If BT
   MIDI is off, turn it on first.
-- **BT AUDIO** turns Bluetooth audio on or off. Turn **ALGORITHM**, or press **SEL**. Turning it on connects the
-  device you used last.
-- **AUDIO DEVICE** shows the headphones or speaker playing, or "choose". Press **SEL** to choose one.
 
-**Headphones and speakers.** Put the headphones or speaker in pairing mode, then press **SEL** on AUDIO DEVICE. The
-list's first line tells you what to do. It says "looking for devices..." while MiniTraxFM looks, "pick a device. SEL
-connects" once it has found some, or "none found. In pairing mode?". The devices you've used before come first,
-marked "remembered". The one in use says "playing" or "connecting". After them come the ones it found, marked
-"new". Turn **SELECT** to one and press **SEL** to connect. A new one is paired and remembered, and MiniTraxFM remembers
-four. While Bluetooth audio plays, the FM-1's own speaker and headphone jack are silent. The sound reaches your ears
-150 to 300 ms after you play, so use it for listening, not for playing in time.
-
-- **LOOK AGAIN** looks for devices again. The sound stops for a moment while it looks, because the radio can't look
-  and play at once.
-- **FORGET** forgets a remembered device. Pick it with **ALGORITHM** and press **SEL**. MiniTraxFM asks first.
-
-MiniTraxFM keeps both settings over a restart. BT MIDI stays off if you switched it off, and when BT AUDIO is on,
-MiniTraxFM connects the device you used last again. A new project, and every project you load, keeps them as they are.
+MiniTraxFM keeps the setting over a restart, and a new project, and every project you load, keeps it as it is.
 
 **MIDI devices.** Switch the keyboard or controller on, then press **SEL** on MIDI DEVICE. MiniTraxFM looks for
 Bluetooth MIDI devices while the list is open, and its first line says so. The ones it finds are marked "found".
@@ -1184,7 +1170,7 @@ MiniTraxFM sends goes to it too. To let it go, press **SEL** on MIDI DEVICE agai
 Bluetooth MIDI link at a time, so while a computer or a phone is connected to the FM-1, it can't connect to a
 device.
 
-In both lists, **SAVE** connects the device picked, as **SEL** does, and **HOME** goes back.
+In the list, **SAVE** connects the device picked, as **SEL** does, and **HOME** goes back.
 
 **Pairing codes.** When a phone or an app asks for a code to pair with the FM-1, the header shows it on every page
 ("PIN 042613"), and the screen reader says it. Type it on the phone.

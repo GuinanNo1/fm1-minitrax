@@ -132,3 +132,18 @@ and the converter page look for (`IS_LOOM`), and which is never shown on the FM-
 description, still LOOM-8's, to be written before a public release.
 
 The 8-song packs (0.2) load and play on Ian's FM-1.
+
+## Eight sample tracks, no Bluetooth headphones (27 Dec 2026, a test: standard 0.4, SD 0.3)
+
+- **Ian's order**: Bluetooth headphones go first. `bt_audio = false` in `app/fm1.toml` and `BT_AUDIO 0` in `app/bt.c` (the
+  menu rows); Bluetooth MIDI stays. That is 32 KB of RAM, so the effects' memory stays at 78 blocks. Trimming it to 68
+  (20 KB; converted songs take 37 at most) is Ian's too, and kept in reserve.
+- **A Circuit Rhythm's song** has a sample kit on each of tracks 1 to 8. No format change: `mt_rhythm()` (`app/app.h`) is
+  "track 1 is a kit". Such a project names its tracks TRK1 to TRK8 and keeps synth engines off tracks 1 to 4. Host
+  command `mtrhythm`, after `mtclear`, sets the eight kits up.
+- **Kit units** (`engine.c` `NDL`): eight in the standard build, five in NOINIT's spare room and three in the pool. The SD
+  build keeps four: its card streams (`CS_NKIT`) are at 28 of 32.
+- A scene's mutes of single keys inside a kit are kept for the first four kits only (`NKITM`), as before.
+- **RAM free**: standard 28.9 KB (1.5 KB to stay free), SD 39.6 KB. Six notes a step needs 10 KB.
+- **Speed**: not yet heard on an FM-1. In the simulator an eight-kit song takes less work than the Tracks songs that play
+  well there, but the kits all run on the first core.
