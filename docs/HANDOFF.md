@@ -145,5 +145,6 @@ The 8-song packs (0.2) load and play on Ian's FM-1.
   build keeps four: its card streams (`CS_NKIT`) are at 28 of 32.
 - A scene's mutes of single keys inside a kit are kept for the first four kits only (`NKITM`), as before.
 - **RAM free**: standard 28.9 KB (1.5 KB to stay free), SD 39.6 KB. Six notes a step needs 10 KB.
-- **Speed**: not yet heard on an FM-1. In the simulator an eight-kit song takes less work than the Tracks songs that play
+- **Speed**: proven on Ian's FM-1 (27 Dec 2026: Voodoo People and Teardrop on eight tracks, no dropouts or timing
+  problems), so this is the base for the next standard builds. In the simulator an eight-kit song takes less work than the Tracks songs that play
   well there, but the kits all run on the first core.
