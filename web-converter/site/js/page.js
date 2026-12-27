@@ -91,7 +91,7 @@ async function open(from) {
     const buffer = await from.arrayBuffer(), p = await ask('open', { buffer, name: from.name }, [buffer]);
     if (mine !== round) return;
     if (!p.projects.length) throw new Error('This pack has no projects with notes in them.');
-    pack = p; choice = {}; rates = {}; picks = {}; names = {}; places = fill([]);
+    pack = p; choice = {}; rates = {}; fitted = { rates: new Set(), off: new Set() }; say('fitstate', ''); picks = {}; names = {}; places = fill([]);
     place = 0; needs = []; needing++;
     say('packinfo', `${p.name}: a Circuit ${p.rhythm ? 'Rhythm' : 'Tracks'} pack, ${count(p.projects.length, 'project')}, ${kb(p.bytes)}.${p.errors.length ? ` ${count(p.errors.length, 'project')} could not be read.` : ''}`);
     $('songs').replaceChildren(...p.projects.map((x, i) => el('div', { className: 'cell' }, el('button', { type: 'button', className: 'pick', onclick: () => pick(i) },
@@ -308,33 +308,72 @@ function showSizes(r) {
 }
 
 const WHY = { out: "Doesn't fit, so its hits are silent", off: 'Left out' };
-const HZ = [[22050, '22 kHz'], [16000, '16 kHz'], [11025, '11 kHz']];
+const HZ = [[32000, '32 kHz'], [22050, '22 kHz'], [16000, '16 kHz'], [11025, '11 kHz'], [8000, '8 kHz']];
+const rateOf = (slot) => rates[slot] ?? +$('rate').value;
 
 function showSamples() {
+  $('unfit').hidden = !Object.keys(rates).length && !fitted.off.size;
+  const at = document.activeElement?.closest?.('#samples li'), spot = at && [at.dataset.slot, [...at.querySelectorAll('input, select, button')].indexOf(document.activeElement)];
   $('samples').replaceChildren(...rows.map((s) => {
     const on = !s.missing && choice[s.slot] !== false, secs = s.missing ? 0 : s.length / s.rate;
     const box = el('input', { type: 'checkbox', checked: on, disabled: !!s.missing, ariaLabel: `Use ${s.name}`, onchange: (e) => { choice[s.slot] = e.target.checked; e.target.closest('li').classList.toggle('off', !e.target.checked); update(); } });
-    const hear = el('button', { type: 'button', className: 'hear', disabled: !!s.missing, ariaLabel: `Play ${s.name}`, onclick: (e) => preview(s, e.currentTarget) });
-    return el('li', { className: on ? '' : 'off' }, box, hear,
+    const hear = el('button', { type: 'button', className: 'hear', disabled: !!s.missing, ariaLabel: `Play ${s.name}`, onclick: () => (ear?.slot === s.slot && !ear.original ? quiet() : preview(s, false)) });
+    const li = el('li', { className: on ? '' : 'off' }, box, hear,
       el('div', {}, el('b', { textContent: s.name }), el('small', { textContent: s.missing ? 'This slot is empty in the pack.' : `${s.tracks.map((t) => (pack.rhythm ? RHYTHM_TRACKS[t] : TRACKS[4 + t])).join(', ')}, ${count(s.hits, 'hit')}${s.heard !== null && s.heard > 0 && s.heard < secs - 0.01 ? `, heard for up to ${s.heard.toFixed(2)} s` : ''}` }),
-        ...(s.state === 'out' || s.state === 'alt' ? [el('small', { className: 'why', textContent: ` ${s.state === 'alt' ? `Doesn't fit, so a built-in ${s.alt === 'openhat' ? 'open hat' : s.alt} plays` : WHY.out}.` })] : [])),
-      el('div', { className: 'size' }, s.missing ? '' : `${secs.toFixed(2)} s`, el('small', { textContent: s.missing || !s.size ? '' : kb(s.size) }), ...(standard && !s.missing ? [quality(s)] : [])));
+        ...(s.state === 'out' || s.state === 'alt' ? [el('small', { className: 'why', textContent: ` ${s.state === 'alt' ? `Doesn't fit, so a built-in ${s.alt === 'openhat' ? 'open hat' : s.alt} plays` : WHY.out}.` })] : []),
+        ...(standard && !s.missing ? [el('div', { className: 'tone' }, quality(s), el('button', { type: 'button', textContent: 'Original', ariaLabel: `Original of ${s.name}`, onclick: () => (ear?.slot === s.slot && ear.original ? quiet() : preview(s, true)) }))] : [])),
+      el('div', { className: 'size' }, s.missing ? '' : `${secs.toFixed(2)} s`, el('small', { textContent: s.missing || !s.size ? '' : kb(s.size) })));
+    li.dataset.slot = s.slot;
+    return li;
   }));
+  if (spot) document.querySelector(`#samples li[data-slot="${spot[0]}"]`)?.querySelectorAll('input, select, button')[spot[1]]?.focus({ preventScroll: true });
+  showEar();
   $('samples').hidden = !rows.length;
   modeNote();
 }
 
+/** a sample's own quality, with what it would take; changed while it plays, it starts again as it sounds now */
 function quality(s) {
-  const q = el('select', { className: 'adv', ariaLabel: `Quality of ${s.name}`, onchange: (e) => { if (e.target.value) rates[s.slot] = +e.target.value; else delete rates[s.slot]; update(); findNeeds(); } });
-  q.append(el('option', { value: '', textContent: 'as set above' }), ...HZ.map(([v, t]) => el('option', { value: v, textContent: t })));
-  q.value = rates[s.slot] ?? '';
+  const secs = s.length / s.rate, q = el('select', { ariaLabel: `Quality of ${s.name}`, onchange: () => {
+    fitted.rates.delete(s.slot);
+    if (+q.value === +$('rate').value) delete rates[s.slot]; else rates[s.slot] = +q.value;
+    if (ear?.slot === s.slot) preview(s, false);
+    update(); findNeeds();
+  } });
+  q.append(...HZ.map(([v, t]) => el('option', { value: v, textContent: `${t}, ${kb(secs * v * 0.53125)}` })));      // (4 bits a sample and the decoder's marks)
+  q.value = rateOf(s.slot);
   return q;
 }
+
+// qualities picked by the page: what it set (they are worked out again the next time; those set by hand stay)
+let fitted = { rates: new Set(), off: new Set() };
+function unfit() {
+  for (const k of fitted.rates) delete rates[k];
+  for (const k of fitted.off) delete choice[k];
+  fitted = { rates: new Set(), off: new Set() };
+}
+$('fit').onclick = async () => {
+  const from = pack, name = (k) => rows.find((x) => x.slot === k)?.name ?? `sample ${k + 1}`;
+  unfit(); hush();
+  $('fit').disabled = true; say('fitstate', 'Working out what to lower…');
+  try {
+    const songs = places.flatMap((p, k) => (p === null ? [] : [{ project: p, slot: k + 1 }]));
+    const r = await ask('fit', { kind, songs, keep: !!base, own: own(), choice, rate: +$('rate').value, pinned: rates, standins: $('standins').checked });
+    if (pack !== from) return;
+    for (const [k, v] of Object.entries(r.rates)) if (!rates[k]) { rates[k] = v; fitted.rates.add(+k); }
+    for (const k of r.leave) { choice[k] = false; fitted.off.add(k); }
+    await update(); findNeeds();
+    const low = [...fitted.rates].filter((k) => rates[k] < +$('rate').value).length;
+    say('fitstate', `${low ? `${count(low, 'sample')} lowered.` : r.leave.length ? '' : 'They all fit as they are.'}${r.leave.length ? ` Even at the lowest quality there is no room for ${r.leave.map(name).join(', ')}, so ${r.leave.length > 1 ? 'they are' : 'it is'} unticked.` : ''}`.trim());
+  } catch (e) { say('fitstate', `That did not work: ${e.message}`, true); }
+  $('fit').disabled = false;
+};
+$('unfit').onclick = () => { rates = {}; unfit(); say('fitstate', ''); hush(); update(); findNeeds(); };
 
 /** the standard version's notes: the samples that don't fit first, then each song's */
 function showSongNotes(r) {
   const n = [], out = rows.filter((x) => x.state === 'out' && x.hits);
-  if (out.length) n.push(el('li', { className: 'strong', textContent: `${count(out.length, "sample doesn't", "samples don't")} fit: ${out.map((x) => x.name).join(', ')}. To make room, untick others or, under Advanced, lower the sample quality. The SD version plays them all.` }));
+  if (out.length) n.push(el('li', { className: 'strong', textContent: `${count(out.length, "sample doesn't", "samples don't")} fit: ${out.map((x) => x.name).join(', ')}. To make room, press Make them all fit, lower the quality of some, or untick others. The SD version plays them all.` }));
   const missing = rows.filter((x) => x.missing && x.hits).map((x) => x.name);
   for (const s of r.songs) n.push(...notesOf({ ...s, over: [], missing: [] }, r.songs.length > 1 ? `${s.name}: ` : ''));
   if (missing.length) n.push(el('li', { textContent: `Empty in the pack, so silent on the Circuit too: ${missing.join(', ')}.` }));
@@ -354,23 +393,38 @@ function notesOf(r, lead = '') {
   return n;
 }
 
-// ---- one sample on its own
-let ear = null;
-function hush() { ear?.src.stop(); ear = null; }
-async function preview(s, button) {
-  const again = ear?.button === button;
-  quiet();
-  if (again) return;
+// ---- one sample on its own: as the FM-1 plays it at its quality, or as the pack has it, one press from the other while it plays
+let ear = null;                                        // { slot, original, src: [], gains: [the FM-1's, the original's] }
+function hush() { for (const x of ear?.src ?? []) x.stop(); ear = null; showEar(); }
+function showEar() {
+  for (const li of $('samples').children) {
+    const mine = ear?.slot === +li.dataset.slot, [hear, original] = [li.querySelector('.hear'), li.querySelector('.tone button')];
+    hear.classList.toggle('on', mine && !ear.original);
+    original?.classList.toggle('on', mine && ear.original); original?.setAttribute('aria-pressed', mine && ear.original);
+  }
+}
+async function preview(s, original) {
   preview.ctx ??= new AudioContext();
-  const { ctx } = preview;
+  const { ctx } = preview, rate = standard ? rateOf(s.slot) : 0;
   ctx.resume();
-  const d = await ask('sample', { slot: s.slot }), b = ctx.createBuffer(1, Math.max(1, s.length), d.rate), src = ctx.createBufferSource();
-  hush();
-  b.getChannelData(0).set(d.frames.subarray(0, s.length));
-  src.buffer = b; src.connect(ctx.destination); src.start();
-  button.classList.add('on');
-  ear = { src, button };
-  src.onended = () => { button.classList.remove('on'); if (ear?.src === src) ear = null; };
+  if (ear?.src && ear.slot === s.slot && ear.rate === rate) {       // (playing: over to the other, where it is)
+    ear.original = original;
+    ear.gains.forEach((g, i) => g.gain.setTargetAtTime(+(i === +original), ctx.currentTime, 0.004));
+    showEar();
+    return;
+  }
+  quiet();
+  const me = ear = { slot: s.slot, original, rate }, from = pack;
+  showEar();
+  const buffer = ({ rate: hz, frames }) => { const b = ctx.createBuffer(1, Math.max(1, frames.length), hz); b.getChannelData(0).set(frames); return b; };
+  try {
+    const r = standard ? await ask('compare', { kind, slot: s.slot, heard: s.heard, rate }) : null, d = r ? null : await ask('sample', { slot: s.slot });
+    if (ear !== me || pack !== from) return;
+    const list = r ? [r.fm1, r.original] : [{ rate: d.rate, frames: d.frames.subarray(0, s.length) }], when = ctx.currentTime + 0.02;
+    me.gains = list.map((_, i) => { const g = ctx.createGain(); g.gain.value = r ? +(i === +me.original) : 1; g.connect(ctx.destination); return g; });
+    me.src = list.map((x, i) => { const src = ctx.createBufferSource(); src.buffer = buffer(x); src.connect(me.gains[i]); src.start(when); return src; });
+    me.src[0].onended = () => { if (ear === me) hush(); };
+  } catch (e) { if (ear === me) hush(); say('fitstate', `${s.name} did not play: ${e.message}`, true); }
 }
 
 // ---- one project on its own, before or after it is chosen
@@ -617,7 +671,7 @@ setVersion((versions.find((x) => x.value === versionBefore) ?? versions.find((x)
 versions.find((x) => x.value === (standard ? kind : 'sd')).checked = true;
 for (const id of ['loop', 'standins']) $(id).onchange = () => update();
 $('tracksets').onchange = () => relay();
-$('rate').onchange = () => { update(); if (pack) findNeeds(); };
+$('rate').onchange = () => { unfit(); update(); if (pack) findNeeds(); };
 $('playslot').onchange = (e) => { place = +e.target.value; song = places[place] ?? song; player?.stop(); quiet(); };
 $('slot').append(...Array.from({ length: SLOTS }, (_, i) => el('option', { value: i + 1, textContent: i + 1 })));
 $('slot').onchange = () => update();
@@ -637,7 +691,7 @@ function setMode(advanced) {
   $('advanced').checked = advanced;
   document.body.classList.toggle('simple', !advanced);
   modeTip.set(advanced ? "You're in Advanced mode: every setting is shown. Switch back to Simple at any time; your settings are kept and still applied."
-    : "You're in simple mode: the main choices, with settings that suit most songs. Switch on Advanced to change the sample quality, turn looping off, or keep the projects already on your FM-1.");
+    : "You're in simple mode: the main choices, with settings that suit most songs. Switch on Advanced to change the normal sample quality, turn looping off, or keep the projects already on your FM-1.");
   modeNote();
 }
 $('advanced').onchange = (e) => { try { localStorage.setItem(MODE, e.target.checked ? '1' : '0'); } catch { /* a private window */ } setMode(e.target.checked); };

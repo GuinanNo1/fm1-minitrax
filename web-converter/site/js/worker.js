@@ -38,6 +38,11 @@ const acts = {
     return { ...r, kind, windows: KINDS[kind].windows, rows: r.rows.map((x) => ({ ...x, tracks: [...x.tracks].sort() })) };
   },
   needs: ({ project, own, ...options }) => each(own) ?? KINDS.eight.songNeeds(pack, pack.projects[project], options),
+  compare: ({ kind, ...x }) => KINDS[kind].compare(pack, x),
+  fit({ kind, songs, keep, own, ...options }) {
+    each(own);
+    return KINDS[kind].fit(pack, songs.map((s) => pack.projects[s.project]), songs.map((s) => s.slot), wasm[kind], keep ? base : null, options);
+  },
   /** a saved .mtx file, to play and send as it is */
   async saved({ buffer }) {
     const mtx = new Uint8Array(buffer), kind = kindOf(mtx), k = KINDS[kind], { projects, samples, bytes, own } = await k.readBase(mtx, wasm[kind]), { backup, bank } = k.readMtx(mtx);

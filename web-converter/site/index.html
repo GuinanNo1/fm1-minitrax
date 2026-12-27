@@ -73,7 +73,12 @@
       <label class="check"><input type="checkbox" id="loop" checked> Loop each song</label>
       <label class="check sd"><input type="checkbox" id="trim"> Cut each sample where the song stops hearing it</label>
       <label class="check standard"><input type="checkbox" id="standins" checked> Play a built-in drum for one that doesn't fit</label>
-      <label class="field standard" for="rate">Sample quality <select id="rate"><option value="22050">22 kHz</option><option value="16000">16 kHz, a quarter less room</option><option value="11025">11 kHz, half the room</option></select></label>
+      <label class="field standard" for="rate">Normal quality <select id="rate"><option value="22050">22 kHz</option><option value="16000">16 kHz, a quarter less room</option><option value="11025">11 kHz, half the room</option><option value="8000">8 kHz, a third of the room</option></select></label>
+    </div>
+    <div class="standard fitting">
+      <p class="hint">A lower quality takes less room and sounds duller. ▶ plays a sample as the FM-1 will. Press <b>Original</b> to compare it with the pack's own, also while it plays.</p>
+      <div class="row"><button class="btn" id="fit" type="button">Make them all fit</button><button class="btn" id="unfit" type="button" hidden>All back to normal quality</button>
+        <span class="status" id="fitstate" role="status"></span></div>
     </div>
     <h3 class="sd">Samples this song plays</h3>
     <ul class="samples" id="samples"></ul>

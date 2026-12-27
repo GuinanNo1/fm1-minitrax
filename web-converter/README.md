@@ -18,6 +18,7 @@ The page turns the song into the host commands `tools/ct2mtx` writes; the firmwa
 - `test/names.mjs PACK SHOTS_DIR`: renaming projects (read back from the file by the firmware) and hearing one from step 2, in a browser. `KIND=three` for the 3-song version.
 - `test/onefile.mjs PACK SHOTS_DIR OUT.html`: the one-file page from the disk: sending, reading, and a saved `.mtx` file opened on its own.
 - `test/rhythmpage.mjs PACK SHOTS_DIR`: a Rhythm pack on the page, a track each and shared.
+- `test/quality.mjs PACK SHOTS_DIR [KIND]`: each sample's own quality, heard as the FM-1 will play it beside the original, and "Make them all fit" (`fitRates` in `standard.js`).
 - `test/usb.mjs SONG.mtx [FULLER.mtx]`: sending and reading over USB, and what can go wrong, with a simulated FM-1 (`test/fm1sim.mjs`).
 - `test/page.mjs PACK SHOTS_DIR [SONG]`: the page in a browser.
 - `test/onefile.mjs PACK SHOTS_DIR OUT.html`: the one-file page from the disk with the simulated FM-1, and the served one where USB isn't allowed.

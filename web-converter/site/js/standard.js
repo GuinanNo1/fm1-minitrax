@@ -8,12 +8,13 @@ import { savedName } from './job.js';
 
 const RATE = 22050, SAMPLE_BASE = 17;    // (the firmware's number for the bank's first sample)
 const LONG = 1.5;                        // seconds: longer samples go in after the others, while there is room
+const LADDER = [22050, 16000, 11025, 8000];      // the rates fitRates picks from
 const MARGIN = 6 * 1024;                 // the bank's layout costs a little more than its samples add up to
 
 /** the standard version's files for one of its two kinds. loom: that firmware's loom_samples.js (its bank's layout); SONGS: the projects it has room for;
  *  BLOCKS: the parts of projects and presets it has room for (each takes 4 KB of the FM-1's memory) */
 export function standardFor(loom, SONGS, BLOCKS = Infinity) {
-  const { userBank, keptOf, imaEncode, isFactory, sampleBytes, atRate, resample, crc32, TooLong, BANK_MAX_DATA, BANK_HDR, BANK_MAGIC, BANK_VER, BANK_SIZE, BANK_N, REGIONS } = loom, ROOM = BANK_MAX_DATA - MARGIN, slots = Array.from({ length: SONGS }, (_, k) => k + 1);
+  const { userBank, keptOf, imaEncode, imaDecode, isFactory, sampleBytes, atRate, resample, crc32, TooLong, BANK_MAX_DATA, BANK_HDR, BANK_MAGIC, BANK_VER, BANK_SIZE, BANK_N, REGIONS } = loom, ROOM = BANK_MAX_DATA - MARGIN, slots = Array.from({ length: SONGS }, (_, k) => k + 1);
 
   /** the tail under -60 dB off, with a 5 ms fade; then, if it is never heard to its end, cut there with a 20 ms fade */
   function shorten({ frames, rate }, heard) {
@@ -83,6 +84,50 @@ export function standardFor(loom, SONGS, BLOCKS = Infinity) {
       if (s) out.push([u.slot, sampleBytes(Math.ceil(shorten(s, heardOf(u, s.frames.length / s.rate)).frames.length * (rates[u.slot] ?? rate) / 2 ** ((fine.get(u.slot) ?? 0) / 12) / s.rate))]);
     }
     return out;
+  }
+
+  /** a sample as the FM-1 plays it at this rate (its 4 bits and its interpolation too) beside the pack's own, both as long as
+   *  the songs hear of it (heard: seconds, null all) and as loud: { fm1, original }, each { rate, frames } */
+  async function compare(pack, { slot, heard = null, rate }) {
+    const s = await pack.sample(slot), { frames } = shorten(s, heard), copy = bankCopy(s, frames, rate), { item, peak } = stored({ name: '', frames: copy, rate }, 0);
+    const there = imaDecode(imaEncode(item.s).adpcm, item.s.length), to = 44100, step = rate / to, gain = peak / 30000, out = new Float32Array(Math.max(1, Math.floor((there.length - 1) / step)));
+    for (let i = 0; i < out.length; i++) { const p = i * step, j = Math.floor(p); out[i] = (there[j] + ((there[j + 1] ?? 0) - there[j]) * (p - j)) * gain; }
+    return { fm1: { rate: to, frames: out }, original: { rate: s.rate, frames: Float32Array.from(frames) } };
+  }
+
+  /** rates at which all the songs' samples fit, lowered where the least is lost: the highs a rate leaves out, by how often the
+   *  sample plays, for the room it frees. pinned: pack slot -> a rate to leave as it is; choice: false for one to leave out.
+   *  -> { rates: pack slot -> rate (those not at the usual one), leave: slots that don't fit even at the lowest } */
+  async function fitRates(pack, projects, kept, { choice = {}, rate = RATE, pinned = {}, standins = true }) {
+    const fine = fineTunes(projects), list = [], ladder = LADDER.filter((r) => r <= rate), leave = [];
+    const has = [...kept.user, ...kept.factory].filter(Boolean), taken = has.reduce((n, x) => n + bytesOf(x), 0), power = (x) => x.reduce((a, v) => a + v * v, 0) / (x.length || 1);
+    for (const u of songsSamples(projects, false)) {
+      const s = u.hits && choice[u.slot] !== false && await pack.sample(u.slot).catch(() => null);
+      if (!s) continue;
+      const { frames } = shorten(s, heardOf(u, s.frames.length / s.rate)), all = power(frames) || 1, tune = 2 ** ((fine.get(u.slot) ?? 0) / 12);
+      const at = (pinned[u.slot] ? [pinned[u.slot]] : ladder).map((r) => ({ rate: r, bytes: sampleBytes(Math.ceil(frames.length * r / tune / s.rate)) }));
+      list.push({ u, s, frames, all, tune, at, k: 0 });
+    }
+    // what a sample loses at a rate, 0 to 1 (worked out only for the samples that are asked about)
+    const loss = (x, k) => (x.at[k].loss ??= Math.sqrt(Math.max(0, 1 - power(bankCopy(x.s, x.frames, x.at[k].rate / x.tune)) / x.all)) * Math.log2(2 + x.u.hits));
+    const total = () => list.reduce((n, x) => n + x.at[x.k].bytes, 0), least = () => list.reduce((n, x) => n + x.at.at(-1).bytes, 0);
+    for (let room = ROOM - taken; ; room -= 4096) {
+      while (list.length && (least() > room || list.length + has.length > BANK_N)) {      // the most room for the fewest hits goes first
+        const x = list.reduce((a, b) => (b.at.at(-1).bytes / b.u.hits > a.at.at(-1).bytes / a.u.hits ? b : a));
+        leave.push(x.u.slot); list.splice(list.indexOf(x), 1);
+      }
+      while (total() > room) {
+        let best = null;
+        for (const x of list) if (x.k + 1 < x.at.length) {
+          const cost = (loss(x, x.k + 1) - loss(x, x.k) + 1e-4) / (x.at[x.k].bytes - x.at[x.k + 1].bytes + 1);
+          if (!best || cost < best.cost) best = { cost, x };
+        }
+        best.x.k++;
+      }
+      const rates = Object.fromEntries(list.filter((x) => x.at[x.k].rate !== rate).map((x) => [x.u.slot, x.at[x.k].rate]));
+      const p = await plan(pack, projects, kept, { choice: { ...choice, ...Object.fromEntries(leave.map((k) => [k, false])) }, rate, rates, standins, all: false }, 0);
+      if (!list.length || !p.rows.some((r) => r.state === 'out' || r.state === 'alt')) return { rates, leave };
+    }
   }
 
   /** what goes in the bank. kept: the FM-1's own samples, { user: [stored or null], factory: [stored] }; a null is a place
@@ -233,5 +278,7 @@ export function standardFor(loom, SONGS, BLOCKS = Infinity) {
     return used;
   }
 
-  return { SONGS, ROOM, windows: REGIONS, songNeeds, readMtx, readBase, convertStandard };
+  const fit = async (pack, projects, taken, wasm, base, options) => fitRates(pack, projects, await keptSamples(base, taken, wasm), options);
+
+  return { SONGS, ROOM, windows: REGIONS, songNeeds, compare, fit, readMtx, readBase, convertStandard };
 }
