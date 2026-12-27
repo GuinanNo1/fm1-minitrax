@@ -13,6 +13,7 @@ const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const kb = (n) => (n < 1e4 ? `${(n / 1024).toFixed(1)} KB` : n < 1e6 ? `${Math.round(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`);
 const count = (n, one, many = `${one}s`) => `${n.toLocaleString('en')} ${n === 1 ? one : many}`;
+const time = (s) => `${Math.floor(Math.round(s) / 60)}:${`${Math.round(s) % 60}`.padStart(2, '0')}`;
 const SLOTS = 16;                                      // the songs the SD version holds
 const PLACES = { eight: 8, three: 3 }, FILE = { eight: 'mtxpack', three: 'mtx' };      // the standard version's two kinds: the projects each holds, its files
 
@@ -90,7 +91,8 @@ async function open(from) {
     place = 0; needs = []; needing++;
     say('packinfo', `${p.name}: ${count(p.projects.length, 'project')}, ${kb(p.bytes)}.${p.errors.length ? ` ${count(p.errors.length, 'project')} could not be read.` : ''}`);
     $('songs').replaceChildren(...p.projects.map((x, i) => el('div', { className: 'cell' }, el('button', { type: 'button', className: 'pick', onclick: () => pick(i) },
-      el('i', { textContent: x.slot + 1 }), el('b', { textContent: x.name }), el('span', { textContent: `${x.tempo} BPM, ${count(x.parts, 'scene')}` }, el('span', { className: 'need' }))), hearButton(i))));
+      el('i', { textContent: x.slot + 1 }), el('b', { textContent: x.name }), 
+      el('span', { className: 'facts' }, ...[x.bars ? count(x.bars, 'bar') : '', `${x.tempo} BPM`, count(x.parts, 'scene'), x.bars ? time(x.bars * 240 / x.tempo) : ''].map((t) => el('span', { textContent: t })), el('span', { className: 'need' }))), hearButton(i))));
     $('s-song').hidden = false;
     $('saveall').hidden = p.projects.length < 2;
     $('saveall').textContent = `Download ${p.projects.length > SLOTS ? `the first ${SLOTS}` : `all ${p.projects.length}`} songs`;
@@ -262,7 +264,7 @@ function showNeeds() {
   [...$('songs').querySelectorAll('.pick')].forEach((b, i) => {
     const s = b.querySelector('.need'), mine = places.includes(i);
     b.disabled = standard && full && !mine;
-    s.textContent = !standard || !needs[i] ? '' : mine ? `, ${kb(sum(needs[i]))} of samples` : sum(needs[i], has) ? `, adds ${kb(sum(needs[i], has))}` : ', adds no samples';
+    s.textContent = !standard || !needs[i] ? '' : mine ? `${kb(sum(needs[i]))} of samples` : sum(needs[i], has) ? `adds ${kb(sum(needs[i], has))} of samples` : 'adds no samples';
     s.classList.toggle('tight', standard && !mine && !!needs[i] && sum(needs[i], has) > room);
   });
 }

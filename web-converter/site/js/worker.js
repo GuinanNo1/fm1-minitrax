@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // The conversions, off the page's thread. In: { id, do: 'open' | 'list' | 'sample' | 'convert', ... }; out: { id, ok } or { id, error }.
 import { loadPack } from './pack.js';
-import { songParts } from './convert.js';
+import { projectScript, songParts } from './convert.js';
 import { songSamples, convertSong, cardBytes, whole } from './job.js';
 import { KINDS, kindOf } from './kinds.js';
 import { GM } from './vendor/gm.js';
@@ -10,11 +10,13 @@ let wasm, pack, base = null;                // (wasm: { sd, eight, three }; base
 // the sounds picked for MIDI 1 and 2: General MIDI numbers from 1, 0 the plain one
 const midi = (picks) => [0, 1].map((t) => (picks?.[t] ? { name: GM[picks[t] - 1][0], params: GM[picks[t] - 1][1] } : null));
 const hasNotes = (p, t) => p.ncs.patterns[t].some((x) => x.steps.some((s) => s.mask));
+// how long a song is once converted (its samples don't matter for that), null when it can't be told
+const barsOf = (p) => { try { return projectScript(p, { sampleAt: new Map(), sampleBase: 0 }).bars; } catch { return null; } };
 const acts = {
   async open({ buffer, name }) {
     pack = await loadPack(buffer, name);
     return { name: pack.name, errors: pack.errors, bytes: pack.bytes, sampleSizes: pack.sampleSizes,
-      projects: pack.projects.map((p) => ({ slot: p.slot, name: p.name, tempo: p.ncs.tempo, parts: songParts(p).length, midi: [2, 3].map((t) => hasNotes(p, t)) })) };
+      projects: pack.projects.map((p) => ({ slot: p.slot, name: p.name, tempo: p.ncs.tempo, parts: songParts(p).length, bars: barsOf(p), midi: [2, 3].map((t) => hasNotes(p, t)) })) };
   },
   async list({ project, trim }) {
     const rows = await songSamples(pack, pack.projects[project], { trim });

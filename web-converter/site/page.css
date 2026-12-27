@@ -33,15 +33,16 @@ footer { font-size: .87rem; padding-block: 20px 40px; }
 .drop:hover, .drop.over { border-color: var(--accent); }
 .drop input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .drop:focus-within, :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.songs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 8px; }
+.songs { display: grid; gap: 6px; max-height: 520px; overflow-y: auto; padding: 2px; margin: -2px; }
 .cell { position: relative; display: grid; }
 .cell .hear { position: absolute; right: 9px; top: 50%; transform: translateY(-50%); }
-.songs .pick { display: grid; grid-template-columns: auto 1fr; gap: 0 12px; align-items: center; text-align: left; padding: 9px 56px 9px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); font: inherit; cursor: pointer; }
+.songs .pick { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; text-align: left; min-height: 50px; padding: 7px 60px 7px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); font: inherit; cursor: pointer; }
+.facts { display: grid; grid-template-columns: 64px 68px 78px 44px 166px; gap: 0 10px; font-variant-numeric: tabular-nums; }
 .songs .pick:hover { border-color: var(--accent); }
 .songs .pick[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
-.songs i { grid-row: span 2; font: 600 1.3rem var(--head); color: var(--muted); }
+.songs i { font: 600 1.3rem var(--head); color: var(--muted); }
 .songs b { font-weight: 600; overflow-wrap: anywhere; }
-.songs span { color: var(--muted); font-size: .86rem; }
+.songs span { color: var(--muted); font-size: .93rem; }
 .songs .pick:disabled { opacity: .5; cursor: default; }
 .songs .pick:disabled:hover { border-color: var(--line); }
 .songs .tight { color: var(--warn); }
@@ -146,3 +147,4 @@ select { font: 500 1rem var(--body); min-height: 44px; color: var(--ink); backgr
 progress { width: 100%; height: 12px; accent-color: var(--accent); }
 .saved .from-pack, body:not(.saved) .from-file { display: none !important; }
 .drop span b { display: inline; }
+@media (max-width: 780px) { .songs .pick { grid-template-columns: 26px minmax(0, 1fr); } .songs i { grid-row: span 2; } .facts { grid-column: 2; display: flex; flex-wrap: wrap; } .facts span:empty { display: none; } .songs .facts span { font-size: .88rem; } }

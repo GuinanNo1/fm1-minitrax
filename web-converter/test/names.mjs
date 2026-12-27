@@ -44,6 +44,8 @@ const ready = async () => { await page.waitForTimeout(50); await page.waitForFun
 const said = () => page.textContent('#hearstate'), playing = () => page.waitForFunction(() => /^Playing|did not/.test(document.getElementById('hearstate').textContent), null, { timeout: 60000 });
 const hears = page.locator('#songs .hear'), picks = page.locator('#songs .pick'), box = (k) => page.locator('#places .pname').nth(k);
 
+const facts = await page.locator('#songs .pick').first().innerText();
+check(/\d+ bars?\s+\d+ BPM\s+\d+ scenes?\s+\d+:\d\d/.test(facts), `the list says: ${facts.replace(/\s+/g, ' ')}`);
 // hearing one before any is chosen
 let t = Date.now();
 await hears.nth(0).click();
@@ -68,6 +70,8 @@ await picks.nth(0).click();
 await ready();
 await page.locator('#places .hear').first().click();
 await playing();
+const row = await page.locator('#songs .pick').first().innerText(), bars = /(\d+) bars?/;
+check(bars.exec(row)[1] === bars.exec(await page.locator('#places li', { hasText: `Circuit project ${row.trim().split(/\s/)[0]},` }).innerText())[1], 'its bars are the converted song\'s');
 check(await page.evaluate(() => louder(8000)) > 0.02, `from the pack: ${await said()}`);
 await page.click('#play');
 await page.waitForFunction(() => /Playing|not start/.test(document.getElementById('playstate').textContent));
