@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { kind, wasm } from './kind.mjs';
+import { readBase, wasm } from './mtx.mjs';
 const { chromium } = createRequire('/')('playwright');
 const [pack, shots] = process.argv.slice(2), site = new URL('../site/', import.meta.url), errors = [];
 let bad = 0;
@@ -24,7 +24,7 @@ const settled = async () => { await page.waitForTimeout(300); await page.waitFor
 const last = page.locator('#songs .pick').last();
 if (await last.getAttribute('aria-pressed') !== 'true') await last.click();
 await settled();
-const saved = async (name) => { const [d] = await Promise.all([page.waitForEvent('download'), page.click('#savemtx')]); await d.saveAs(`${shots}/${name}`); return kind.readBase(new Uint8Array(readFileSync(`${shots}/${name}`)), wasm); };
+const saved = async (name) => { const [d] = await Promise.all([page.waitForEvent('download'), page.click('#savemtx')]); await d.saveAs(`${shots}/${name}`); return readBase(new Uint8Array(readFileSync(`${shots}/${name}`)), wasm); };
 const notes = () => page.textContent('#notes'), screen = async (n) => { await page.locator('#device').screenshot({ path: `${shots}/${n}` }); };
 check(await page.isVisible('#tracksets') && !/some share/.test(await notes()), `a track each: ${(await page.textContent('#packinfo')).trim()}`);
 check((await saved('own.mtxpack')).own, 'saved: marked as needing eight kits');

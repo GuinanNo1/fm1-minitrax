@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: MPL-2.0
-// The page's .mtx files against tools/ct2mtx's, for every project in the packs given and each pack's first three together:
+// The page's .mtx files against tools/ct2mtx's, for every project in the packs given and each pack's first eight together:
 // the projects byte for byte, the samples' names, lengths and sound. Then each is loaded by a fresh FM-1 (the standard
 // firmware) from the file alone and played.
-//   KIND=three node test/standard.mjs REPO PACK...     (REPO: a checkout with tools/ct2mtx and ./build.sh --host run)
+//   node test/standard.mjs REPO PACK...     (REPO: a checkout with tools/ct2mtx and ./build.sh --host run)
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { loadPack } from '../site/js/pack.js';
-import { convertStandard, readMtx, keptOf, imaDecode, wasm } from './kind.mjs';
+import { convertStandard, readMtx, keptOf, imaDecode, wasm } from './mtx.mjs';
 import { Firmware } from '../site/js/firmware.js';
 
 const [repo, ...packs] = process.argv.slice(2);

@@ -4,10 +4,10 @@ import { loadPack } from './pack.js';
 import { songParts } from './convert.js';
 import { projectScript } from './song.js';
 import { songSamples, convertSong, cardBytes, whole } from './job.js';
-import { KINDS, kindOf } from './kinds.js';
+import * as mtx from './standard.js';
 import { GM } from './vendor/gm.js';
 
-let wasm, pack, base = null;                // (wasm: { sd, eight, three }; base: the FM-1's backup a song goes into)
+let wasm, pack, base = null;                // (wasm: { sd, standard }; base: the FM-1's backup a song goes into)
 // the sounds picked for MIDI 1 and 2: General MIDI numbers from 1, 0 the plain one
 const midi = (picks) => [0, 1].map((t) => (picks?.[t] ? { name: GM[picks[t] - 1][0], params: GM[picks[t] - 1][1] } : null));
 const hasNotes = (p, t) => p.ncs.patterns[t].some((x) => x.steps.some((s) => s.mask));
@@ -31,27 +31,26 @@ const acts = {
     return s && { rate: s.rate, frames: s.frames.slice() };
   },
   convert: ({ project, choice, trim, slot, loop, picks, name }) => each(false) ?? convertSong(pack, pack.projects[project], wasm.sd, { choice, trim, slot, loop, midi: midi(picks), name }),
-  async standard({ kind, songs, keep, own, ...options }) {
+  async standard({ songs, keep, own, ...options }) {
     each(own);
-    if (pack.rhythm && kind === 'three') throw new Error('Rhythm songs need the standard version for 8 songs (or the SD version). Update the FM-1, then pick that version in step 1.');
-    const r = await KINDS[kind].convertStandard(pack, songs.map(({ project, slot, picks, name }) => ({ project: pack.projects[project], slot, midi: midi(picks), name })), wasm[kind], { ...options, base: keep ? base : null });
-    return { ...r, kind, windows: KINDS[kind].windows, rows: r.rows.map((x) => ({ ...x, tracks: [...x.tracks].sort() })) };
+    const r = await mtx.convertStandard(pack, songs.map(({ project, slot, picks, name }) => ({ project: pack.projects[project], slot, midi: midi(picks), name })), wasm.standard, { ...options, base: keep ? base : null });
+    return { ...r, windows: mtx.windows, rows: r.rows.map((x) => ({ ...x, tracks: [...x.tracks].sort() })) };
   },
-  needs: ({ project, own, ...options }) => each(own) ?? KINDS.eight.songNeeds(pack, pack.projects[project], options),
-  compare: ({ kind, ...x }) => KINDS[kind].compare(pack, x),
-  fit({ kind, songs, keep, own, ...options }) {
+  needs: ({ project, own, ...options }) => each(own) ?? mtx.songNeeds(pack, pack.projects[project], options),
+  compare: (x) => mtx.compare(pack, x),
+  fit({ songs, keep, own, ...options }) {
     each(own);
-    return KINDS[kind].fit(pack, songs.map((s) => pack.projects[s.project]), songs.map((s) => s.slot), wasm[kind], keep ? base : null, options);
+    return mtx.fit(pack, songs.map((s) => pack.projects[s.project]), songs.map((s) => s.slot), wasm.standard, keep ? base : null, options);
   },
   /** a saved .mtx file, to play and send as it is */
   async saved({ buffer }) {
-    const mtx = new Uint8Array(buffer), kind = kindOf(mtx), k = KINDS[kind], { projects, samples, bytes, own } = await k.readBase(mtx, wasm[kind]), { backup, bank } = k.readMtx(mtx);
-    return { kind, windows: k.windows, mtx, backup, bank, projects, samples, bytes, own };
+    const file = new Uint8Array(buffer), { projects, samples, bytes, own } = await mtx.readBase(file, wasm.standard), { backup, bank, windows } = mtx.readMtx(file);
+    return { mtx: file, backup, bank, windows, projects, samples, bytes, own };
   },
-  async base({ kind, buffer }) {
+  async base({ buffer }) {
     base = null;
     if (!buffer) return null;
-    const r = await KINDS[kind].readBase(new Uint8Array(buffer), wasm[kind]);
+    const r = await mtx.readBase(new Uint8Array(buffer), wasm.standard);
     base = r.base;
     return { projects: r.projects, samples: r.samples, bytes: r.bytes };
   },

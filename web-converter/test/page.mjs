@@ -15,7 +15,6 @@ const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gestur
 const page = await browser.newPage({ viewport: { width: 1100, height: 900 }, colorScheme: process.env.DARK ? 'dark' : 'light' });
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => m.type() === 'error' && !/fonts\.g|ERR_/.test(m.text()) && errors.push(m.text()));
-if (process.env.KIND) await page.addInitScript((v) => { if (!localStorage.getItem('circuit2fm1-version')) localStorage.setItem('circuit2fm1-version', v); }, process.env.KIND);
 await page.goto(`http://localhost:${server.address().port}/`);
 await page.setInputFiles('#file', pack);
 await page.waitForSelector('#songs .pick');

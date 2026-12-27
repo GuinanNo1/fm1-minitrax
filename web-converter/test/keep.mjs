@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { loadPack } from '../site/js/pack.js';
-import { convertStandard, readBase, readMtx, keptOf, wasm, SONGS, KIND } from './kind.mjs';
+import { convertStandard, readBase, readMtx, keptOf, wasm, SONGS } from './mtx.mjs';
 import { Firmware } from '../site/js/firmware.js';
 
 const bytes = (path) => { const b = readFileSync(path); return new Uint8Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); };
@@ -13,14 +13,14 @@ const [packPath, ...bases] = process.argv.slice(2), pack = await loadPack(bytes(
 let bad = 0;
 const check = (ok, what) => { if (!ok) bad++; console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${what}`); };
 const same = (a, b) => (a === null) === (b === null) && (a === null || Buffer.compare(Buffer.from(a), Buffer.from(b)) === 0);
-const PROJ0 = 2, EACH = 7, UP0 = PROJ0 + 3 * EACH, MORE = KIND === 'eight' ? 25 : 1e9;      // (app/app.h's objects: the presets, 3 x 7 of the projects, 2 of user presets, and the other projects' after them all)
+const PROJ0 = 2, EACH = 7, UP0 = PROJ0 + 3 * EACH, MORE = 25;      // (app/app.h's objects: the presets, 3 x 7 of the projects, 2 of user presets, and the other projects' after them all)
 const projectOf = (i) => (i >= PROJ0 && i < UP0 ? Math.floor((i - PROJ0) / EACH) : i >= MORE ? 3 + Math.floor((i - MORE) / EACH) : -1);
 async function open(file) { const fw = await Firmware.start(wasm, readMtx(file)); return { fw, store: fw.store() }; }
 
 for (const path of bases) {
   const { base, projects, samples } = await readBase(bytes(path), wasm), before = await open(bytes(path));
   console.log(`${basename(path)}: projects ${JSON.stringify(projects)}, ${samples} samples`);
-  for (const slot of SONGS > 3 ? [1, 3, 6] : [1, 2, 3]) {
+  for (const slot of [1, 3, 6]) {
     const project = pack.projects[slot % pack.projects.length], made = await convertStandard(pack, [{ project, slot }], wasm, { base }), after = await open(made.mtx);
     const changed = after.store.map((x, i) => (same(x, before.store[i]) ? -1 : i)).filter((i) => i >= 0);
     const others = changed.filter((i) => projectOf(i) >= 0 && projectOf(i) !== slot - 1);

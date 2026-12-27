@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { KIND, readMtx, wasm } from './kind.mjs';
+import { readMtx, wasm } from './mtx.mjs';
 import { Firmware } from '../site/js/firmware.js';
 const { chromium } = createRequire('/')('playwright');
 const [pack, shots] = process.argv.slice(2), site = new URL('../site/', import.meta.url);
@@ -20,8 +20,7 @@ const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gestur
 const page = await browser.newPage({ viewport: { width: 1100, height: 900 } });
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => m.type() === 'error' && !/fonts\.g|ERR_/.test(m.text()) && errors.push(m.text()));
-await page.addInitScript((v) => {
-  if (!localStorage.getItem('circuit2fm1-version')) localStorage.setItem('circuit2fm1-version', v);
+await page.addInitScript(() => {
   // every FM-1 that plays is measured too; louder(): the loudest it gets in a while
   const { connect } = AudioNode.prototype, on = new Set();
   AudioNode.prototype.connect = function (to, ...a) {
@@ -36,7 +35,7 @@ await page.addInitScript((v) => {
     for (const end = performance.now() + ms; performance.now() < end; await new Promise((r) => setTimeout(r, 300))) for (const n of on) { const d = new Float32Array(n.meter.fftSize); n.meter.getFloatTimeDomainData(d); for (const v of d) top = Math.max(top, Math.abs(v)); }
     return top;
   };
-}, KIND);
+});
 await page.goto(`http://localhost:${server.address().port}/`);
 await page.setInputFiles('#file', pack);
 await page.waitForSelector('#songs .pick');

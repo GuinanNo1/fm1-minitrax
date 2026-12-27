@@ -12,7 +12,7 @@
 <body class="simple is-standard">
 <header class="wrap">
   <h1>Circuit2FM1 <span>Circuit Tracks and Rhythm songs on the FM-1</span></h1>
-  <p class="version">Version <b id="version">0.9</b>, made <time id="made" datetime="2026-12-27T11:05Z">2026-12-27, 11:05 UTC</time></p>
+  <p class="version">Version <b id="version">0.9.1</b>, made <time id="made" datetime="2026-12-27T11:12Z">2026-12-27, 11:12 UTC</time></p>
   <p class="lede">Open a Circuit Tracks or Circuit Rhythm pack, choose up to eight of its projects, and play them on MiniTraxFM below. The page runs the real firmware, so what it saves is what your FM-1 would open.</p>
   <p class="tried">Packs of up to eight Circuit Tracks songs and Rhythm songs made here load and play on a real FM-1. The SD version's files have only been tried in the emulator so far.</p>
 </header>
@@ -35,16 +35,15 @@
     <p class="status" id="packinfo" role="status"></p>
     <fieldset class="versions" id="version">
       <legend>MiniTraxFM version on your FM-1</legend>
-      <label><input type="radio" name="version" value="eight" checked> <span><b>Standard, 8 songs</b> One MiniTrax pack of up to eight projects in the FM-1's own memory, loaded over USB. They share the room for samples, so long ones may not fit.</span></label>
-      <label><input type="radio" name="version" value="three"> <span><b>Standard, 3 songs</b> The same with up to three projects, for the packages before the 8-song one.</span></label>
+      <label><input type="radio" name="version" value="standard" checked> <span><b>Standard</b> One MiniTrax pack of up to eight projects in the FM-1's own memory, loaded over USB. They share the room for samples, so long ones may not fit.</span></label>
       <label><input type="radio" name="version" value="sd"> <span><b>SD</b> Up to 16 songs on a card or USB stick, with their samples at full length.</span></label>
     </fieldset>
   </section>
 
   <section id="s-song" hidden>
-    <h2><span class="standard">2. Choose up to <span id="most">eight</span> projects</span><span class="sd">2. Pick a song</span></h2>
+    <h2><span class="standard">2. Choose up to eight projects</span><span class="sd">2. Pick a song</span></h2>
     <p class="hint">▶ plays a project as the FM-1 will. Press it again to stop.</p>
-    <div class="layout standard eight" id="layout" hidden>
+    <div class="layout standard" id="layout" hidden>
       <label class="field" for="tracksets">Rhythm tracks <select id="tracksets"><option value="own">A track each (MiniTraxFM 0.4 on)</option><option value="shared">Shared drum tracks (0.2, 0.3)</option></select></label>
       <p class="hint">With a track each, Rhythm track 1 is FM-1 track 1, and so on to 8. Shared, some faders and mutes work on two Rhythm tracks at once.</p>
     </div>
@@ -119,8 +118,7 @@
       <li>When the FM-1 asks, press SEL. When the page says Done, press PLAY.</li>
     </ol>
     <p class="hint" id="replaces"></p>
-    <p class="hint eight">The FM-1 needs the 8-song MiniTraxFM standard package. The page checks this before it sends anything. Leave the cable in until this page says Done: a big pack can take the old one's place while it arrives, so if it is cut off, send it again.</p>
-    <p class="hint three">The FM-1 needs the MiniTraxFM standard test package of 26 December 2026 or later. Older ones don't have the Circuit synth engine. Tied notes hold from the 27 December package on; before it, they are struck again.</p>
+    <p class="hint">The FM-1 needs MiniTraxFM standard 0.2 or newer. The page checks this before it sends anything. Leave the cable in until this page says Done: a big pack can take the old one's place while it arrives, so if it is cut off, send it again.</p>
   </section>
 
   <section class="sd" id="s-card" hidden>

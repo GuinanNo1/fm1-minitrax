@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
-// Each sample's quality on the page: set by hand, compared by ear, made to fit: node test/quality.mjs PACK SHOTS_DIR [KIND]
+// Each sample's quality on the page: set by hand, compared by ear, made to fit: node test/quality.mjs PACK SHOTS_DIR
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 const { chromium } = createRequire('/')('playwright');
-const [pack, shots, kind = ''] = process.argv.slice(2), site = new URL('../site/', import.meta.url), errors = [];
+const [pack, shots] = process.argv.slice(2), site = new URL('../site/', import.meta.url), errors = [];
 let bad = 0;
 const check = (ok, what) => { if (!ok) bad++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); };
 const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', wasm: 'application/wasm', json: 'application/json' };
@@ -25,7 +25,6 @@ await page.addInitScript(() => {                        // what is played: each 
   };
 });
 await page.goto(`http://localhost:${server.address().port}/`);
-if (kind) await page.check(`input[value=${kind}]`);
 await page.setInputFiles('#file', pack);
 await page.waitForSelector('#songs .pick');
 const settled = async () => { await page.waitForTimeout(300); await page.waitForFunction(() => !document.getElementById('play').disabled, null, { timeout: 60000 }); };
