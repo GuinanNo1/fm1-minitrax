@@ -1,6 +1,6 @@
 # Circuit2FM1, the song converter page
 
-Turns songs from a Circuit Tracks pack into MiniTraxFM projects in the browser, plays them, and sends them to the FM-1: a `.mtx` file for the standard version (up to three songs, over USB), or files for the SD version's card.
+Turns songs from a Circuit Tracks pack into MiniTraxFM projects in the browser, plays them, and sends them to the FM-1: a `.mtx` file for the standard version (up to three songs, over USB), or files for the SD version's card. A `.mtx` file saved before can be opened by itself, played and sent.
 The page turns the song into the host commands `tools/ct2mtx` writes; the firmware itself, built to WebAssembly, runs them and saves the project, so the page holds no copy of the project format.
 
 - `site/`: the page. Serve it as it is (`python3 -m http.server -d site`).
@@ -13,6 +13,7 @@ The page turns the song into the host commands `tools/ct2mtx` writes; the firmwa
 - `test/firstrun.mjs PACK`: songs put on a stick for an FM-1 that already has projects of its own (`PROJ/NEWn`).
 - `test/standard.mjs REPO PACK ...`: the `.mtx` files against `tools/ct2mtx --fill`, then loaded and played.
 - `test/keep.mjs PACK BASE.mtx ...`: a song put beside what an FM-1 already has.
+- `test/onefile.mjs PACK SHOTS_DIR OUT.html`: the one-file page from the disk: sending, reading, and a saved `.mtx` file opened on its own.
 - `test/usb.mjs SONG.mtx [FULLER.mtx]`: sending and reading over USB, and what can go wrong, with a simulated FM-1 (`test/fm1sim.mjs`).
 - `test/page.mjs PACK SHOTS_DIR [SONG]`: the page in a browser.
 - `test/onefile.mjs PACK SHOTS_DIR OUT.html`: the one-file page from the disk with the simulated FM-1, and the served one where USB isn't allowed.

@@ -17,11 +17,11 @@
 </header>
 <main class="wrap">
   <section>
-    <h2>1. Open a pack</h2>
+    <h2>1. Open a pack or a saved song</h2>
     <label class="drop" id="drop">
-      <input type="file" id="file" accept=".circuittrackspack,.zip">
+      <input type="file" id="file" accept=".circuittrackspack,.zip,.mtx">
       <b>Drop a Circuit Tracks pack here, or <u>choose one</u></b>
-      <span>A .circuittrackspack from Novation Components. It stays in your browser; nothing is uploaded.</span>
+      <span>A .circuittrackspack from Novation Components. Or a <b>.mtx file</b> you saved here, to load it onto the FM-1. Files stay in your browser; nothing is uploaded.</span>
     </label>
     <p class="status" id="packinfo" role="status"></p>
     <fieldset class="versions" id="version">
@@ -63,7 +63,7 @@
   </section>
 
   <section id="s-play" hidden>
-    <h2>4. Hear it on the FM-1</h2>
+    <h2 class="from-pack">4. Hear it on the FM-1</h2><h2 class="from-file">2. Hear it on the FM-1</h2>
     <div class="row"><button class="btn primary" id="play" type="button">Load and play</button>
       <button class="btn" id="toggle" type="button" disabled>Play / stop</button>
       <span class="status" id="playstate" role="status"></span></div>
@@ -72,13 +72,13 @@
       <canvas width="240" height="240" role="img" aria-label="The FM-1's screen"></canvas>
       <div class="controls" role="group" aria-label="The FM-1's panel"></div>
     </div></div>
-    <p class="hint">Click the buttons and keys, and drag the knobs up or down. This is the version you picked in step 1, with the same files.</p>
+    <p class="hint">Click the buttons and keys, and drag the knobs up or down. <span class="from-pack">This is the version you picked in step 1, with the same files.</span></p>
   </section>
 
   <section class="standard" id="s-usb" hidden>
-    <h2>5. Load it onto the FM-1</h2>
+    <h2 class="from-pack">5. Load it onto the FM-1</h2><h2 class="from-file">3. Load it onto the FM-1</h2>
     <div class="row"><button class="btn primary usb" id="send" type="button">Send to the FM-1</button>
-      <button class="btn" id="savemtx" type="button">Download .mtx file</button></div>
+      <button class="btn from-pack" id="savemtx" type="button">Download .mtx file</button></div>
     <progress id="sendbar" max="1" value="0" aria-label="Sent" hidden></progress>
     <p class="status" id="mtxstate" role="status"></p>
     <div class="row" id="mtxstateports"></div>

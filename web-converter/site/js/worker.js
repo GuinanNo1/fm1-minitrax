@@ -3,7 +3,7 @@
 import { loadPack } from './pack.js';
 import { songParts } from './convert.js';
 import { songSamples, convertSong, cardBytes, whole } from './job.js';
-import { convertStandard, readBase } from './standard.js';
+import { convertStandard, readBase, readMtx } from './standard.js';
 import { GM } from './vendor/gm.js';
 
 let wasm, pack, base = null;                // (wasm: { sd, standard }; base: the FM-1's backup a song goes into)
@@ -29,6 +29,11 @@ const acts = {
   async standard({ songs, keep, ...options }) {
     const r = await convertStandard(pack, songs.map(({ project, slot, picks }) => ({ project: pack.projects[project], slot, midi: midi(picks) })), wasm.standard, { ...options, base: keep ? base : null });
     return { ...r, rows: r.rows.map((x) => ({ ...x, tracks: [...x.tracks].sort() })) };
+  },
+  /** a saved .mtx file, to play and send as it is */
+  async saved({ buffer }) {
+    const mtx = new Uint8Array(buffer), { projects, samples, bytes } = await readBase(mtx, wasm.standard), { backup, bank } = readMtx(mtx);
+    return { mtx, backup, bank, projects, samples, bytes };
   },
   async base({ buffer }) {
     base = null;

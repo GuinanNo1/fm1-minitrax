@@ -36,7 +36,9 @@ function say(id, text, error = false) { $(id).textContent = text; $(id).classLis
 
 async function open(from) {
   if (!from) return;
+  if (/\.mtx$/i.test(from.name)) return openSaved(from);
   const mine = ++round;
+  document.body.classList.remove('saved');
   say('packinfo', `Reading ${from.name}…`);
   for (const s of ['s-song', 's-size', 's-play', 's-card', 's-usb']) $(s).hidden = true;
   player?.stop(); hush();
@@ -56,6 +58,33 @@ async function open(from) {
     $('saveall').textContent = `Download ${p.projects.length > SLOTS ? `the first ${SLOTS}` : `all ${p.projects.length}`} songs`;
     if (p.projects.length === 1) await pick(0);
   } catch (e) { if (mine === round) say('packinfo', e.message, true); }
+}
+
+/** a .mtx file saved before: played and sent as it is */
+async function openSaved(from) {
+  if (busy) return;
+  const mine = ++round;
+  say('packinfo', `Reading ${from.name}…`);
+  for (const s of ['s-song', 's-size', 's-play', 's-card', 's-usb']) $(s).hidden = true;
+  if (!standard) { document.querySelector('[name="version"][value="standard"]').checked = true; setVersion('standard'); }
+  player?.stop(); hush();
+  pack = song = result = null; $('songs').replaceChildren();
+  try {
+    await sent;
+    const r = await ask('saved', { buffer: await from.arrayBuffer() });
+    if (mine !== round) return;
+    const at = r.projects.flatMap((n, k) => (n === null ? [] : [k + 1]));
+    if (!at.length) throw new Error('This .mtx file has no songs in it.');
+    result = { ...r, at };
+    place = at[0] - 1;
+    document.body.classList.add('saved');
+    say('packinfo', `${from.name}: ${at.map((k) => `${r.projects[k - 1]} in project ${k}`).join(', ')}. ${count(r.samples, 'sample')}, ${kb(r.bytes)}.`);
+    $('replaces').textContent = 'It replaces the projects, presets and samples on the FM-1.';
+    say('mtxstate', '');
+    for (const s of ['s-play', 's-usb']) $(s).hidden = false;
+    player ??= new Player($('device'), playerState);
+    for (const b of ['play', 'send']) $(b).disabled = false;
+  } catch (e) { if (mine === round) say('packinfo', `${from.name} can't be used: ${e.message}`, true); }
 }
 
 function pick(i) {
@@ -360,7 +389,7 @@ async function transfer(into, act, again) {
 }
 
 const send = () => transfer('mtxstate', async () => {
-  const { mtx } = result, at = places.flatMap((p, k) => (p === null ? [] : [k + 1])), bar = $('sendbar');
+  const { mtx } = result, at = result.at ?? places.flatMap((p, k) => (p === null ? [] : [k + 1])), bar = $('sendbar');
   const show = (text, f) => { say('mtxstate', text); bar.hidden = f === undefined; if (f !== undefined) bar.value = f; };
   await sendAll(mtx, (step, f) => ({
     find: () => show('Looking for the FM-1…'),
@@ -395,6 +424,10 @@ function setVersion(v) {
   document.body.classList.toggle('is-standard', standard); document.body.classList.toggle('is-sd', !standard);
   player?.stop(); hush();
   if (pack) marks();
+  else if (result) {                                   // (a saved file is the standard version's)
+    result = null; document.body.classList.remove('saved'); say('packinfo', '');
+    for (const s of ['s-play', 's-usb']) $(s).hidden = true;
+  }
 }
 for (const r of document.querySelectorAll('[name="version"]')) r.onchange = () => { setVersion(r.value); update(); };
 setVersion(document.querySelector('[name="version"]:checked').value);

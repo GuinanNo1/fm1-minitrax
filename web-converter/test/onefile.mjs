@@ -44,7 +44,7 @@ const settled = (page) => page.waitForFunction(() => !document.getElementById('p
   await page.click('#send');
   await until(page, 'mtxstate', /^Done|stopped|not/);
   console.log('    ', (await Promise.race([seen, new Promise((r) => setTimeout(() => r(['(not Done)']), 2000))])).filter(Boolean).join(' / '));
-  const first = d.fw.project(1);
+  const first = d.fw.project(1), first0 = { backup: d.fw.backup() };
   check(first && !d.fw.project(2), `sent: ${first} in project 1`);
   // another song beside it
   await page.click('#keep summary');
@@ -69,9 +69,29 @@ const settled = (page) => page.waitForFunction(() => !document.getElementById('p
   const [save] = await Promise.all([page.waitForEvent('download'), page.click('#basesave')]);
   await save.saveAs(`${shots}/backup.mtx`);
   check(Buffer.compare(readMtx(Uint8Array.from(readFileSync(`${shots}/backup.mtx`))).backup, d.fw.backup()) === 0, `a copy saved: ${save.suggestedFilename()}`);
+  // a saved file on its own, on the SD version's page and with no pack
+  const fresh = d.fw.backup();
+  d.fw.restore(first0.backup);
+  await page.reload();
+  await page.check('[name="version"][value="sd"]');
+  await page.setInputFiles('#file', `${shots}/backup.mtx`);
+  await until(page, 'packinfo', /in project|can't/);
+  check(/in project/.test(await text(page, 'packinfo')) && await page.isVisible('#send') && !(await page.isVisible('#s-size')) && !(await page.isVisible('#savemtx')), `a saved file: ${await text(page, 'packinfo')}`);
+  await page.screenshot({ path: `${shots}/saved.png`, fullPage: true });
+  await page.click('#send');
+  await until(page, 'mtxstate', /^Done|stopped|not/);
+  check(/^Done/.test(await text(page, 'mtxstate')) && Buffer.compare(fresh, d.fw.backup()) === 0, `sent: ${await text(page, 'mtxstate')}`);
   await page.click('#play');
   await until(page, 'playstate', /Playing|not start/);
   check(/Playing/.test(await text(page, 'playstate')), 'the emulator plays from the one file');
+  await page.setInputFiles('#file', { name: 'bad.mtx', mimeType: 'application/octet-stream', buffer: Buffer.from('not a song, whatever its name') });
+  await until(page, 'packinfo', /can't be used/);
+  check(!(await page.isVisible('#send')), `a wrong file: ${await text(page, 'packinfo')}`);
+  await page.setInputFiles('#file', pack);
+  await page.waitForSelector('#songs button');
+  await page.locator('#songs button').nth(0).click();
+  await settled(page);
+  check(await page.isVisible('#savemtx') && await page.isVisible('#s-size'), 'a pack after it: as before');
   await context.close();
 }
 { // served, USB not allowed
