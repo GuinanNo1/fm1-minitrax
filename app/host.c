@@ -3099,7 +3099,7 @@ int app_host_cmd(const char *cmd, const char *a, const char *b, const char *c, c
                         store_prev_len[OBJ_BLE] = -1;
                         o = OBJ_BLE;
                     }
-                    for (uint32_t r = OBJ_UP0; r < OBJ_NOBJ; r++)
+                    for (uint32_t r = o == OBJ_BLE ? (uint32_t)OBJ_UP0 : o; r < OBJ_NOBJ; r++)
                         if (r != o || o != OBJ_BLE)
                             store_len[r] = store_prev_len[r] = -1;
                     break;

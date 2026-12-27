@@ -48,7 +48,7 @@ function keyboard() {
   }, true);
 }
 
-// Load converted pack: a ct2mtx .mtx file (fm1-base's backup file: the projects, then sections; the sample bank in
+// Load converted pack: a ct2mtx .mtxpack (or older .mtx) file (fm1-base's backup file: the projects, then sections; the sample bank in
 // its "LSMP" section) put into the emulator as the backup page and the samples page would put it on an FM-1. The
 // bank goes into the data area the page keeps (the data part: the windows of app/dsp/sample.h SMP_REG*), the
 // projects through the backup part's restore, then the page starts again (the app reads its bank at boot).
@@ -56,7 +56,7 @@ import * as data from "./parts/data.js";
 import { imageLength } from "./parts/backup.js";
 
 const ID = "minitrax";
-const REGIONS = [[0xC1000, 0x1B000], [0xE5000, 0x17000], [0x93000, 0x4000]];   // (dsp/sample.h SMP_REG0..2)
+const REGIONS = [[0xC1000, 0x1B000], [0xE5000, 0x17000], [0xB9000, 0x8000]];   // (dsp/sample.h SMP_REG0..2)
 
 function sections(file, from) {
   const out = {}, dv = new DataView(file.buffer, file.byteOffset, file.byteLength);
@@ -105,16 +105,16 @@ function packButton(ctx) {
   b.type = "button";
   b.id = "mt-pack";
   b.textContent = "Load converted pack…";
-  b.title = "A .mtx file from the converter (tools/ct2mtx): its projects and samples";
+  b.title = "A .mtxpack or .mtx file from the converter (tools/ct2mtx): its projects and samples";
   pick.type = "file";
-  pick.accept = ".mtx";
+  pick.accept = ".mtxpack,.mtx";
   pick.hidden = true;
   b.addEventListener("click", () => pick.click());
   pick.addEventListener("change", async () => {
     const f = pick.files[0];
     pick.value = "";
     if (!f) return;
-    if (!window.confirm(`Replace the emulator's three projects and its samples with ${f.name}?`)) return;
+    if (!window.confirm(`Replace the emulator's projects and its samples with ${f.name}?`)) return;
     try {
       await loadPack(new Uint8Array(await f.arrayBuffer()), f.name, say);
     } catch (e) {

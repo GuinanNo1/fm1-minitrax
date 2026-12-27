@@ -12,7 +12,7 @@ import { livePorts, pairs, usualName, askAll } from "../../../base/web/fm1ports.
 export const RATES = [11025, 16000, 22050, 32000];
 export const AUTO = [22050, 16000, 11025];
 export const BLK = 128, BLK_V2 = 64;          // a checkpoint every BLK samples: version 3 banks (0.8); 64 in version 2
-export const REGIONS = [[0xC1000, 0x1B000], [0xE5000, 0x17000]];   // (until 0.19 also [0x93000, 0x4000]: the app's since)
+export const REGIONS = [[0xC1000, 0x1B000], [0xE5000, 0x17000], [0xB9000, 0x8000]];   // (the third since the packs of eight songs)
 const XDATA = [1], REC_MARK = 0xF06;
 export const BANK_SIZE = REGIONS.reduce((a, r) => a + r[1], 0);
 export const BANK_HDR = 2048, BANK_MAX_DATA = BANK_SIZE - BANK_HDR, BANK_N = 32, BANK_VER = 3;
@@ -695,9 +695,9 @@ export async function readBytes(link, off, n, onPart) {
 // the bank's image as the FM-1 holds it (header + data), or null when it says it holds none (a count of 0, nothing
 // else: what can't be read must never look empty, or the next write replaces it). Throws on an old LOOM-8, and unless
 // it all agrees, as it does in every LOOM-8 since 0.5 (the first that sends its bank): the count is the header's, the
-// data fits the bank the header was made for (216 KB until 0.18, still read since when it fits) and has its CRC, over
+// data fits the bank the header was made for (200 KB before the packs of eight songs, still read) and has its CRC, over
 // the windows end to end, as the offsets read here are
-const BANK_SIZE_MAX = 0x36000;                    // 216 KB
+const BANK_SIZE_MAX = 0x3A000;                    // 232 KB
 export async function readBank(link, onPart) {
   const info = await link.req(15, [0]);
   if (info[0] !== 2) throw new Error("This LOOM-8 is too old for this page. Update it from the install page, then connect again.");

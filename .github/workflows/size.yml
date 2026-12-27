@@ -44,11 +44,11 @@ jobs:
         export UPKR="$RUNNER_TEMP/upkr/bin/upkr"
         mkdir -p build/size
         ./build.sh --card --release 0.1 2>&1 | tee build/size/card.txt
-        ./build.sh --release 0.1 2>&1 | tee build/size/build.txt
-        cp app/build/minitrax-sd-0.1.fwsc app/build/minitrax-sd-0.1-res.bin app/build/minitrax-0.1.fwsc \
-          app/build/minitrax-0.1-res.bin build/size/
+        ./build.sh --release 0.2 2>&1 | tee build/size/build.txt
+        cp app/build/minitrax-sd-0.1.fwsc app/build/minitrax-sd-0.1-res.bin app/build/minitrax-0.2.fwsc \
+          app/build/minitrax-0.2-res.bin build/size/
         python3 tools/offline_installer.py build/size/minitrax-sd-0.1.fwsc "build/size/Install MiniTraxFM SD.html" --version "0.1 test ${GITHUB_SHA::7}"
-        python3 tools/offline_installer.py build/size/minitrax-0.1.fwsc "build/size/Install MiniTraxFM standard.html" --version "0.1 test ${GITHUB_SHA::7}"
+        python3 tools/offline_installer.py build/size/minitrax-0.2.fwsc "build/size/Install MiniTraxFM standard.html" --version "0.2 test ${GITHUB_SHA::7}"
         python3 tools/offline_loader.py "build/size/Load a song (standard).html"
         for f in "build/size/Install"*.html; do node tests/offline_installer.mjs "$f"; done
         { echo "SD:"; grep " ok  *image" build/size/card.txt; echo "standard:"; grep " ok  *image" build/size/build.txt; } > build/size/size.txt

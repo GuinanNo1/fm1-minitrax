@@ -57,10 +57,11 @@ What is different:
   report says what each patch lost (its wavetables, its second LFO, most mod matrix routes, the macros).
 - **Voices**: each synth track plays up to six notes at once, as on the Circuit, but the four synth tracks share
   sixteen voices. The four drum tracks share four sample voices, one each.
-- **Samples**: the sample bank holds about 19 seconds at 22 kHz, against the Circuit's 196. The converter keeps
+- **Samples**: the sample bank holds about 20 seconds at 22 kHz, against the Circuit's 196. The converter keeps
   only the samples the projects play, trims each to the longest it is ever heard, and leaves out the long ones (or
   keeps them while there is room, with `--fill`).
-- **Projects**: MiniTraxFM holds three, the Circuit sixty-four. You pick which three when you convert.
+- **Projects**: MiniTraxFM holds a pack of up to eight, the Circuit sixty-four. You pick which when you convert. They share the
+  samples, so songs that use the same ones leave more room. (The SD version takes three over USB, and more on the card.)
 - **Songs**: a Circuit scene chain becomes a song. **PLAY** plays it from any page, and each part starts every
   track from its first step, as a Circuit scene does.
 
@@ -73,7 +74,7 @@ What is different:
 python3 tools/ct2mtx/ct2mtx.py "My Pack.circuittrackspack"
 ```
 
-It writes `My Pack.mtx` (the three projects and their samples) and `My Pack.txt`, a report of what was kept,
+It writes `My Pack.mtxpack` (up to eight projects and their samples) and `My Pack.txt`, a report of what was kept,
 trimmed, replaced and left out. Options: `--projects 1,5,9` picks the pack's projects to convert,
 `--max-len 2` keeps samples up to 2 seconds (the default is 1.5), `--fill` keeps longer ones too while the bank has
 room, and `--no-alt` leaves a missing drum silent where it would otherwise get a stand-in from a small built-in set.
@@ -81,13 +82,13 @@ room, and `--no-alt` leaves a missing drum silent where it would otherwise get a
 **2. Load it.** Any of these:
 
 - **On the FM-1, from the browser.** Open the [backup page](https://guinanno1.github.io/fm1-minitrax/backup/) in Chrome or Edge with the FM-1
-  connected by USB and stopped. Pick the `.mtx` file and **Restore**. MiniTraxFM names each song on its
+  connected by USB and stopped. Pick the `.mtxpack` file (an older `.mtx` works too) and **Restore**. MiniTraxFM names each song on its
   screen, with the project it goes to and what it replaces: press **SEL** to load or **HOME** to keep what's there.
   The samples follow, counted on the screen, in about 20 seconds. Then the song is open on Scenes: press **PLAY**. If
   something goes wrong, the screen says what, and whether to send it again.
 - **In the emulator.** Open the [emulator](https://guinanno1.github.io/fm1-minitrax/emu/), switch it on and press **Load converted pack…**.
-- **From a terminal**, in the source folder: `python3 base/tools/fm1_backup.py restore "My Pack.mtx"`, then
-  `python3 tools/loom_samples.py restore "My Pack.mtx"`.
+- **From a terminal**, in the source folder: `python3 base/tools/fm1_backup.py restore "My Pack.mtxpack"`, then
+  `python3 tools/loom_samples.py restore "My Pack.mtxpack"`.
 
 ## Playing a converted song
 
@@ -206,7 +207,7 @@ Count the white keys 1 to 16 from the left, and the black keys 1 to 11. "Hold **
 | let a track lead the chords | On COND, press **EDIT** and turn **SELECT** to Follow. Press the track's black key, and its notes set the chord for the others. A chord part or a bass line works well. Press the same key again to turn it off. <!-- hint: press EDIT; turn SELECT; black 3 --> |
 | harmonize a track to the chords | Give the conductor some chords: play them on COND's keys, or let a track lead from its Follow page. Then go to the track you want to harmonize, press **SEL** and set FOLLOWS CONDUCTOR to harmony. Each of its notes snaps to the nearest note of the conductor's chord. With **ch. deg**, each note's place in the scale picks a chord note instead. <!-- hint: press EDIT; press SEL; turn ALGORITHM --> |
 | get new sounds for the band | Press **HOME**, press **SEL** and pick RANDOMIZE PRESETS: T2 to T8 each get a random preset for their part. Press **SEL** for yes. |
-| save | MiniTraxFM saves by itself when it is stopped and quiet. **SAVE** saves at once. Hold **SAVE** and press white key 1 to 3 to save to that slot. <!-- hint: press SAVE --> |
+| save | MiniTraxFM saves by itself when it is stopped and quiet. **SAVE** saves at once. Hold **SAVE** and press white key 1 to 8 to save to that slot. <!-- hint: press SAVE --> |
 | keep a sound | On a sound page, hold **SAVE** and press a white key. The sound becomes that user preset. <!-- hint: hold SAVE; white 1 --> |
 | load a project | Press **GLO**, then **SEL** twice for PROJECTS. Turn **SELECT** to the project and press **SEL**. NEW PROJECT starts an empty project in a free slot, with its sounds picked at random (new ones, as RANDOMIZE PRESETS gives). <!-- hint: press GLO, SEL; turn SELECT --> |
 | listen on Bluetooth headphones | Put them in pairing mode. Press **GLO**, turn **SELECT** to Setup and press **SEL**. Turn **SELECT** to AUDIO DEVICE and press **SEL**. Turn **SELECT** to the headphones and press **SEL**. |
@@ -1323,9 +1324,9 @@ When you turn the FM-1 on, MiniTraxFM opens the project you saved or loaded last
 after your last change, but only once it is stopped and silent, because writing to the flash would cut the sound.
 Until it saves, the header says "unsaved" and **SAVE** lights. Press **SAVE** to save at once.
 
-To save to another slot, hold **SAVE** and press white key 1 to 3. You can also pick SAVE TO under PROJECTS in **GLO**'s
+To save to another slot, hold **SAVE** and press white key 1 to 8. You can also pick SAVE TO under PROJECTS in **GLO**'s
 **SEL** list and turn **ALGORITHM** to the slot. If the slot holds another project, MiniTraxFM asks first. NEW PROJECT starts
-in the first empty slot. If all three slots are taken, the new project has none, and it waits for you to use
+in the first empty slot. If all eight slots are taken, the new project has none, and it waits for you to use
 SAVE TO before it saves. To save only when you press **SAVE**, press **GLO**, go to Setup and set AUTOSAVE to off
 in its **SEL** list. Every project keeps that choice.
 
@@ -1340,10 +1341,10 @@ shows its tempo and number of scenes. The list marks the project that is open.
 thirty-two, MIDI notes are switched on, and T1 to T8 go on channels 1 to 8. Projects saved by this version don't
 open in older ones.
 
-**Backup.** You can keep the three projects, the user presets and kits, and your samples on a computer, and put
+**Backup.** You can keep the projects, the user presets and kits, and your samples on a computer, and put
 them back later. Open <https://guinanno1.github.io/fm1-minitrax/backup/> in Chrome or Edge with the FM-1 connected
 by USB. A backup holds the projects as they were last saved, so save anything you want in it first. Putting a
-backup back replaces all three projects and the presets. MiniTraxFM asks first on its screen (**SEL** yes, **HOME**
+backup back replaces all the projects and the presets. MiniTraxFM asks first on its screen (**SEL** yes, **HOME**
 no), and only while stopped. Once you say yes, the page sends the samples too. This takes about 20 seconds, and
 the sound stops while they are written. If the backup was made before the page kept samples, your samples stay as
 they are. To do the same from a terminal, run these in the firmware's folder:

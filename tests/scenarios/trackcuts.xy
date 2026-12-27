@@ -387,13 +387,13 @@ param 3 1 17
 expect cutsrc 3 sample
 # ---- lanes no sample could use, a second one and unknown ones are freed at load; a good one that isn't for the sample
 # now is kept. 0x60 + the track, 0, 0xFFFC; T1: a count of 1; T2: 33; T3: two starts the same; T4: good, for another
-# sample (its check 1), then a second; T5: two starts 10 of 65,536 apart; T6: damaged, then a good one
+# sample (its check 1), then a second; T5: two starts 8 of 65,536 apart; T6: damaged, then a good one
 rawlane 0x60 0 0xFFFC 1 1
 rawlane 0x61 0 0xFFFC 33 1 1 1
 rawlane 0x62 0 0xFFFC 3 1 0 64 0 64
 rawlane 0x63 0 0xFFFC 3 1 0 64 0 128
 rawlane 0x63 0 0xFFFC 2 1 0 64
-rawlane 0x64 0 0xFFFC 3 1 0 64 10 64
+rawlane 0x64 0 0xFFFC 3 1 0 64 8 64
 rawlane 0x65 0 0xFFFC 0 0
 rawlane 0x65 0 0xFFFC 2 1 0 128
 rawlane 0x68 0 0xFFFC 2 1 0 128

@@ -14,7 +14,7 @@ static struct {
     uint16_t kb;
     uint32_t t;
     uint32_t sig;
-    char now[3][NAME_LEN + 1], was[3][NAME_LEN + 1];
+    char now[NPLACE][NAME_LEN + 1], was[NPLACE][NAME_LEN + 1];
 } ld;
 
 static void ld_key(int32_t y, const char *key, const char *what)
@@ -63,12 +63,25 @@ static void ld_draw(void)
     if (sig == ld.sig)
         return;
     ld.sig = sig;
-    for (int s = 0; s < 3; s++)
+    for (int s = 0; s < NPLACE; s++)
         n += ld.chg >> s & ld.have >> s & 1;
     cv_begin(240, 40, K_BG);                         /* (bands of 40 lines: the canvas's room) */
     ui_t(12, 12, ld.on == LD_ASK && n > 1 ? "Load these songs?" : ld.on == LD_FAIL && ld.rc >= 100 ? "Samples missing" : TITLE[ld.on], FSPEC(FT_B, AL_L, ld.on == LD_FAIL ? CK_REC : CK_TEXT));
     cv_blit(0, 0);
-    for (int s = 0; s < 3; s++) {                    /* the three projects: what each is after this, and what that does */
+    const int many = ld.on != LD_FAIL && (ld.have | ld.had) >> 3;
+    for (int i = 0; many && i < 4; i++) {            /* a pack of more than three, or one there: two columns of four */
+        cv_begin(240, 24, K_BG);
+        for (int s = i; s < NPLACE; s += 4) {
+            const int32_t x = s < 4 ? 12 : 126;
+            const int have = ld.have >> s & 1, on = have && (ld.chg >> s & 1);
+            ui_r(x, 2, 20, HRC(20, 4, on ? CK_NOW : CK_PANEL2));
+            num_s((uint32_t)s + 1u, t);
+            ui_t(x + 10, 2, t, FCAP(FT_S, AL_C, on ? CK_BG : CK_DIM, 20));
+            ui_t(x + 26, 2, have ? ld.now[s] : ld.on == LD_IN ? "" : "empty", FCAP(FT_S, AL_L, on ? CK_TEXT : CK_DIM, 20));
+        }
+        cv_blit(0, 40 + i * 24);
+    }
+    for (int s = 0; !many && s < 3; s++) {           /* the first three: what each is after this, and what that does */
         const int have = ld.have >> s & 1, had = ld.had >> s & 1, chg = ld.chg >> s & 1;
         const uint32_t hot = chg && have ? CK_TEXT : CK_DIM;
         cv_begin(240, 32, K_BG);
@@ -100,7 +113,7 @@ static void ld_draw(void)
         ui_r(12 + (int32_t)(ld.kb / 4u % 9u) * 24, 12, 24, HRC(10, 5, CK_NOW));
     } else if (ld.on == LD_ASK)
         ui_t(12, 10, ld.presets && ld.dirty ? "Replaces your presets and unsaved changes" : ld.presets ? "Replaces your saved presets too"
-                     : ld.dirty ? "Changes you haven't saved will be lost" : "", FSPEC(FT_XS, AL_L, CK_TEXT));
+                     : ld.dirty ? "Changes you haven't saved will be lost" : many && ld.had ? "Replaces the songs here now" : "", FSPEC(FT_XS, AL_L, CK_TEXT));
     else if (ld.on == LD_FAIL && ld.rc < 100)
         ui_t(12, 10, "What was on the FM-1 is still there.", FSPEC(FT_XS, AL_L, CK_DIM));
     else if (ld.on == LD_DONE && (ld.have >> ld.slot & 1u)) {
@@ -153,7 +166,7 @@ void app_restore_begin(void)
 {
     memset(&ld, 0, sizeof ld);
     ld.dirty = ui.dirty;
-    for (int s = 0; s < 3 && s < NPLACE; s++) {
+    for (int s = 0; s < NPLACE; s++) {
         uint8_t h[PROJ_HEAD];
         if (plat_store_head(OBJ_PROJ(s, 0), h, sizeof h) == (int)sizeof h && ld_name(ld.was[s], h, sizeof h))
             ld.had |= (uint8_t)(1u << s);
@@ -162,14 +175,14 @@ void app_restore_begin(void)
 }
 void app_restore_object(uint32_t obj, const uint8_t *p, uint32_t n, int changed)
 {
-    const uint32_t k = obj - OBJ_PROJ0, s = k / PROJ_NOBJ;
-    if (obj < OBJ_PROJ0 || s >= 3u) {
+    if (!OBJ_IS_PROJ(obj)) {
         ld.presets |= (uint8_t)(changed != 0);
         return;
     }
+    const uint32_t s = OBJ_PLACE(obj);
     if (changed)
         ld.chg |= (uint8_t)(1u << s);
-    if (k % PROJ_NOBJ == 0u && ld_name(ld.now[s], p, n))
+    if (OBJ_PART(obj) == 0u && ld_name(ld.now[s], p, n))
         ld.have |= (uint8_t)(1u << s);
 }
 int app_restore_show(int pct)                        /* 1: shown (0: not a restore's: the resources', its own screens) */
@@ -206,12 +219,12 @@ int app_restore_result(int rc)                       /* the last word, after app
 }
 static int ld_open(int now)                          /* the project to open after a restore: the first that is new */
 {
-    for (int s = 0; s < 3; s++)
+    for (int s = 0; s < NPLACE; s++)
         if (ld.chg >> s & ld.have >> s & 1u)
             return ld.slot = (uint8_t)s;
-    if (now >= 3 || (ld.have >> now & 1u))
+    if (now >= NPLACE || (ld.have >> now & 1u))
         return ld.slot = (uint8_t)now;
-    for (int s = 0; s < 3; s++)
+    for (int s = 0; s < NPLACE; s++)
         if (ld.have >> s & 1u)
             return ld.slot = (uint8_t)s;
     return ld.slot = 0;

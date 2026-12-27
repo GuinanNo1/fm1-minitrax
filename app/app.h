@@ -31,42 +31,58 @@ extern const int16_t SYNC_MS[16];
 #define APP_SYS_TEXT                    /* fm1-base's own screens (crash, update, restore, calibration) in LOOM-8's faces:
                                          * gfx_loom.c app_sys_*; fm1-base's are then not linked (18 KB) */
 
-/* the store, all in the data area: the panel calibration (the platform's, where every fm1-base firmware keeps it),
- * the user presets at 0xDE000, then NPROJ project slots of PROJ_NOBJ objects each (the settings, then the LZ chunks
- * of the patterns), two 4 KB sectors an object, from 0x97000 up to 0xC1000. The user sample bank is raw flash
- * beside them, 200 KB in two windows (dsp/sample.h SMP_REG*, plat_data): 0xC1000..0xDBFFF (108 KB, after the
- * projects, up to the calibration) and fm1-base's PLAT_XDATA1 0xE5000..0xFBFFF (92 KB, above the update's staging);
- * app.c checks that no store object lies in them. The app area reaches 0x97000 (fm1.toml app_end, since 0.19: what
- * was PLAT_XDATA0, the bank's third window, 16 KB).
- * Nothing of LOOM-8's is left free in the data area; above it, 0xE0000..0xE4FFF is the update's staging and
- * 0xFC000.. Felucca's settings pair (neither LOOM-8's). LOOM-8 was never released, so this map did not have to
- * keep its own platform's (four slots); it does, but for the fourth slot: the same numbers at the same places, so
- * what a development build saved in slots 1 to 3 and the presets carry over (the sample bank moved: upload it
- * again) */
+/* the store, all in the data area: the panel calibration (the platform's, where every fm1-base firmware keeps it), the
+ * kits at 0xDE000 (OBJ_PRESETS), then the pool (below): a pack's songs, PROJ_NOBJ objects each (the settings, then the
+ * packed patterns), and the user presets. The user sample bank is raw flash beside them (dsp/sample.h SMP_REG*,
+ * plat_data). MiniTraxFM's standard build, since the packs of eight (27 Dec 2026):
+ *   0x97000..0xB4FFF  the pool, 30 sectors of 4 KB (20 before)
+ *   0xB5000..0xB8FFF  the resources, 4 sectors (0xAB000 before)
+ *   0xB9000..0xC0FFF  the bank's third window, 32 KB (unused before)
+ *   0xC1000..0xDBFFF, 0xE5000..0xFBFFF  its first two, 200 KB, as before: a bank made for them alone still plays
+ * 0xE0000..0xE4FFF is the update's staging and 0xFC000.. Felucca's settings pair. The app area reaches 0x97000 (fm1.toml
+ * app_end). The card build keeps its own map (below) and three places */
 char *slot_num(char *p, int slot);       /* slot (from 0) as its number from 1, "1".."16" at p: the end */
-#define NPLACE 3                        /* projects' places in the flash (the store map's); NPROJ, the slots, below */
+#if FM1B_SD
+#define NPLACE 3                        /* projects' places in the flash; NPROJ, the slots, below */
+#else
+#define NPLACE 8
+#endif
 #define PROJ_NOSLOT 0xFFu                /* proj_slot of a new project when every slot is taken: SAVE TO gives it one */
 #define PROJ_NOBJ 7
 /* OBJ_UP0, OBJ_UP1: the user presets, 32 each (presets format 19, 2026-11-27: 64 of them; the presets object the kits
- * alone), pooled after the projects' objects; OBJ_BLE after them (its id moved from 23: the radio's pairing kept in
- * Felucca's settings pair under its old id is read as none once, and made again) */
-enum { OBJ_PANEL, OBJ_PRESETS, OBJ_PROJ0, OBJ_UP0 = OBJ_PROJ0 + NPLACE * PROJ_NOBJ, OBJ_UP1, OBJ_BLE, OBJ_NOBJ };
-#define OBJ_PROJ(place, k) (OBJ_PROJ0 + (place) * PROJ_NOBJ + (k))
-/* a slot's place: slots 1..3 their own; the card build's 4..16 the first's (one project in the flash at a time there,
- * the open one; which slot is in the first place: its settings' rsv[0] high nibble, PROJ_TAG) */
+ * alone), pooled. An object's number is in its header in the flash and in a backup's record, so places 1 to 3 and the
+ * presets keep theirs and places 4 on come after them (OBJ_PROJ, OBJ_PLACE, OBJ_PART); OBJ_BLE, not pooled, last (the
+ * radio's pairing kept under its old number is read as none once, and made again) */
+#define NPLACE_A 3
+enum { OBJ_PANEL, OBJ_PRESETS, OBJ_PROJ0, OBJ_UP0 = OBJ_PROJ0 + NPLACE_A * PROJ_NOBJ, OBJ_UP1, OBJ_PROJ3,
+       OBJ_BLE = OBJ_PROJ3 + (NPLACE - NPLACE_A) * PROJ_NOBJ, OBJ_NOBJ };
+#define OBJ_PROJ(place, k) ((place) < NPLACE_A ? OBJ_PROJ0 + (place) * PROJ_NOBJ + (k) \
+                                               : OBJ_PROJ3 + ((place) - NPLACE_A) * PROJ_NOBJ + (k))
+#define OBJ_IS_PROJ(obj) (((obj) >= OBJ_PROJ0 && (obj) < OBJ_UP0) || ((obj) >= OBJ_PROJ3 && (obj) < OBJ_BLE))
+#define OBJ_AT(obj) ((obj) < OBJ_UP0 ? (obj) - OBJ_PROJ0 : (obj) - OBJ_PROJ3 + NPLACE_A * PROJ_NOBJ)
+#define OBJ_PLACE(obj) (OBJ_AT(obj) / PROJ_NOBJ)   /* (of an object OBJ_IS_PROJ) */
+#define OBJ_PART(obj) (OBJ_AT(obj) % PROJ_NOBJ)
+/* a slot's place: slots 1..NPLACE their own; the card build's 4..16 the first's (one project in the flash at a time
+ * there, the open one; which slot is in the first place: its settings' rsv[0] high nibble, PROJ_TAG) */
 #define PROJ_PLACE(slot) ((slot) < NPLACE ? (slot) : 0)
 #define OBJ_SLOT(slot, k) OBJ_PROJ(PROJ_PLACE(slot), k)
+/* the map: a pair of sectors an object; a pooled one has none (storage.c doesn't read its entry: OBJ_NOPAIR, past the
+ * flash). The first two places' are the pairs they had until 0.12, for the simulator's flash image */
+#define OBJ_NOPAIR 0x200000u
+#define OBJ_NOPAIR7 OBJ_NOPAIR, OBJ_NOPAIR, OBJ_NOPAIR, OBJ_NOPAIR, OBJ_NOPAIR, OBJ_NOPAIR, OBJ_NOPAIR
+#if FM1B_SD
+#define OBJ_NOPAIRS
+#else
+#define OBJ_NOPAIRS OBJ_NOPAIR7, OBJ_NOPAIR7, OBJ_NOPAIR7, OBJ_NOPAIR7, OBJ_NOPAIR7,
+#endif
 #define APP_STORE_MAP {0xDC000u, 0xDE000u, \
     0x97000u, 0x99000u, 0x9B000u, 0x9D000u, 0x9F000u, 0xA1000u, 0xA3000u, \
     0xA5000u, 0xA7000u, 0xA9000u, 0xAB000u, 0xAD000u, 0xAF000u, 0xB1000u, \
-    0xB3000u, 0xB5000u, 0xB7000u, 0xB9000u, 0xBB000u, 0xBD000u, 0xBF000u, \
-    0x97000u, 0x97000u,                 /* OBJ_UP0, OBJ_UP1: pooled (storage.c: no pair; not read) */ \
+    OBJ_NOPAIR7, OBJ_NOPAIR, OBJ_NOPAIR, OBJ_NOPAIRS \
     0xFC000u}                          /* OBJ_BLE: the radio's address and pairing, in Felucca's settings pair */
-/* the projects' objects pooled (fm1-base storage.c, 2026-10-31): 20 sectors from 0x97000 for the three slots' 21
- * objects, which until 0.12 had a pair each (42 sectors, to 0xC0FFF: the map above, kept for that), so a project of a
- * few KB takes two sectors and the slots share the room; three of 15 KB packed always fit (MEMORY FULL past the room:
- * project.c). The A/B pairs' copies move into the pool at the first boot (st_pool_boot); 0xAB000..0xC0FFF (22
- * sectors, 88 KB) are then free for the resource region */
+/* the projects' objects pooled (fm1-base storage.c): a sector a copy, so a project of a few KB takes two sectors (three
+ * for the biggest converted ones) and the slots share the room. A save writes the new copy before the old one goes, so a
+ * pack leaves the open project's sectors free: 26 of the 30 for a pack (MEMORY FULL past the room: project.c) */
 #define APP_STORE_POOL
 #ifndef FM1B_ERASE_SLICED
 #define FM1B_ERASE_SLICED 1                      /* flash erases in ~1 ms windows, the sound and the lights on between
@@ -137,37 +153,43 @@ const char *card_pick_name(int trk, int p);      /* the file the sample knob sho
 #define LOOM_CARD 0
 #define NPROJ NPLACE                     /* project slots, each in its place in the flash */
 #define APP_STORE_POOL_BASE 0x97000u
-#define APP_STORE_POOL_N 20u
-#define APP_STORE_POOL_OLD 42u
+#define APP_STORE_POOL_N 30u
+#define APP_STORE_POOL_OLD 30u
 #endif
 #define APP_STORE_POOL_OBJ0 OBJ_PROJ0
-#define APP_STORE_POOL_OBJN (NPLACE * PROJ_NOBJ + 2)   /* (and OBJ_UP0, OBJ_UP1) */
+#define APP_STORE_POOL_OBJN (OBJ_BLE - OBJ_PROJ0)   /* (and OBJ_UP0, OBJ_UP1) */
 /* up to 0.12 a save wrote every stream object past the packed stream as its format word alone (project.c st_flush:
  * PROJ_STREAM, 4 bytes): nothing to keep, so not moved into the pool (a stream object holds data after the word) */
 /* the resource region (fm1-base device/res.c; fm1.toml resources): jacquard's wavetables and the largest text's
- * letters (tools/gen_res.py; MiniTraxFM: LOOM-8's 909 cymbals left out, so 4 of the 22 sectors are used), in the
- * sectors the pool freed */
+ * letters (tools/gen_res.py; MiniTraxFM: LOOM-8's 909 cymbals left out, so 4 sectors) */
 #if !FM1B_SD                                     /* (the first: base/tools/build.py reads it) */
-#define APP_RES_BASE 0xAB000u
-#define APP_RES_SECTORS 22u
+#define APP_RES_BASE 0xB5000u
+#define APP_RES_SECTORS 4u
 #else                                            /* the card build: the wavetables and the large letters only (16 KB;
                                                   * tools/card_conf.py resources_base says it) */
 #define APP_RES_BASE 0xB3000u
 #define APP_RES_SECTORS 4u
 #endif
 #define APP_STORE_POOL_EMPTY(obj, p, n) \
-    ((n) == 4u && ((obj) - OBJ_PROJ0) % PROJ_NOBJ >= 2u && (p)[0] == 2u && !(p)[1] && !(p)[2] && !(p)[3])
+    ((n) == 4u && OBJ_IS_PROJ(obj) && OBJ_PART(obj) >= 2u && (p)[0] == 2u && !(p)[1] && !(p)[2] && !(p)[3])
 
 /* backup and restore over USB (fm1-base's backup.c; base/tools/fm1_backup.py, base/web/backup): the user presets
  * and the three project slots, all or nothing. Not the user sample bank (raw flash, not store objects: its source is
  * the player's own WAVs, tools/loom_samples.py); a restore writes only the objects listed here, never its windows */
-#define APP_BACKUP_OBJS {OBJ_PRESETS, \
-    OBJ_PROJ0 + 0, OBJ_PROJ0 + 1, OBJ_PROJ0 + 2, OBJ_PROJ0 + 3, OBJ_PROJ0 + 4, OBJ_PROJ0 + 5, OBJ_PROJ0 + 6, \
-    OBJ_PROJ0 + 7, OBJ_PROJ0 + 8, OBJ_PROJ0 + 9, OBJ_PROJ0 + 10, OBJ_PROJ0 + 11, OBJ_PROJ0 + 12, OBJ_PROJ0 + 13, \
-    OBJ_PROJ0 + 14, OBJ_PROJ0 + 15, OBJ_PROJ0 + 16, OBJ_PROJ0 + 17, OBJ_PROJ0 + 18, OBJ_PROJ0 + 19, OBJ_PROJ0 + 20, \
-    OBJ_UP0, OBJ_UP1}
+#define OBJ_PROJS(p) OBJ_PROJ(p, 0), OBJ_PROJ(p, 1), OBJ_PROJ(p, 2), OBJ_PROJ(p, 3), OBJ_PROJ(p, 4), OBJ_PROJ(p, 5), \
+    OBJ_PROJ(p, 6)
+#if FM1B_SD
+#define APP_BACKUP_OBJS {OBJ_PRESETS, OBJ_PROJS(0), OBJ_PROJS(1), OBJ_PROJS(2), OBJ_UP0, OBJ_UP1}
+#else
+#define APP_BACKUP_OBJS {OBJ_PRESETS, OBJ_PROJS(0), OBJ_PROJS(1), OBJ_PROJS(2), OBJ_UP0, OBJ_UP1, \
+    OBJ_PROJS(3), OBJ_PROJS(4), OBJ_PROJS(5), OBJ_PROJS(6), OBJ_PROJS(7)}
+#endif
 #define APP_BACKUP_MAGIC 0x4258544Du     /* "MTXB" */
+#if !FM1B_SD                             /* (the first: base/tools/make_site.py reads it for the backup page) */
+#define APP_BACKUP_VERSION 3u            /* 3: places 4 to 8 after them (.mtxpack); an older one leaves those empty */
+#else
 #define APP_BACKUP_VERSION 2u            /* 2: the user presets' objects at the end (OBJ_UP0, OBJ_UP1) */
+#endif
 #define APP_BACKUP_VERSION_MIN 1u        /* 1's backups restore too: their presets in the presets object, moved at load */
 #define APP_RESTORE_SCREENS              /* the restore's screens are the app's (songload.c; base-patches/) */
 void app_restore_begin(void);

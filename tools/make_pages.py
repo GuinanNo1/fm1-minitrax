@@ -13,7 +13,7 @@
   install/index.html            the web installer (fm1-base's web/installer.html, the package's metadata inlined;
                                 Chrome or Edge, Web MIDI)
   backup/index.html             backup and restore in the browser: the projects and presets, and the sample bank in a
-                                section of the file (app/web/backup/extras.js) - so a converted pack's .mtx loads here
+                                section of the file (app/web/backup/extras.js) - so a converted pack's .mtxpack loads here
   mirror/index.html             the FM-1's screen and panel on the computer (fm1-base's web/mirror; Chrome or Edge)
   firmware/minitrax-VERSION.fwsc  the package the installer writes; also the download (and its resource region)
 
@@ -194,7 +194,7 @@ play its patterns, scenes and songs, in the Circuit's own colours.</p>
   __INSTALL_CARD__
   <a href="quickstart/" style="--c:#468cff"><strong>Quick start</strong><span>From a Circuit Tracks pack to a song playing on the FM-1, in five steps.</span></a>
   <a href="manual/" style="--c:#ff6ebe"><strong>User guide</strong><span>The tracks, the steps, the sounds, the mixer, scenes and songs, saving.</span></a>
-  <a href="__REPO__/tree/main/tools/ct2mtx" style="--c:#ff8c28"><strong>Convert a pack</strong><span>ct2mtx turns a .circuittrackspack into a MiniTraxFM file: three projects and the samples they play.</span></a>
+  <a href="__REPO__/tree/main/tools/ct2mtx" style="--c:#ff8c28"><strong>Convert a pack</strong><span>ct2mtx turns a .circuittrackspack into a MiniTraxFM file: up to eight projects and the samples they play.</span></a>
   <a href="backup/" style="--c:#fad632"><strong>Load a pack</strong><span>Send a converted pack to the FM-1, and back up its projects and samples to a file.</span></a>
   <a href="mirror/" style="--c:#b854d6"><strong>Mirror</strong><span>The FM-1's screen live on the computer, and its buttons, keys and knobs to play from there.</span></a>
   __DOWNLOAD__
@@ -385,17 +385,17 @@ def main(argv):
         pages.insert(1, ("install/index.html", "install/"))
     for d in ("backup", "mirror"):
         (out / d).mkdir(exist_ok=True)
-    # the backup page: the projects and presets, and the sample bank in the file (a converted pack's .mtx loads here)
+    # the backup page: the projects and presets, and the sample bank in the file (a converted pack's .mtxpack loads here)
     extras = ("const EXTRAS = (() => {\n" +
               strip_module((SRC / "app" / "web" / "samples" / "loom_samples.js").read_text(encoding="utf-8")) + "\n" +
               (SRC / "app" / "web" / "backup" / "extras.js").read_text(encoding="utf-8") + "})();")
-    note = ("\n  <li><b>A converted pack</b> (a <code>.mtx</code> file from <code>tools/ct2mtx</code>) is a backup: restore it "
-            "here to load its three projects and its samples. MiniTraxFM asks on its screen first (<b>SEL</b> yes); the "
+    note = ("\n  <li><b>A converted pack</b> (a <code>.mtxpack</code> or <code>.mtx</code> file from <code>tools/ct2mtx</code>) is a backup: restore it "
+            "here to load its projects and its samples. MiniTraxFM asks on its screen first (<b>SEL</b> yes); the "
             "samples follow, which takes about 20 seconds.</li>")
-    terminal = ("From a terminal, in MiniTraxFM's source folder: <code>python3 base/tools/fm1_backup.py restore FILE.mtx</code> "
-                "for the projects, then <code>python3 tools/loom_samples.py restore FILE.mtx</code> for the samples.")
+    terminal = ("From a terminal, in MiniTraxFM's source folder: <code>python3 base/tools/fm1_backup.py restore FILE.mtxpack</code> "
+                "for the projects, then <code>python3 tools/loom_samples.py restore FILE.mtxpack</code> for the samples.")
     tools = base_site.tool_pages(SRC / "app", conf, {"NAME": NAME, "EXTRAS_JS": extras, "EXTRA": note, "TERMINAL": terminal})
-    (out / "backup" / "index.html").write_text(tools["backup/index.html"], encoding="utf-8")
+    (out / "backup" / "index.html").write_text(tools["backup/index.html"].replace('accept=".mtxpack"', 'accept=".mtxpack,.mtx"'), encoding="utf-8")
     (out / "mirror" / "index.html").write_text(tools["mirror/index.html"], encoding="utf-8")
     # the docs
     shutil.copytree(SRC / "docs" / "img", out / "img")

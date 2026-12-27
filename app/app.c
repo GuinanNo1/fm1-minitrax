@@ -34,11 +34,16 @@ static int work_end(uint32_t n);
 static int load_force = -1;             /* the script's "load N": the guard sees N %, -1 measured (host.c) */
 #endif
 
-_Static_assert(OBJ_NOBJ == 26 && OBJ_PROJ0 == 2, "the store map lists every object (APP_STORE_MAP)");
+_Static_assert(OBJ_NOBJ == 26 + (NPLACE - 3) * PROJ_NOBJ && OBJ_PROJ0 == 2 && OBJ_UP0 == 23, "the store map lists every object (APP_STORE_MAP)");
 _Static_assert(SMP_REG0 >= 0xC1000u && SMP_REG0 + SMP_REG0_SIZE <= 0xDC000u && SMP_REG0 >= PLAT_DATA_LO,
                "the user sample bank's first window between the project slots and the panel calibration");
 _Static_assert(SMP_REG1 == PLAT_XDATA1_LO && SMP_REG1 + SMP_REG1_SIZE == PLAT_XDATA1_HI,
                "the user sample bank's other window: fm1-base's extra window XDATA1, whole (plat.h)");
+#if SMP_NREG == 3
+_Static_assert(SMP_REG2 >= APP_RES_BASE + APP_RES_SECTORS * 4096u && SMP_REG2 + SMP_REG2_SIZE <= SMP_REG0 &&
+               APP_RES_BASE >= APP_STORE_POOL_BASE + APP_STORE_POOL_N * 4096u,
+               "the pool, the resources, then the user sample bank's third window, before its first");
+#endif
 _Static_assert(PLAT_XDATA0_LO == PLAT_XDATA0_HI, "no XDATA0: the app area reaches 0x97000 (fm1.toml app_end)");
 _Static_assert(SMP_HDR_USED <= SMP_BANK_HDR, "the bank's entries fit its header");
 

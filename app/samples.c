@@ -3,7 +3,7 @@
 /* LOOM-8's user sample bank over USB-MIDI SysEx (tools/loom_samples.py): F0 7D 46 4C cmd args.. F7, the
  * the framing X0X's and Felucca's editors also speak, 7-bit bytes, data packed 7 to 8 (a byte of high bits, then up
  * to seven bytes).
- * One bank (slot 0), 200 KB over two flash windows (dsp/sample.h SMP_REG*); an offset is virtual, through the
+ * One bank (slot 0), 232 KB over three flash windows (the card build: 200, two) (dsp/sample.h SMP_REG*); an offset is virtual, through the
  * windows end to end: a 2048-byte header (at 0xC1000), then the data.
  *   INFO        1                    -> "LOOM-8 <version>", 0 0 0 0 0 0
  *   SMP_BEGIN  11 slot               -> slot, rc     the bank's user samples vanish, its first sector is erased
@@ -190,7 +190,7 @@ static int sb_write(uint32_t v, const uint8_t *p, uint32_t n)   /* n bytes at v,
  * update loader erases a sector it takes for a record: base/bsp/loader/ldr_core.c) */
 static int sb_record_mark(uint32_t len)
 {
-    for (int r = 1; r < SMP_NREG; r++)
+    for (int r = 1; r == 1; r++)                     /* (the others are the data area) */
         for (uint32_t s = 0; s < smp_reg_size(r); s += 0x1000u) {
             uint32_t v = smp_reg_v(r) + s + 0xF06u;
             const uint8_t *p = plat_data(smp_reg_off(r) + s + 0xF06u);
@@ -205,7 +205,7 @@ static uint32_t sb_end(void)
 {
     uint32_t len = sb_rd32(sb_hdr + 8), cnt = sb_hdr[6], crc;
     if (sb_rd32(sb_hdr) != SMP_BANK_MAGIC || !SMP_BANK_VER_OK(sb_hdr[4]) || sb_hdr[5] || !cnt || cnt > SMP_NENT ||
-        len > SMP_BANK_SIZE - SMP_BANK_HDR || sb_rd32(sb_hdr + 16) != SMP_BANK_SIZE)
+        len > SMP_BANK_SIZE - SMP_BANK_HDR || !smp_bank_size_ok(sb_rd32(sb_hdr + 16), len))
         return 5;
     if (smp_bank_crc(len, &crc) || crc != sb_rd32(sb_hdr + 12))
         return 6;

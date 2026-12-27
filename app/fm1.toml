@@ -25,8 +25,8 @@ mirror = false                 # the screen and the panel on a computer over USB
                                # and the strings' ensemble. A development build with it, without Bluetooth (room enough):
                                # FM1B_MIRROR=1 ./build.sh --no-ble (build/loom-usb.fwsc)
 backup = true                  # projects and presets over USB (base/tools/fm1_backup.py); the page adds the samples (app/web/backup/extras.js)
-backup_ext = "mtx"             # the backup page's files: NAME.loom8
-backup_holds = "the three projects, the user presets and the samples"
+backup_ext = "mtxpack"             # the backup page's files: NAME.loom8
+backup_holds = "the projects (up to eight), the user presets and the samples"
 emu = ["backup", "data", "midi"]   # load a converted pack, its data kept, USB MIDI; the emulator's Save backup and Load backup (base/web/emu/parts/backup.js): the export page takes its file
 words = "words.tsv"
 boot_pack = "upkr"             # .ram_text and .data packed with upkr -9 -p 2, unpacked and CRC-checked at boot

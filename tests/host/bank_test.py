@@ -54,8 +54,8 @@ c = tone(5000, 880, 11025)
 img = sio.user_bank([("long", a, 69, None, 0, rate), ("mid", b, 57, None, 0, 16000), ("short", c, 81, (100, 4000), 2,
                                                                                          11025)])
 h, es = entries(img)
-check("header: magic, version 3, 3 samples, made for 200 KB, CRC of the data",
-      h["magic"] == sio.BANK_MAGIC and h["ver"] == 3 and h["cnt"] == 3 and h["size"] == sio.BANK_SIZE == 204800 and
+check("header: magic, version 3, 3 samples, made for 232 KB, CRC of the data",
+      h["magic"] == sio.BANK_MAGIC and h["ver"] == 3 and h["cnt"] == 3 and h["size"] == sio.BANK_SIZE == 237568 and
       h["len"] == len(img) - sio.BANK_HDR and h["crc"] == (__import__("zlib").crc32(img[sio.BANK_HDR:]) & 0xFFFFFFFF))
 check("each sample's rate, root, loop and bars kept",
       [e["rate"] for e in es] == [22050, 16000, 11025] and [e["root"] for e in es] == [69, 57, 81] and
@@ -76,9 +76,9 @@ room = window_end(e0["adp"]) - e0["adp"]
 part1 = win[r0][e0["adp"] - sio.region_starts()[r0]:]
 part2 = win[r0 + 1][:nb - room]
 check("and through the windows apart (as the FM-1 maps them): the same bytes", part1 + part2 == adp)
-check("the flash offsets: virtual 0 at 0xC1000, the second window at 0xE5000, the bank's end at 0xFBFFF",
+check("the flash offsets: virtual 0 at 0xC1000, the second window at 0xE5000, the third's end at 0xC0FFF",
       sio.flash_of(0) == 0xC1000 and sio.flash_of(sio.region_starts()[1]) == 0xE5000 and
-      sio.flash_of(sio.BANK_SIZE - 1) == 0xFBFFF)
+      sio.flash_of(sio.BANK_SIZE - 1) == 0xC0FFF)
 dec = sio.ima_decode(img[e0["adp"]:e0["adp"] + nb], 2000)
 check("its decode is the encoder's own state", dec == sio.ima_decode(adp, 2000))
 
@@ -106,8 +106,8 @@ one = int((sio.REGIONS[0][1] - sio.BANK_HDR + sio.REGIONS[1][1]) / sio.bytes_per
 img = sio.user_bank([("one", tone(one, 300, 22050), 60, None)])
 check(f"one sample of {one / 22050:.1f} s at 22050 Hz fits (two windows)", entries(img)[0]["cnt"] == 1)
 secs = {r: sio.BANK_MAX_DATA / sio.bytes_per_second(r) for r in sio.RATES}
-check("in all: 34.6 s at 11025, 23.9 at 16000, 17.3 at 22050, 11.9 at 32000",
-      [round(secs[r], 1) for r in sio.RATES] == [34.6, 23.9, 17.3, 11.9])
+check("in all: 40.2 s at 11025, 27.7 at 16000, 20.1 at 22050, 13.9 at 32000",
+      [round(secs[r], 1) for r in sio.RATES] == [40.2, 27.7, 20.1, 13.9])
 
 # ---- an update record's mark ("AT" at 0xF06 of a sector of an extra window) kept out: make the layout see one
 long = tone(150000, 523, 22050)

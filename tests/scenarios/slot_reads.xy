@@ -6,6 +6,11 @@ wait 300
 projsave 1
 projsave 2
 projsave 3
+projsave 4
+projsave 5
+projsave 6
+projsave 7
+projsave 8
 tap GLO
 tap SEL
 row NEW PROJECT
@@ -17,8 +22,8 @@ tap GLO
 tap SEL
 expect listopen 1
 wait 1000
-expect slot_reads <4
+expect slot_reads <9
 # every slot's summary shown at once: still cached, however long the list stays up
 wait 1000
-expect slot_reads <4
+expect slot_reads <9
 tap HOME

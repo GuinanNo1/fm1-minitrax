@@ -105,3 +105,19 @@ Candidates, roughly biggest first. Check each before removing it.
   to do that, and a page would have had to read the FM-1 back and merge.
 - **EDIT on a converted synth** opens Macros 5-8 every time it is pressed (`pages.c` `grp_open`), with 1-4 to the left and
   Voice to the right: Ian's quick way to filter and resonance live. Other tracks' EDIT is unchanged.
+
+## Packs of eight songs (27 Dec 2026, standard 0.2)
+
+- **`.mtxpack`** is the `.mtx` container (MTXB, objects, `LSMP`) with backup version 3: today's 24 objects in the same
+  order, then slots 4 to 8 (7 objects each, 59 in all). Versions 1 and 2 still load; slots 4 to 8 then end empty. A
+  three-slot FM-1 refuses version 3 before anything changes.
+- **The flash** (`app/app.h`, above `NPLACE`): the pool 30 sectors at 0x97000 (20 before), the resources moved to 0xB5000,
+  and the sample bank's third window at 0xB9000 (32 KB; `dsp/sample.h` `SMP_REG2`): 232 KB, still 32 samples. A bank made
+  for 200 KB plays as it is.
+- **A pack's limit**: 26 sectors for songs and user presets (a song takes 2, the biggest 3). The other four are for
+  saving, which writes the new copy first. The FM-1 itself refuses only past 30 (error 14); past 26 a big song may not save.
+- **A big pack over a big pack** has no room to be staged beside the old one, so fm1-base's late restore writes it in place:
+  a cable pulled then means sending it again. Smaller ones are all or nothing, as before.
+- **Object numbers**: `OBJ_PROJ`, `OBJ_PLACE` and `OBJ_PART`; places 4 to 8 come after the presets. The radio's pairing
+  (`OBJ_BLE`) moved, so a paired device has to be paired once more.
+- The SD build keeps three places in the flash, backup version 2 and the 200 KB bank.

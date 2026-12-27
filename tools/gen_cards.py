@@ -71,13 +71,13 @@ CARDS = [
      "Turn SELECT to move and ALGORITHM to change a value."),
     ("B_SAVE", "PG_STEPS", "Save",
      "Tap to save. Hold a step and press SEL to clear its locks.",
-     "Hold SAVE and press white key 1 to 3 to save to that project."),
+     "Hold SAVE and press white key 1 to 8 to save to that project."),
     ("B_SAVE", "PG_SOUND", "Save",
      "Tap to save the project.",
      "Hold SAVE and press a white key to save the sound as a preset."),
     ("B_SAVE", "PG_ANY", "Save",
      "Tap to save now.",
-     "Hold SAVE and press white key 1 to 3 to save to that project."),
+     "Hold SAVE and press white key 1 to 8 to save to that project."),
     ("B_REC", "PG_ANY", "Recording",
      "While playing, tap REC to record. Tap again to stop.",
      "Stopped: tap REC to write steps, or hold it to set up recording."),
@@ -724,7 +724,7 @@ STRS_CORE = [
     ('S_THE_SHARED_LFO_IS_OFF', 'the shared LFO is off'),
     ('S_THIS_SCENE', 'this scene'),
     ('S_THIS_SOUND_S_LEVEL_BEFORE_MIX', "this sound's level, before Mix"),
-    ('S_THREE_PROJECTS', 'THREE PROJECTS'),
+    ('S_THREE_PROJECTS', 'EIGHT PROJECTS'),
     ('S_TONALITY', 'tonality'),
     ('S_TOO_MANY_DIFFERENT_HITS', 'too many different hits'),
     ('S_TOO_SHORT', 'TOO SHORT'),
@@ -751,7 +751,7 @@ STRS_CORE = [
     ('S_UP_DOWN', 'up-down'),
     ('S_UP_TO_10_NOTES_AT_ONCE', 'up to 10 notes at once'),
     ('S_UP_TO_6_NOTES_AT_ONCE', 'up to 6 notes at once'),
-    ('S_USE_KEYS_1_TO_3', 'use keys 1 to 3'),
+    ('S_USE_KEYS_1_TO_3', 'use keys 1 to 8'),
     ('S_VALUES_ON', ', values on: '),
     ('S_VALUE_CLEARED', 'value cleared'),
     ('S_VELOCITY', 'velocity'),
@@ -1186,7 +1186,7 @@ def header():
         return ref
 
     act_refs = [intern(s, 0) for s in ACTIONS]
-    act_proj_extra = [intern(f"PROJ {n}", 1) for n in range(4, 17)]
+    act_proj_extra = [intern(f"PROJ {n}", 0 if n <= 8 else 1) for n in range(4, 17)]   # (8: the standard build's, 16 the card's)
     proj_split = ACTIONS.index("PROJ 3") + 1
     abt_refs = [intern(s, 0) for s in ABOUT]
     core_refs = [(sym, intern(s, 0)) for sym, s in STRS_CORE]
@@ -1312,8 +1312,9 @@ def header():
     for i in range(0, proj_split, 16):
         lines.append("    " + ", ".join(ref_expr(r) for r in act_refs[i:min(i + 16, proj_split)]) + ",")
     lines += [
+        "    " + ", ".join(ref_expr(r) for r in act_proj_extra[:5]) + ",",
         "#if NPROJ == 16",
-        "    " + ", ".join(ref_expr(r) for r in act_proj_extra) + ",",
+        "    " + ", ".join(ref_expr(r) for r in act_proj_extra[5:]) + ",",
         "#endif",
     ]
     for i in range(proj_split, len(act_refs), 16):

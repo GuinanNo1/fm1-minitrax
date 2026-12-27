@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: MPL-2.0
 """ct2mtx: a Novation Circuit Tracks pack (.circuittrackspack) for MiniTraxFM on the M-VAVE FM-1.
 
-    ct2mtx.py PACK.circuittrackspack [-o OUT.mtx] [--projects 1,4,9] [--max-len 1.5] [--fill] [--no-alt] [--wav]
+    ct2mtx.py PACK.circuittrackspack [-o OUT.mtxpack] [--projects 1,4,9] [--max-len 1.5] [--fill] [--no-alt] [--wav]
 
-Out: OUT.mtx, a MiniTraxFM backup (fm1-base's backup file: the three project slots, and the sample bank as its
+Out: OUT.mtxpack, a MiniTraxFM backup (fm1-base's backup file: the eight project slots, and the sample bank as its
 "LSMP" section): restore it from MiniTraxFM's backup page. Beside it OUT.txt, the report: what was converted, what was
 approximated, what was left out.
 
@@ -20,7 +20,7 @@ What goes where
                                        "OH" ...), unless --no-alt
   patterns, chains, scenes          -> MiniTraxFM patterns (256 steps), scenes and the song: a chain becomes one
                                        pattern, on a finer grid where its notes' micro-steps need one
-  up to three projects (MiniTraxFM's slots): --projects picks them (pack slots from 1), else the first three with
+  up to eight projects (MiniTraxFM's slots): --projects picks them (pack slots from 1), else the first eight with
   notes in them.
 
 Needs the host simulator (./build.sh --host: app/build/host/minitrax_host); it writes the projects with the firmware's
@@ -54,7 +54,9 @@ import sampleio as sio  # noqa: E402
 import loom_samples as ls  # noqa: E402
 
 RATE = 22050
-NPROJ = 3
+NPROJ = 8
+POOL = 26                                # the 4 KB blocks a pack's songs and presets may take of the FM-1's 30 (app.h
+#                                          APP_STORE_POOL_N): the rest is room for a save, which writes the new copy first
 HOST = os.path.join(REPO, "app", "build", "host", "minitrax_host")
 TRACK_NAMES = ["synth 1", "synth 2", "midi 1", "midi 2", "drum 1", "drum 2", "drum 3", "drum 4"]
 # the Circuit's pattern sync rates (index 0..7) as sixteenths a step, and MiniTraxFM's track scale for each
@@ -958,6 +960,13 @@ def project_script(pr, slot, slot_to, peaks, rep, stats):
 def backup_with_samples(backup_path, bank, out_path):
     """the host's backup file with the bank appended as the "LSMP" section (fm1_backup.py's sections)"""
     data = open(backup_path, "rb").read()
+    at, blocks = 16, 0
+    for _ in range(struct.unpack_from("<H", data, 6)[0]):
+        obj, n = struct.unpack_from("<HH", data, at)
+        blocks += obj > 1 and 0 < n < 0xFFFF     # (1: the kits, a pair of sectors of their own)
+        at += 8 + (n if n != 0xFFFF else 0)
+    if blocks > POOL:
+        sys.exit(f"ct2mtx: these songs take {blocks} blocks of the FM-1's memory; a pack has {POOL}: leave one out (--projects)")
     sec = b"LSMP" + struct.pack("<I", len(bank)) + bank + struct.pack("<I", zlib.crc32(bank) & 0xFFFFFFFF)
     open(out_path, "wb").write(data + sec)
 
@@ -985,8 +994,8 @@ def choose_projects(projects, spec, rep=lambda s="": None):
 def main(argv=None):
     ap = argparse.ArgumentParser(description="A Circuit Tracks pack for MiniTraxFM (FM-1)")
     ap.add_argument("pack")
-    ap.add_argument("-o", "--out", help="OUT.mtx (default: the pack's name beside it)")
-    ap.add_argument("--projects", help="pack project slots to convert, from 1 (up to 3), e.g. 1,4,9")
+    ap.add_argument("-o", "--out", help="OUT.mtxpack (default: the pack's name beside it)")
+    ap.add_argument("--projects", help="pack project slots to convert, from 1 (up to 8), e.g. 1,4,9")
     ap.add_argument("--max-len", type=float, default=1.5, help="longest sample kept, seconds (default 1.5)")
     ap.add_argument("--no-alt", action="store_true", help="no alternates from the pool for samples left out")
     ap.add_argument("--fill", action="store_true",
@@ -1008,7 +1017,7 @@ def main(argv=None):
     if not os.path.exists(HOST):
         sys.exit(f"ct2mtx: no host simulator at {HOST} (./build.sh --host first)")
     pack = ctpack.Pack(a.pack)
-    out = a.out or os.path.splitext(a.pack)[0] + ".mtx"
+    out = a.out or os.path.splitext(a.pack)[0] + ".mtxpack"
     rep = Report()
     rep(f"ct2mtx: {os.path.basename(a.pack)} (\"{pack.name}\") for MiniTraxFM")
     rep()

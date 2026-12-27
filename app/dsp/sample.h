@@ -41,14 +41,21 @@
                                            * the texture after the breaks) */
 #define SMP_NENT (SMP_NUSER + SMP_NFENT)  /* the bank's entries: the user slots and the factory set's */
 #define SMP_NAME 12
+#if FM1B_SD
 #define SMP_NREG 2                        /* the bank's windows, in the order it fills them */
+#else
+#define SMP_NREG 3
+#endif
 #define SMP_REG0 0xC1000u                 /* the data area after the projects, up to the calibration: 108 KB */
 #define SMP_REG0_SIZE 0x1B000u
 #define SMP_REG1 0xE5000u                 /* PLAT_XDATA1: 92 KB */
 #define SMP_REG1_SIZE 0x17000u
-#define SMP_BANK_SIZE (SMP_REG0_SIZE + SMP_REG1_SIZE)   /* 200 KB */
-#define SMP_BANK_SIZE_OLD (SMP_BANK_SIZE + 0x4000u)     /* the size a bank before 0.19 was made for (216 KB: with
-                                                         * PLAT_XDATA0), read when its data fits SMP_BANK_SIZE */
+#define SMP_REG2 0xB9000u                 /* the standard build's third, since the packs of eight songs: 32 KB */
+#define SMP_REG2_SIZE 0x8000u
+#define SMP_BANK_SIZE2 (SMP_REG0_SIZE + SMP_REG1_SIZE)   /* 200 KB: the first two, an older bank's */
+#define SMP_BANK_SIZE (SMP_BANK_SIZE2 + (SMP_NREG > 2 ? SMP_REG2_SIZE : 0u))   /* 232 KB (the card build's: 200) */
+#define SMP_BANK_SIZE_OLD (SMP_BANK_SIZE2 + 0x4000u)     /* the size a bank before 0.19 was made for (216 KB: with
+                                                         * PLAT_XDATA0), read when its data fits SMP_BANK_SIZE2 */
 #define SMP_BANK_BASE SMP_REG0            /* flash offset of the bank's header */
 #define SMP_BANK_HDR 2048u                /* the header; the data follows */
 #define SMP_BANK_MAGIC 0x504D534Cu        /* "LSMP" */
@@ -209,10 +216,16 @@ void smp_card_put(int j, const smp_t *t);
 const void *smp_card_mips_of(int j);       /* slot j's copies at lower rates (fm1-base cards cse_mips_of), the render's */
 #endif
 
+/* a bank's size as its header says it: this build's, or an older one's (its data then in the first two windows) */
+static inline int smp_bank_size_ok(uint32_t size, uint32_t len)
+{
+    return size == SMP_BANK_SIZE ||
+           ((size == SMP_BANK_SIZE2 || size == SMP_BANK_SIZE_OLD) && len <= SMP_BANK_SIZE2 - SMP_BANK_HDR);
+}
 /* the user bank's windows: flash offset, size and first virtual offset of window r */
-static inline uint32_t smp_reg_off(int r) { return r == 0 ? SMP_REG0 : SMP_REG1; }
-static inline uint32_t smp_reg_size(int r) { return r == 0 ? SMP_REG0_SIZE : SMP_REG1_SIZE; }
-static inline uint32_t smp_reg_v(int r) { return r == 0 ? 0u : SMP_REG0_SIZE; }
+static inline uint32_t smp_reg_off(int r) { return r == 0 ? SMP_REG0 : r == 1 ? SMP_REG1 : SMP_REG2; }
+static inline uint32_t smp_reg_size(int r) { return r == 0 ? SMP_REG0_SIZE : r == 1 ? SMP_REG1_SIZE : SMP_REG2_SIZE; }
+static inline uint32_t smp_reg_v(int r) { return r == 0 ? 0u : r == 1 ? SMP_REG0_SIZE : SMP_BANK_SIZE2; }
 /* the window of virtual offset v (-1: past the bank), *off its flash offset */
 static inline int smp_reg_of(uint32_t v, uint32_t *off)
 {

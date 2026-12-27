@@ -118,6 +118,11 @@ expect note 1 1 1 0
 projsave 1 one
 projsave 2 two
 projsave 3 three
+projsave 4 full
+projsave 5 full
+projsave 6 full
+projsave 7 full
+projsave 8 full
 projnew
 wait 40
 expect par1.51 1

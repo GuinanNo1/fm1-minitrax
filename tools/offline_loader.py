@@ -28,10 +28,11 @@ def sub(old, new):
     page = page.replace(old, new)
 
 
+sub('accept=".mtxpack"', 'accept=".mtxpack,.mtx"')      # (songs from before the packs of eight)
 # the page's words: a song loaded, where the site's page has a backup restored
 sub(f"<title>Backup · {M.NAME}</title>", f"<title>Load a song · {M.NAME}</title>")
 sub(f"<h1>Back up {M.NAME}</h1>", f"<h1>Load a song onto {M.NAME}</h1>")
-page, n = re.subn(r'<p class="lede">.*?</p>', '<p class="lede">Put a converted song (a <b>.mtx</b> file) on an FM-1 that runs MiniTraxFM '
+page, n = re.subn(r'<p class="lede">.*?</p>', '<p class="lede">Put a converted song (a <b>.mtxpack</b> or <b>.mtx</b> file) on an FM-1 that runs MiniTraxFM '
                   'standard. It is not for the SD version. Connect the FM-1 with a USB cable and use Chrome or Edge.</p>', page, count=1, flags=re.S)
 load = re.search(r'<section class="card" aria-labelledby="rh">.*?</section>\n', page, re.S)
 save = re.search(r'<section class="card" aria-labelledby="bh">.*?</section>\n\n?', page, re.S)
