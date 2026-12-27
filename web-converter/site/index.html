@@ -18,6 +18,14 @@
 <main class="wrap">
   <section>
     <h2>1. Open a pack or a saved song</h2>
+    <div class="modebar from-pack" id="modebar">
+      <label class="modeswitch" title="Simple shows the main choices; Advanced shows every setting">
+        <span class="ms-simple">Simple</span>
+        <input type="checkbox" id="advanced" role="switch" aria-label="Advanced mode">
+        <span class="ms-adv">Advanced</span>
+      </label>
+      <p class="modechanged" id="modechanged" role="status" hidden></p>
+    </div>
     <label class="drop" id="drop">
       <input type="file" id="file" accept=".circuittrackspack,.zip,.mtx">
       <b>Drop a Circuit Tracks pack here, or <u>choose one</u></b>
@@ -37,8 +45,7 @@
   </section>
 
   <section id="s-size" hidden>
-    <div class="head"><h2>3. Check what it needs</h2>
-      <label class="check"><input type="checkbox" id="advanced"> Advanced</label></div>
+    <h2>3. Check what it needs</h2>
     <div class="standard slots" id="places" role="group" aria-label="The FM-1's three projects"></div>
     <details class="standard" id="keep"><summary>Keep what's on your FM-1</summary>
       <p class="hint">Loading a song file replaces the projects, presets and samples on the FM-1. To add a song instead, open what's there first. <span class="usb">Connect the FM-1 by USB and stop it, then press Read from the FM-1. </span><span class="nousb">Save it with <b>Save to a file</b> on the Load a song page, then open that file here.</span></p>

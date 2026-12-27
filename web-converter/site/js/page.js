@@ -5,6 +5,7 @@ import { writeZip } from './vendor/zip.js';
 import { TRACKS } from './convert.js';
 import { isMarker } from './job.js';
 import { GM } from './vendor/gm.js';
+import { infoTip } from './vendor/infotip.js';
 import { file, oneFile, script } from './inline.js';
 import { readAll, sendAll, tryPort, usable } from './usb.js';
 
@@ -209,6 +210,7 @@ function showSamples() {
       el('div', { className: 'size' }, s.missing ? '' : `${secs.toFixed(2)} s`, el('small', { textContent: s.missing || !s.size ? '' : kb(s.size) }), ...(standard && !s.missing ? [quality(s)] : [])));
   }));
   $('samples').hidden = !rows.length;
+  modeNote();
 }
 
 function quality(s) {
@@ -435,7 +437,29 @@ for (const id of ['loop', 'rate', 'standins']) $(id).onchange = () => update();
 $('slot').append(...Array.from({ length: SLOTS }, (_, i) => el('option', { value: i + 1, textContent: i + 1 })));
 $('slot').onchange = () => update();
 $('trim').onchange = () => update();
-$('advanced').onchange = (e) => document.body.classList.toggle('simple', !e.target.checked);
+
+// Simple and Advanced, as on the RosettaGM converters: remembered in this browser, and hidden settings still apply.
+const MODE = 'circuit2fm1-advanced', modeTip = infoTip('', 'About Simple and Advanced');
+$('modebar').insertBefore(modeTip.btn, $('modechanged'));
+/** in simple mode, how many hidden settings differ from how they start */
+function modeNote() {
+  const n = document.body.classList.contains('simple') ? [...document.querySelectorAll('.adv input, .adv select, select.adv')].filter((x) => !x.closest(standard ? '.sd' : '.standard')
+    && (x.type === 'checkbox' ? x.checked !== x.defaultChecked : x.selectedIndex > 0)).length : 0;
+  $('modechanged').hidden = !n;
+  $('modechanged').textContent = n ? `${count(n, 'setting')} you changed ${n > 1 ? 'are' : 'is'} hidden in simple mode and still applied. Switch on Advanced to see ${n > 1 ? 'them' : 'it'}.` : '';
+}
+function setMode(advanced) {
+  $('advanced').checked = advanced;
+  document.body.classList.toggle('simple', !advanced);
+  modeTip.set(advanced ? "You're in Advanced mode: every setting is shown. Switch back to Simple at any time; your settings are kept and still applied."
+    : "You're in simple mode: the main choices, with settings that suit most songs. Switch on Advanced to change the sample quality, cut samples short, or play the song without looping.");
+  modeNote();
+}
+$('advanced').onchange = (e) => { try { localStorage.setItem(MODE, e.target.checked ? '1' : '0'); } catch { /* a private window */ } setMode(e.target.checked); };
+document.addEventListener('change', modeNote);
+let advancedBefore = false;
+try { advancedBefore = localStorage.getItem(MODE) === '1'; } catch { /* a private window */ }
+setMode(advancedBefore);
 $('file').onchange = (e) => { open(e.target.files[0]); e.target.value = ''; };
 for (const t of ['dragenter', 'dragover']) $('drop').addEventListener(t, (e) => { e.preventDefault(); $('drop').classList.add('over'); });
 for (const t of ['dragleave', 'drop']) $('drop').addEventListener(t, (e) => { e.preventDefault(); $('drop').classList.remove('over'); });
