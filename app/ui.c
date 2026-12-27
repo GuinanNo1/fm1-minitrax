@@ -296,7 +296,7 @@ static void set_tp(int trk, int p, int v)
         {                                        /* a kit has a page more under ENV: off it, back to the first */
             int g = page_group(ui.page);
             if (grp_index(ui.page) < 0)
-                ui.page = (uint8_t)grp_page(g, 0);
+                ui.page = (uint8_t)grp_open(g);
         }
     } else
         engine_set(trk, p, v);
@@ -925,7 +925,7 @@ static __attribute__((noinline)) void do_undo(int redo)
         }
         apply_brain();
         if (grp_index(ui.page) < 0)              /* (a kit has a page more under ENV: off it, back to the first) */
-            ui.page = (uint8_t)grp_page(page_group(ui.page), 0);
+            ui.page = (uint8_t)grp_open(page_group(ui.page));
         if (undo.n > 1)
             s_cat2(s_cat(t, TRACK_NAME[undo.trk]), " to ", TRACK_NAME[undo.trk + undo.n - 1]);
         else
@@ -2110,7 +2110,7 @@ static int scene_hold(int w)
 }
 static void track_select(int t)
 {
-    const int was_mod = mod_sel();
+    const int was_mod = mod_sel(), was_first = ui.page == P_ENGINE && grp_open(G_EDIT) == P_ENGINE;
     if (t != AUX_MOD)
         t = (t % NALLTRK + NALLTRK) % NALLTRK;
     if (t == proj.trk_sel)
@@ -2143,9 +2143,11 @@ static void track_select(int t)
         if (ui.page == P_NOFX && ui.alg_from)   /* the last track had no such page: the one turned from (#129) */
             ui.page = ui.alg_from;
         ui.alg_from = 0;
+        if (was_first && ui.page == P_ENGINE)    /* (from a drum's first page on EDIT to a converted synth's) */
+            ui.page = (uint8_t)grp_open(G_EDIT);
         g = page_group(ui.page);
         if (grp_index(ui.page) < 0) {
-            const uint8_t pg = (uint8_t)grp_page(g, 0);
+            const uint8_t pg = (uint8_t)grp_open(g);
             if (pg == P_NOFX)
                 ui.alg_from = ui.page;
             ui.page = pg;
@@ -2895,11 +2897,13 @@ static void page_button(int b)
         if (PAGE_BTN[i].btn == b) {
             const int on = page_group(ui.page) == (int)i, last = ui.pg_last[i & 7u];
             ui.alg_from = 0;                         /* (P_NOFX, if it comes, by hand: ALGORITHM stays on it) */
-            if (b != B_HOME && !on && last && page_group(last) == (int)i && grp_index(last) >= 0) {
+            const int first = grp_open((int)i);
+            if (b != B_HOME && !on && last && first == grp_page((int)i, 0) && page_group(last) == (int)i && grp_index(last) >= 0) {
                 ui.page = (uint8_t)last;             /* the button's page last turned to, if the track has it; on one of
-                                                      * its pages, its first. HOME: Scenes, then Patterns, then Song */
+                                                      * its pages, its first. HOME: Scenes, then Patterns, then Song.
+                                                      * EDIT on a converted synth: Macros 5-8 each time (grp_open) */
             } else {
-                ui.page = (uint8_t)grp_page((int)i, b == B_HOME && on ? (grp_index(ui.page) + 1) % group_n((int)i) : 0);
+                ui.page = (uint8_t)(b == B_HOME && on ? grp_page((int)i, (grp_index(ui.page) + 1) % group_n((int)i)) : first);
                 if (ui.page == P_MIX)
                     ui.mix_pg = 0;
                 if (ui.page == P_FXS)

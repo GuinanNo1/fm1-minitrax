@@ -1265,6 +1265,13 @@ static int grp_page(int g, int i)
     const int n = grp_pages(g, &p);
     return p ? p[i >= 0 && i < n ? i : 0] : PAGE_BTN[g].first + i;
 }
+/* the page the group's button opens: its first; EDIT on a converted synth its second, Macros 5-8 (filter and resonance on
+ * most patches), with 1-4 a turn of SELECT to the left and Voice one to the right */
+static int grp_open(int g)
+{
+    const int t = sel_trk();
+    return grp_page(g, PAGE_BTN[g].btn == B_EDIT && t < NTRK && proj.trk[t].par[TP_ENGINE] == EG_CIRCUIT);
+}
 static int grp_index(int p)
 {
     int g = page_group(p), n = group_n(g);

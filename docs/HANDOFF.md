@@ -103,3 +103,5 @@ Candidates, roughly biggest first. Check each before removing it.
 - **Dropped: choosing the project slot on the FM-1**, with one song in a `.mtx`. All three projects share one 200 KB
   sample bank, so a song can't be added without rebuilding the bank round the other two; the firmware hasn't the memory
   to do that, and a page would have had to read the FM-1 back and merge.
+- **EDIT on a converted synth** opens Macros 5-8 every time it is pressed (`pages.c` `grp_open`), with 1-4 to the left and
+  Voice to the right: Ian's quick way to filter and resonance live. Other tracks' EDIT is unchanged.

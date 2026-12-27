@@ -1,0 +1,31 @@
+# MiniTraxFM: EDIT on a converted synth opens Macros 5-8 each time; SELECT left is Macros 1-4, right Voice (Ian,
+# 27 Dec 2026). Other tracks' EDIT pages as they were
+wait 200
+param 1 0 15
+wait 100
+track 1
+tap EDIT
+wait 50
+expect page Macros_5-8
+shot edit_circuit.png
+turn SELECT 1
+wait 50
+expect page Voice
+tap HOME
+tap EDIT
+wait 50
+expect page Macros_5-8
+turn SELECT -1
+wait 50
+expect page Macros_1-4
+tap EDIT
+wait 50
+expect page Macros_5-8
+# to a drum track and back
+turn ALGO -1
+tap EDIT
+wait 50
+expect page Engine
+turn ALGO 1
+wait 50
+expect page Macros_5-8
