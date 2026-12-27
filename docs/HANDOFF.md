@@ -148,3 +148,11 @@ The 8-song packs (0.2) load and play on Ian's FM-1.
 - **Speed**: proven on Ian's FM-1 (27 Dec 2026: Voodoo People and Teardrop on eight tracks, no dropouts or timing
   problems), so this is the base for the next standard builds. In the simulator an eight-kit song takes less work than the Tracks songs that play
   well there, but the kits all run on the first core.
+
+## The logo as the start-up screen (27 Dec 2026, for standard 0.5, SD 0.4; not built yet)
+
+`app_splash` now draws Ian's MiniTrax logo in place of the pads above: "mini" and "trax" round a small Circuit with
+staggered knobs, on the near-black background, with the version and the LOOM-8 credit in one small line under it. Ian
+approved it from pictures ("Keep it on a black background"; glad of the credit). The Circuit is drawn at whole pixels; the
+letters are 4-bit pictures in `app/logo.h`. The logo's files are kept with the project, not in the repository. It costs
+about 2 KB of flash and no RAM. `size.yml` has the new version numbers; the build waits for Ian's choice of page changes.
