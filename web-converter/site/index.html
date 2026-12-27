@@ -12,12 +12,12 @@
 <body class="simple is-standard">
 <header class="wrap">
   <h1>Circuit2FM1 <span>Circuit Tracks songs on the FM-1</span></h1>
-  <p class="lede">Open a Circuit Tracks pack, pick a song, and play it on MiniTraxFM below. The page runs the real firmware, so what it saves is what your FM-1 would open.</p>
+  <p class="lede">Open a Circuit Tracks pack, choose up to three of its projects, and play them on MiniTraxFM below. The page runs the real firmware, so what it saves is what your FM-1 would open.</p>
   <p class="alpha">Test build. Its files have only been tried in the emulator so far, not on an FM-1.</p>
 </header>
 <main class="wrap">
   <section>
-    <h2>1. Open a pack or a saved song</h2>
+    <h2>1. Open a pack or a saved .mtx file</h2>
     <div class="modebar from-pack" id="modebar">
       <label class="modeswitch" title="Simple shows the main choices; Advanced shows every setting">
         <span class="ms-simple">Simple</span>
@@ -34,36 +34,40 @@
     <p class="status" id="packinfo" role="status"></p>
     <fieldset class="versions" id="version">
       <legend>MiniTraxFM version on your FM-1</legend>
-      <label><input type="radio" name="version" value="standard" checked> <span><b>Standard</b> Three songs in the FM-1's own memory, loaded over USB. Long samples may not fit.</span></label>
+      <label><input type="radio" name="version" value="standard" checked> <span><b>Standard</b> One MiniTrax pack at a time: up to three projects in the FM-1's own memory, loaded over USB. They share the room for samples, so long ones may not fit.</span></label>
       <label><input type="radio" name="version" value="sd"> <span><b>SD</b> Up to 16 songs on a card or USB stick, with their samples at full length.</span></label>
     </fieldset>
   </section>
 
   <section id="s-song" hidden>
-    <h2>2. Pick a song</h2>
+    <h2><span class="standard">2. Choose up to three projects</span><span class="sd">2. Pick a song</span></h2>
     <div class="songs" id="songs"></div>
-  </section>
-
-  <section id="s-size" hidden>
-    <h2>3. Check what it needs</h2>
-    <div class="standard slots" id="places" role="group" aria-label="The FM-1's three projects"></div>
-    <details class="standard" id="keep"><summary>Keep what's on your FM-1</summary>
-      <p class="hint">Loading a song file replaces the projects, presets and samples on the FM-1. To add a song instead, open what's there first. <span class="usb">Connect the FM-1 by USB and stop it, then press Read from the FM-1. </span><span class="nousb">Save it with <b>Save to a file</b> on the Load a song page, then open that file here.</span></p>
+    <div class="standard mtpack" id="mtpack">
+      <h3>Your MiniTrax pack</h3>
+      <ol id="places"></ol>
+      <div id="room"></div>
+    </div>
+    <details class="standard adv" id="keep"><summary>Keep what's on your FM-1</summary>
+      <p class="hint">Loading a pack replaces the projects, presets and samples on the FM-1. To put projects beside the ones already there instead, open what's there first. <span class="usb">Connect the FM-1 by USB and stop it, then press Read from the FM-1. </span><span class="nousb">Save it with <b>Save to a file</b> on the Load a song page, then open that file here.</span></p>
       <div class="row"><button class="btn usb" id="readfm1" type="button">Read from the FM-1</button><label class="btn file" for="basefile">Open a .mtx file</label><input type="file" id="basefile" accept=".mtx" class="away">
         <button class="btn" id="baseoff" type="button" hidden>Don't keep it</button>
         <button class="btn" id="basesave" type="button" hidden>Save a copy</button></div>
       <p class="status" id="baseinfo" role="status"></p>
       <div class="row" id="baseinfoports"></div>
     </details>
-    <div class="meters" id="meters"></div>
+  </section>
+
+  <section id="s-size" hidden>
+    <h2><span class="standard">3. Check the samples</span><span class="sd">3. Check what it needs</span></h2>
+    <div class="meters sd" id="meters"></div>
     <div class="sounds" id="sounds" hidden></div>
     <div class="adv options">
-      <label class="check"><input type="checkbox" id="loop" checked> Loop the song</label>
+      <label class="check"><input type="checkbox" id="loop" checked> Loop each song</label>
       <label class="check sd"><input type="checkbox" id="trim"> Cut each sample where the song stops hearing it</label>
       <label class="check standard"><input type="checkbox" id="standins" checked> Play a built-in drum for one that doesn't fit</label>
       <label class="field standard" for="rate">Sample quality <select id="rate"><option value="22050">22 kHz</option><option value="16000">16 kHz, a quarter less room</option><option value="11025">11 kHz, half the room</option></select></label>
     </div>
-    <h3>Samples this song plays</h3>
+    <h3 class="sd">Samples this song plays</h3>
     <ul class="samples" id="samples"></ul>
     <p class="hint">Untick a sample to leave it out. Its hits are then silent.</p>
     <ul class="notes" id="notes"></ul>
@@ -71,7 +75,7 @@
 
   <section id="s-play" hidden>
     <h2 class="from-pack">4. Hear it on the FM-1</h2><h2 class="from-file">2. Hear it on the FM-1</h2>
-    <div class="row"><button class="btn primary" id="play" type="button">Load and play</button>
+    <div class="row"><label class="field standard" id="which" for="playslot">Project <select id="playslot"></select></label><button class="btn primary" id="play" type="button">Load and play</button>
       <button class="btn" id="toggle" type="button" disabled>Play / stop</button>
       <span class="status" id="playstate" role="status"></span></div>
     <div class="scroll"><div class="device" id="device">

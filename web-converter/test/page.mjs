@@ -26,7 +26,7 @@ const play = async (what) => {
   await page.waitForFunction(() => /Playing|not start/.test(document.getElementById('playstate').textContent));
   await page.waitForTimeout(3000);
   console.log(`play (${what}):`, await page.textContent('#playstate'));
-  console.log('sizes:', (await page.locator('#meters div').allInnerTexts()).join(' | ').replaceAll('\n', ' '));
+  console.log('sizes:', (await page.locator('.is-standard #room, .is-sd #meters div').allInnerTexts()).join(' | ').replaceAll('\n', ' '));
 };
 const sideways = () => page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
 await ready();
@@ -37,20 +37,23 @@ const file = async (path) => { const [d] = await Promise.all([page.waitForEvent(
 console.log('saved:', await file(`${shots}/song.mtx`));
 if (await page.locator('#songs button').count() > 1) {
   const other = +song ? 0 : 1;
-  await page.locator('#places select').nth(1).selectOption(`${other}`);
+  await page.locator('#songs button').nth(other).click();
   await settle();
-  console.log('two songs:', await file(`${shots}/two.mtx`), (await page.locator('#meters b').allInnerTexts()).join(', '));
+  console.log('two songs:', await file(`${shots}/two.mtx`), (await page.locator('#room b, #meters:not(.sd) b, .is-sd #meters b').allInnerTexts()).join(', '));
 }
+const packed = async () => (await page.locator('#places li').allInnerTexts()).map((x) => x.replaceAll('\n', ' '));
+console.log('the pack:', await packed(), await page.textContent('#room'));
+await page.screenshot({ path: `${shots}/pack.png`, fullPage: true });
+await page.check('#advanced');
 await page.click('#keep summary');
 await page.setInputFiles('#basefile', `${shots}/song.mtx`);
 await page.waitForFunction(() => document.getElementById('baseinfo').textContent);
 await settle();
-console.log('kept:', await page.textContent('#baseinfo'), '|', await page.textContent('#replaces'), '| picked:', await page.locator('#places select').evaluateAll((l) => l.map((s) => s.selectedOptions[0].textContent)));
+console.log('kept:', await page.textContent('#baseinfo'), '|', await page.textContent('#replaces'), '| picked:', await packed());
 await play('beside the kept song');
-await page.check('#advanced');
 await page.selectOption('#rate', '16000');
 await settle();
-console.log('at 16 kHz:', (await page.locator('#meters b').allInnerTexts()).join(', '));
+console.log('at 16 kHz:', (await page.locator('#room b, #meters:not(.sd) b, .is-sd #meters b').allInnerTexts()).join(', '));
 if (await page.locator('#sounds select').count()) { await page.locator('#sounds select').first().selectOption('39'); await settle(); console.log('MIDI sound:', (await page.locator('#notes li').allInnerTexts()).filter((x) => /instrument/.test(x)).join(' ')); }
 await page.setViewportSize({ width: 390, height: 800 });
 console.log('sideways scroll on a phone:', await sideways());
@@ -73,7 +76,7 @@ if (await page.isVisible('#saveall')) {
 await page.check('#advanced');
 await page.check('#trim');
 await page.waitForFunction(() => !document.getElementById('play').disabled);
-console.log('cut:', (await page.locator('#meters b').allInnerTexts()).join(', '));
+console.log('cut:', (await page.locator('#room b, #meters:not(.sd) b, .is-sd #meters b').allInnerTexts()).join(', '));
 await page.locator('#samples input').first().uncheck();
 await page.waitForFunction(() => !document.getElementById('play').disabled);
 await page.setViewportSize({ width: 390, height: 800 });

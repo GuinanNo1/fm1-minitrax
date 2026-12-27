@@ -1,6 +1,6 @@
 # Circuit2FM1, the song converter page
 
-Turns songs from a Circuit Tracks pack into MiniTraxFM projects in the browser, plays them, and sends them to the FM-1: a `.mtx` file for the standard version (up to three songs, over USB), or files for the SD version's card. A `.mtx` file saved before can be opened by itself, played and sent.
+Turns projects from a Circuit Tracks pack into MiniTraxFM ones in the browser, plays them, and sends them to the FM-1: a MiniTrax pack, one `.mtx` file, for the standard version (up to three projects with shared samples, over USB; loading one replaces what is there), or files for the SD version's card. A `.mtx` file saved before can be opened by itself, played and sent.
 The page turns the song into the host commands `tools/ct2mtx` writes; the firmware itself, built to WebAssembly, runs them and saves the project, so the page holds no copy of the project format.
 
 - `site/`: the page. Serve it as it is (`python3 -m http.server -d site`).

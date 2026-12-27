@@ -30,10 +30,11 @@ function shorten({ frames, rate }, heard) {
 /** the samples the songs play together, most played first (all: those of patterns outside the songs too) */
 function songsSamples(projects, all) {
   const use = new Map();
-  for (const u of projects.flatMap((p) => sampleRows(p).filter((x) => all || x.inSong))) {
+  for (const u of projects.flatMap((p, k) => sampleRows(p).filter((x) => all || x.inSong).map((x) => ({ ...x, songs: [k] })))) {
     const r = use.get(u.slot);
     if (!r) { use.set(u.slot, { ...u, tracks: new Set(u.tracks) }); continue; }
     r.hits += u.hits;
+    r.songs.push(...u.songs);
     for (const t of u.tracks) r.tracks.add(t);
     if (u.sounded) r.heard = !r.sounded ? u.heard : r.heard === null || u.heard === null ? null : Math.max(r.heard, u.heard);
     r.sounded ||= u.sounded;
@@ -68,6 +69,16 @@ function already(x, there, peaks) {
     peaks[i] = peak;
     return true;
   });
+}
+
+/** what a song's samples take, each on its own: [[pack slot, bytes]] (a little off when another song hears more of one) */
+export async function songNeeds(pack, project, { rate = RATE, rates = {}, choice = {} } = {}) {
+  const fine = fineTunes([project]), out = [];
+  for (const u of songsSamples([project], false)) {
+    const s = u.hits && choice[u.slot] !== false && await pack.sample(u.slot).catch(() => null);
+    if (s) out.push([u.slot, sampleBytes(Math.ceil(shorten(s, u.heard).frames.length * (rates[u.slot] ?? rate) / 2 ** ((fine.get(u.slot) ?? 0) / 12) / s.rate))]);
+  }
+  return out;
 }
 
 /** what goes in the bank. kept: the FM-1's own samples, { user: [stored or null], factory: [stored] }; a null is a place

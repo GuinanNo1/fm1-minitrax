@@ -47,12 +47,13 @@ const settled = (page) => page.waitForFunction(() => !document.getElementById('p
   const first = d.fw.project(1), first0 = { backup: d.fw.backup() };
   check(first && !d.fw.project(2), `sent: ${first} in project 1`);
   // another song beside it
+  await page.check('#advanced');
   await page.click('#keep summary');
   await page.click('#readfm1');
   await until(page, 'baseinfo', /From your|not|stopped/);
   await settled(page);
   check(/From your FM-1/.test(await text(page, 'baseinfo')), `read: ${await text(page, 'baseinfo')}`);
-  const picks = () => page.locator('#places select').evaluateAll((l) => l.map((s) => s.selectedOptions[0].textContent));
+  const picks = () => page.locator('#places li').evaluateAll((l) => l.map((s) => (s.classList.contains('free') && s.querySelector('b') ? 'Keep ' : '') + (s.querySelector('b')?.textContent ?? 'Empty')));
   const own = !/^Keep/.test((await picks())[0]), before2 = d.fw.project(2);       // (the same song again goes where it is, unless its name could be another's)
   console.log('     projects:', (await picks()).join(' | '));
   const before = d.fw.backup();

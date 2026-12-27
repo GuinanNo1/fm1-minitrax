@@ -48,16 +48,17 @@ async function open(from) {
     await sent;
     const buffer = await from.arrayBuffer(), p = await ask('open', { buffer, name: from.name }, [buffer]);
     if (mine !== round) return;
-    if (!p.projects.length) throw new Error('This pack has no songs with notes in it.');
+    if (!p.projects.length) throw new Error('This pack has no projects with notes in them.');
     pack = p; choice = {}; rates = {}; picks = {}; places = Array(PLACES).fill(null);
-    place = Math.max(0, base?.projects.indexOf(null) ?? 0);
-    say('packinfo', `${p.name}: ${count(p.projects.length, 'song')}, ${kb(p.bytes)}.${p.errors.length ? ` ${count(p.errors.length, 'project')} could not be read.` : ''}`);
+    place = 0; needs = []; needing++;
+    say('packinfo', `${p.name}: ${count(p.projects.length, 'project')}, ${kb(p.bytes)}.${p.errors.length ? ` ${count(p.errors.length, 'project')} could not be read.` : ''}`);
     $('songs').replaceChildren(...p.projects.map((x, i) => el('button', { type: 'button', onclick: () => pick(i) },
-      el('i', { textContent: x.slot + 1 }), el('b', { textContent: x.name }), el('span', { textContent: `${x.tempo} BPM, ${count(x.parts, 'scene')}` }))));
+      el('i', { textContent: x.slot + 1 }), el('b', { textContent: x.name }), el('span', { textContent: `${x.tempo} BPM, ${count(x.parts, 'scene')}` }, el('span', { className: 'need' })))));
     $('s-song').hidden = false;
     $('saveall').hidden = p.projects.length < 2;
     $('saveall').textContent = `Download ${p.projects.length > SLOTS ? `the first ${SLOTS}` : `all ${p.projects.length}`} songs`;
-    if (p.projects.length === 1) await pick(0);
+    if (p.projects.length === 1) await pick(0); else await update();
+    if (standard && pack === p) findNeeds();
   } catch (e) { if (mine === round) say('packinfo', e.message, true); }
 }
 
@@ -81,6 +82,7 @@ async function openSaved(from) {
     document.body.classList.add('saved');
     say('packinfo', `${from.name}: ${at.map((k) => `${r.projects[k - 1]} in project ${k}`).join(', ')}. ${count(r.samples, 'sample')}, ${kb(r.bytes)}.`);
     $('replaces').textContent = 'It replaces the projects, presets and samples on the FM-1.';
+    showSlots();
     say('mtxstate', '');
     for (const s of ['s-play', 's-usb']) $(s).hidden = false;
     player ??= new Player($('device'), playerState);
@@ -88,15 +90,34 @@ async function openSaved(from) {
   } catch (e) { if (mine === round) say('packinfo', `${from.name} can't be used: ${e.message}`, true); }
 }
 
+/** a project of the pack clicked. The SD version: the song to save. The standard one: into the MiniTrax pack, or out of it */
 function pick(i) {
-  song = i; result = null;
-  if (!standard) choice = {};
-  const there = places.indexOf(i);
-  if (there >= 0) place = there; else { const h = home(i); if (h >= 0 && places[h] === null) place = h; places[place] = i; }
-  marks();
-  $('slot').value = pack.projects[i].slot % SLOTS + 1;
   player?.stop(); hush();
+  if (!standard) {
+    song = i; choice = {};
+    $('slot').value = pack.projects[i].slot % SLOTS + 1;
+    return update();
+  }
+  const there = places.indexOf(i);
+  if (there >= 0) drop(there);
+  else {
+    const h = home(i), at = h >= 0 && places[h] === null ? h : free();
+    if (at < 0) return undefined;
+    places[at] = i; place = at;
+  }
   return update();
+}
+/** the place the next project goes: an empty one first, then one the FM-1 has something in; -1 when all three are taken */
+const free = () => [0, 1, 2].filter((k) => places[k] === null).sort((a, b) => !!base?.projects[a] - !!base?.projects[b] || a - b)[0] ?? -1;
+function drop(k) {
+  places[k] = null;
+  if (!base) places = [...places.filter((p) => p !== null), null, null, null].slice(0, PLACES);      // (no gaps, but beside the FM-1's own)
+}
+function move(k, by) {
+  [places[k], places[k + by]] = [places[k + by], places[k]];
+  if (place === k) place = k + by; else if (place === k + by) place = k;
+  player?.stop(); hush();
+  update().then(() => $('places').children[k + by]?.querySelector(`[data-by="${by}"]:not(:disabled), .tools button:not(:disabled)`)?.focus());
 }
 
 /** the project that already holds this song on the FM-1, by its name; -1 when none does, or more songs of the pack are called that */
@@ -110,11 +131,19 @@ function marks() { [...$('songs').children].forEach((b, k) => b.setAttribute('ar
 
 // converts the song (standard: the songs) as chosen, and shows what it needs
 async function update() {
-  if (!pack || song === null) return;
+  if (!pack) return;
   const mine = ++round, loop = $('loop').checked;
   result = null;
+  if (standard) { if (places[place] === null) place = Math.max(0, places.findIndex((p) => p !== null)); song = places[place]; }
+  marks();
+  if (song === null) {                                 // (nothing chosen yet)
+    rows = []; $('room').replaceChildren(); showPlaces(); showSlots();
+    for (const s of ['s-size', 's-play', 's-card', 's-usb']) $(s).hidden = true;
+    return;
+  }
   for (const b of ['play', 'save', 'savemtx', 'send']) $(b).disabled = true;
-  showPlaces(); showSounds();
+  showSounds(); showSlots();
+  if (standard) showPlaces();
   try {
     if (standard) {
       const songs = places.flatMap((p, k) => (p === null ? [] : [{ project: p, slot: k + 1, picks: picks[p] }]));
@@ -122,9 +151,9 @@ async function update() {
       if (mine !== round) return;
       rows = r.rows.map((x) => ({ ...x, size: x.bytes ?? 0 }));
       result = r;
-      showMemory(r.report); showSamples(); showSongNotes(r.report);
+      showPlaces(r.report); showRoom(r.report); showSamples(); showSongNotes(r.report);
       const kept = base?.projects.filter((n, k) => n !== null && places[k] === null).length;
-      $('replaces').textContent = base ? `This holds everything you kept, with ${count(songs.length, 'song')} put in${kept ? ` beside ${count(kept, 'project')} of yours` : ''}.` : 'It replaces the projects, presets and samples on the FM-1. To keep them, see step 3.';
+      $('replaces').textContent = base ? `This holds everything you kept, with ${count(songs.length, 'project')} put in${kept ? ` beside ${count(kept, 'project')} of yours` : ''}.` : 'Loading a pack replaces the projects, presets and samples on the FM-1.';
     } else {
       const trim = $('trim').checked, list = await ask('list', { project: song, trim });
       if (mine !== round) return;
@@ -142,25 +171,59 @@ async function update() {
   } catch (e) {
     if (mine !== round) return;
     $('s-size').hidden = false;
-    $('meters').replaceChildren();
-    $('notes').replaceChildren(el('li', { className: 'strong', textContent: `This song could not be converted: ${e.message}` }));
+    $('meters').replaceChildren(); $('room').replaceChildren();
+    $('notes').replaceChildren(el('li', { className: 'strong', textContent: `This could not be converted: ${e.message}` }));
     showSamples();
   }
 }
 
-// the standard version's three projects: a song of the pack in each, or what is there
-function showPlaces() {
+// the MiniTrax pack: its three projects, the room their samples share, and what does not fit. r: the conversion's report, null while it runs
+function showPlaces(r = null) {
+  const last = base ? PLACES - 1 : places.filter((p) => p !== null).length - 1;
   $('places').replaceChildren(...places.map((p, k) => {
-    const mine = base?.projects[k], s = el('select', { onchange: (e) => {
-      places[k] = e.target.value === '' ? null : +e.target.value;
-      if (places[k] !== null) { song = places[k]; place = k; } else if (!places.includes(song)) { place = places.findIndex((x) => x !== null); song = places[place]; }
-      marks(); update();
-    } });
-    s.append(el('option', { value: '', textContent: mine ? `Keep "${mine}"` : 'Empty', disabled: places.every((x, i) => i === k || x === null) }),
-      ...pack.projects.map((x, i) => el('option', { value: i, textContent: `${x.slot + 1}. ${x.name}` })));
-    s.value = p ?? '';
-    return el('label', {}, `Project ${k + 1}`, s);
+    const x = pack.projects[p], kept = base?.projects[k], n = el('i', { textContent: k + 1 });
+    if (!x) return el('li', { className: 'free' }, n, el('div', {}, kept ? el('b', { textContent: kept }) : 'Empty', ...(kept ? [el('small', { textContent: 'On your FM-1 now, and stays' })] : [])));
+    const s = r?.songs.find((y) => y.slot === k + 1), at = r?.songs.indexOf(s);
+    const out = (state) => (s ? rows.filter((y) => y.state === state && y.hits && y.songs.includes(at)).map((y) => y.name) : []), gone = out('out'), alt = out('alt');
+    const tool = (text, label, act, off, by = '') => { const b = el('button', { type: 'button', textContent: text, title: label, ariaLabel: `${label}: ${x.name}`, disabled: off, onclick: act }); b.dataset.by = by; return b; };
+    return el('li', {}, n, el('div', {}, el('b', { textContent: x.name }),
+      el('small', { textContent: `Circuit project ${x.slot + 1}, ${x.tempo} BPM${s ? `, ${count(s.bars, 'bar')}` : ''}${s?.share > 80 ? `, ${s.share}% of what a project can hold` : ''}${kept ? `. Replaces ${kept}` : ''}` }),
+      ...(gone.length ? [el('small', { className: 'why', textContent: `No room for ${gone.join(', ')}: silent` })] : []),
+      ...(alt.length ? [el('small', { className: 'why', textContent: `No room for ${alt.join(', ')}: a built-in drum plays` })] : [])),
+    el('div', { className: 'tools' }, tool('↑', 'Move up', () => move(k, -1), k === 0, -1), tool('↓', 'Move down', () => move(k, 1), k >= last, 1),
+      tool('✕', 'Take out', () => pick(p), false)));
   }));
+  showNeeds();
+}
+
+// the room the pack's samples share
+function showRoom(r) {
+  const fit = rows.filter((x) => x.state === 'in').length, all = rows.filter((x) => !x.missing && x.state !== 'off').length;
+  $('room').replaceChildren(el('div', {}, 'Sample room: ', el('b', { textContent: `${kb(r.used)} of ${kb(r.room)}` })),
+    el('meter', { min: 0, max: 1, high: 0.9, optimum: 0, value: Math.min(1, r.used / r.room), ariaLabel: 'Sample room used' }),
+    el('div', { className: fit < all ? 'why' : 'hint', textContent: `${fit === all ? `All ${count(all, 'sample')} fit.` : `${fit} of ${count(all, 'sample')} fit.`}${r.keptBytes ? ` ${kb(r.keptBytes)} is what your other projects play.` : ''}` }));
+}
+
+// what each project's samples need, worked out after the pack is open: on the buttons, as what it would add to the pack
+let needs = [], needing = 0;
+async function findNeeds() {
+  const mine = ++needing, from = pack, o = { rate: +$('rate').value, rates };
+  for (const i of from.projects.keys()) {
+    const n = await ask('needs', { project: i, ...o }).catch(() => null);
+    if (mine !== needing || pack !== from) return;
+    needs[i] = n && new Map(n);                        // (pack slot -> bytes)
+    showNeeds();
+  }
+}
+function showNeeds() {
+  const has = new Map(places.flatMap((p) => (p === null ? [] : [...needs[p] ?? []]))), sum = (m, not = null) => [...m].reduce((a, [k, n]) => a + (choice[k] === false || not?.has(k) ? 0 : n), 0), full = !places.includes(null);
+  const room = standard && result ? result.report.room - result.report.used : Infinity;
+  [...$('songs').children].forEach((b, i) => {
+    const s = b.querySelector('.need'), mine = places.includes(i);
+    b.disabled = standard && full && !mine;
+    s.textContent = !standard || !needs[i] ? '' : mine ? `, ${kb(sum(needs[i]))} of samples` : sum(needs[i], has) ? `, adds ${kb(sum(needs[i], has))}` : ', adds no samples';
+    s.classList.toggle('tight', standard && !mine && !!needs[i] && sum(needs[i], has) > room);
+  });
 }
 
 // another sound for the tracks that played other instruments
@@ -176,6 +239,14 @@ function showSounds() {
   $('sounds').hidden = !$('sounds').children.length;
 }
 
+// which of the pack's projects the FM-1 below opens
+function showSlots() {
+  const names = result?.at ? result.projects : places.map((p, k) => (p === null ? base?.projects[k] ?? null : pack.projects[p].name));
+  $('playslot').replaceChildren(...names.flatMap((n, k) => (n === null ? [] : [el('option', { value: k, textContent: `${k + 1}. ${n}` })])));
+  $('playslot').value = place;
+  $('which').hidden = $('playslot').options.length < 2;
+}
+
 function meter(title, value, note, share) {
   const box = el('div', {}, el('h3', { textContent: title }), el('b', { textContent: value }));
   if (share !== undefined) box.append(el('meter', { min: 0, max: 1, high: 0.9, optimum: 0, value: Math.min(1, share), ariaLabel: title }));
@@ -187,13 +258,6 @@ function showSizes(r) {
     meter('Song', kb(r.projectBytes), `${r.share}% of the most one song can take. ${count(r.bars, 'bar')} at ${r.tempo} BPM. The card holds ${SLOTS} songs.`, r.share / 100),
     meter('Samples on the card', kb(r.sampleBytes), `${count(r.samples, 'sample')} of 32, ${$('trim').checked ? 'cut to what the song plays' : 'at full length'}, packed to 4 bits so the FM-1 can play them straight away.`, r.samples / 32),
     meter("The FM-1's own memory", `${r.startSectors * 4} of ${r.startRoom * 4} KB`, `It holds the start of every sample so hits are on time. ${r.streamed ? `${count(r.streamed, 'sample plays', 'samples play')} the rest from the card.` : 'All of these fit in it whole.'}`, r.startSectors / r.startRoom));
-}
-
-function showMemory(r) {
-  const fit = rows.filter((x) => x.state === 'in').length, all = rows.filter((x) => !x.missing && x.state !== 'off').length;
-  $('meters').replaceChildren(
-    meter(r.songs.length > 1 ? 'Songs' : 'Song', `${Math.max(...r.songs.map((s) => s.share))}%`, `${r.songs.length > 1 ? 'The biggest one\'s share of what a project can hold.' : 'Of what a project can hold.'} ${r.songs.map((s) => `${s.name}: ${count(s.bars, 'bar')} at ${s.tempo} BPM`).join('. ')}.`, Math.max(...r.songs.map((s) => s.share)) / 100),
-    meter('Sample memory', `${kb(r.used)} of ${kb(r.room)}`, `${fit === all ? `All ${count(all, 'sample')} fit` : `${fit} of ${count(all, 'sample')} fit`}, at 4 bits.${r.keptBytes ? ` ${kb(r.keptBytes)} of it is what your other projects play.` : ''} The three projects share it.`, r.used / r.room));
 }
 
 const WHY = { out: "Doesn't fit, so its hits are silent", off: 'Left out' };
@@ -214,7 +278,7 @@ function showSamples() {
 }
 
 function quality(s) {
-  const q = el('select', { className: 'adv', ariaLabel: `Quality of ${s.name}`, onchange: (e) => { if (e.target.value) rates[s.slot] = +e.target.value; else delete rates[s.slot]; update(); } });
+  const q = el('select', { className: 'adv', ariaLabel: `Quality of ${s.name}`, onchange: (e) => { if (e.target.value) rates[s.slot] = +e.target.value; else delete rates[s.slot]; update(); findNeeds(); } });
   q.append(el('option', { value: '', textContent: 'as set above' }), ...HZ.map(([v, t]) => el('option', { value: v, textContent: t })));
   q.value = rates[s.slot] ?? '';
   return q;
@@ -347,11 +411,12 @@ async function keepBase(bytes, name) {
     place = Math.max(0, places.indexOf(song));
   } catch (e) { base = null; say('baseinfo', `This can't be used: ${e.message}`, true); }
   $('baseoff').hidden = $('basesave').hidden = !base;
+  modeNote();
   update();
 }
 const openBase = async (from) => { if (from) await keepBase(new Uint8Array(await from.arrayBuffer()), from.name); };
 $('basefile').onchange = (e) => { openBase(e.target.files[0]); e.target.value = ''; };
-$('baseoff').onclick = () => { base = null; ask('base'); $('baseoff').hidden = $('basesave').hidden = true; say('baseinfo', ''); update(); };
+$('baseoff').onclick = () => { base = null; ask('base'); $('baseoff').hidden = $('basesave').hidden = true; say('baseinfo', ''); places = [...places.filter((p) => p !== null), null, null, null].slice(0, PLACES); place = Math.max(0, places.indexOf(song)); update(); };
 $('basesave').onclick = async () => {
   const d = new Date(), day = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => `${n}`.padStart(2, '0')).join('-');
   try { await hand(new Blob([base.file], { type: 'application/octet-stream' }), `minitraxfm-backup-${day}.mtx`); } catch (e) { say('baseinfo', `Not saved: ${e.message}`, true); }
@@ -395,13 +460,13 @@ const send = () => transfer('mtxstate', async () => {
   const show = (text, f) => { say('mtxstate', text); bar.hidden = f === undefined; if (f !== undefined) bar.value = f; };
   await sendAll(mtx, (step, f) => ({
     find: () => show('Looking for the FM-1…'),
-    song: () => show(`Sending the ${at.length > 1 ? 'songs' : 'song'}: ${pct(f)}`, f),
+    song: () => show(`Sending the ${at.length > 1 ? 'pack' : 'song'}: ${pct(f)}`, f),
     ask: () => show('Look at the FM-1. Its screen asks whether to load this. Press SEL to load, or HOME to keep what you have.'),
     samples: () => show(`Loaded. Now sending the samples: ${pct(f)}. Leave the FM-1 connected.`, f),
   })[step]());
   if (base) {                                          // (what the next song goes beside)
     const kept = await ask('base', { buffer: mtx.slice().buffer });
-    if (base) { base = { ...kept, file: mtx }; say('baseinfo', `On your FM-1 now: projects ${base.projects.filter((x) => x !== null).join(', ')}.`); showPlaces(); }
+    if (base && pack) { base = { ...kept, file: mtx }; say('baseinfo', `On your FM-1 now: projects ${base.projects.filter((x) => x !== null).join(', ')}.`); showPlaces(result?.report); }
   }
   show(`Done. The FM-1 has ${at.length > 1 ? `the songs in projects ${at.join(' and ')}` : `the song in project ${at[0]}`}. Press PLAY on it.`);
 }, send);
@@ -425,15 +490,20 @@ function setVersion(v) {
   standard = v === 'standard'; choice = {};
   document.body.classList.toggle('is-standard', standard); document.body.classList.toggle('is-sd', !standard);
   player?.stop(); hush();
-  if (pack) marks();
-  else if (result) {                                   // (a saved file is the standard version's)
+  if (pack) {                                          // (what was picked goes along)
+    if (!standard) song = places[place] ?? song; else if (song !== null && places.every((p) => p === null)) { places[0] = song; place = 0; }
+    showNeeds();
+    if (standard && !needs.length) findNeeds();
+  } else if (result) {                                   // (a saved file is the standard version's)
     result = null; document.body.classList.remove('saved'); say('packinfo', '');
     for (const s of ['s-play', 's-usb']) $(s).hidden = true;
   }
 }
 for (const r of document.querySelectorAll('[name="version"]')) r.onchange = () => { setVersion(r.value); update(); };
 setVersion(document.querySelector('[name="version"]:checked').value);
-for (const id of ['loop', 'rate', 'standins']) $(id).onchange = () => update();
+for (const id of ['loop', 'standins']) $(id).onchange = () => update();
+$('rate').onchange = () => { update(); if (pack) findNeeds(); };
+$('playslot').onchange = (e) => { place = +e.target.value; song = places[place] ?? song; player?.stop(); hush(); };
 $('slot').append(...Array.from({ length: SLOTS }, (_, i) => el('option', { value: i + 1, textContent: i + 1 })));
 $('slot').onchange = () => update();
 $('trim').onchange = () => update();
@@ -444,7 +514,7 @@ $('modebar').insertBefore(modeTip.btn, $('modechanged'));
 /** in simple mode, how many hidden settings differ from how they start */
 function modeNote() {
   const n = document.body.classList.contains('simple') ? [...document.querySelectorAll('.adv input, .adv select, select.adv')].filter((x) => !x.closest(standard ? '.sd' : '.standard')
-    && (x.type === 'checkbox' ? x.checked !== x.defaultChecked : x.selectedIndex > 0)).length : 0;
+    && (x.type === 'checkbox' ? x.checked !== x.defaultChecked : x.selectedIndex > 0)).length + (standard && base ? 1 : 0) : 0;
   $('modechanged').hidden = !n;
   $('modechanged').textContent = n ? `${count(n, 'setting')} you changed ${n > 1 ? 'are' : 'is'} hidden in simple mode and still applied. Switch on Advanced to see ${n > 1 ? 'them' : 'it'}.` : '';
 }
@@ -452,7 +522,7 @@ function setMode(advanced) {
   $('advanced').checked = advanced;
   document.body.classList.toggle('simple', !advanced);
   modeTip.set(advanced ? "You're in Advanced mode: every setting is shown. Switch back to Simple at any time; your settings are kept and still applied."
-    : "You're in simple mode: the main choices, with settings that suit most songs. Switch on Advanced to change the sample quality, cut samples short, or play the song without looping.");
+    : "You're in simple mode: the main choices, with settings that suit most songs. Switch on Advanced to change the sample quality, turn looping off, or keep the projects already on your FM-1.");
   modeNote();
 }
 $('advanced').onchange = (e) => { try { localStorage.setItem(MODE, e.target.checked ? '1' : '0'); } catch { /* a private window */ } setMode(e.target.checked); };
