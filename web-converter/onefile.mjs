@@ -16,7 +16,12 @@ const kept = {
   scripts: { worker: bundle('worker'), worklet: bundle('player-worklet') },
 };
 const safe = (js) => js.replaceAll('</script', '<\\/script').replaceAll('<!--', '<\\!--');
+// when this copy was made, under the title: in site/index.html too, so that both say the same
+const now = new Date().toISOString().slice(0, 16) + 'Z', stamp = /<time id="made"[^>]*>[^<]*<\/time>/;
 let html = readFileSync(`${site}index.html`, 'utf8');
+if (!stamp.test(html)) throw new Error('site/index.html must say when it was made');
+html = html.replace(stamp, `<time id="made" datetime="${now}">${now.replace('T', ', ').replace('Z', ' UTC')}</time>`);
+writeFileSync(`${site}index.html`, html);
 const put = (from, to) => { if (html.split(from).length !== 2) throw new Error(`site/index.html must have ${from} once`); html = html.replace(from, () => to); };
 put('<link rel="stylesheet" href="page.css">', `<style>\n${readFileSync(`${site}page.css`, 'utf8')}</style>`);
 put('<script type="module" src="js/page.js"></script>', `<script>globalThis.CIRCUIT2FM1 = ${JSON.stringify(kept).replaceAll('<', '\\u003c')};</script>\n<script>${safe(bundle('page'))}</script>`);

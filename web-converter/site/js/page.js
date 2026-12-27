@@ -28,6 +28,7 @@ const ask = (what, args = {}, move = []) => new Promise((ok, bad) => { if (broke
 const firmware = Promise.all(['firmware.wasm', 'standard.wasm', 'three.wasm'].map((n) => file(n))).then(([sd, eight, three]) => ({ sd, eight, three }));
 const sent = firmware.then((wasm) => worker.postMessage({ wasm }));
 sent.catch(() => {});
+$('made').textContent = new Date($('made').dateTime).toLocaleString(undefined, { dateStyle: 'long', timeStyle: 'short' });      // (in the reader's own time)
 file('firmware.json').then((b) => JSON.parse(new TextDecoder().decode(b))).then((b) => { $('build').textContent = `Firmware build ${b.commit}, ${b.built.slice(0, 10)}.`; }).catch(() => {});
 
 // ---- what is open
@@ -631,7 +632,7 @@ const read = () => transfer('baseinfo', async () => {
 $('readfm1').onclick = read;
 $('getpage').onclick = async () => {
   $('getpage').disabled = true;
-  try { await hand(new Blob([JSON.parse(new TextDecoder().decode(await file('onefile.json')))], { type: 'text/html' }), 'Circuit2FM1.html'); } catch (e) { say('mtxstate', `The page was not saved: ${e.message}`, true); }
+  try { await hand(new Blob([JSON.parse(new TextDecoder().decode(await file('onefile.json')))], { type: 'text/html' }), `Circuit2FM1 ${$('version').textContent}.html`); } catch (e) { say('mtxstate', `The page was not saved: ${e.message}`, true); }
   $('getpage').disabled = false;
 };
 usbHere();
