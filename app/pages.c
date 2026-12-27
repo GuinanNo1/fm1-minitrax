@@ -5318,6 +5318,18 @@ static void arrange_large(const int *mh)
     }
 }
 static const char *const MIX_NM[NTRK] = {"S1", "S2", "M1", "M2", "D1", "D2", "D3", "D4"};
+/* MiniTraxFM: the scenes chained (the song's, bit n: scene n + 1), as the Circuit Tracks shows a chain: while the song
+ * plays, or stopped, when PLAY plays it; a scene played by itself leaves the chain */
+static uint32_t scenes_chained(void)
+{
+    uint32_t m = 0;
+    if (pats.song.len > 1 && (seq.song_on || !playing()))
+        for (int i = 0; i < pats.song.len && i < NSONG; i++)
+            m |= 1u << pats.song.slot[i].scene;
+    return m;
+}
+#define SCENE_GREEN 0x5F0Eu                          /* the Tracks' scenes: green, the chain's others darker, so that the
+                                                      * one playing stands out by its brightness alone */
 static void draw_arrange(void)
 {
     static float a_db[NTRK];
@@ -5329,6 +5341,8 @@ static void draw_arrange(void)
                                           (uint32_t)ui.scene_pg << 25);
     h = hash_u(h, (uint32_t)(left + 1) | (uint32_t)meter_of(pats.song.meter) << 16);
     h = hash_u(h, (uint32_t)seq.off | (uint32_t)seq.song_pos << 16 | (uint32_t)scene_changed() << 24);
+    const uint32_t chained = scenes_chained(), beat = playing() && (seq.step_tick & 3u) >= 2u;
+    h = hash_u(hash_u(h, chained), beat);
     for (int k = 0; k < NKITM; k++)
         h = hash_u(h, seq.kmute[k]);
     a_last = now;
@@ -5352,21 +5366,24 @@ static void draw_arrange(void)
         main_blit();
         return;
     }
-    /* MiniTraxFM: the scenes as the white keys have them, two rows of eight: the one playing filled, one cued framed (and
-     * blinking on the beat), one made light, an empty one a line; then where the song or a cue is; then the eight tracks */
+    /* MiniTraxFM: the scenes as the white keys have them, two rows of eight: the one playing bright green (pulsing on
+     * the beat), the rest of its chain dark green, one cued framed, one made light, an empty one a line; then where the song or a cue is; then the eight tracks */
     for (int i = 0; i < 16; i++) {
         const int n = ui.scene_pg * 16 + i, on = n == sc, used = pats.scene[n].used;
         const int32_t x = 5 + (i % 8) * 29, y = 3 + (i / 8) * 27;
         num_s((uint32_t)n + 1u, t);
         if (on)
-            ui_r(x, y, 27, HRC(24, 4, playing() ? CK_NOW : CK_TEXT));
+            cv_round(x, y, 27, 24, 4, beat ? ink_mix(SCENE_GREEN, 12) : SCENE_GREEN);
+        else if (chained >> n & 1u)
+            cv_round(x, y, 27, 24, 4, ink_mix(SCENE_GREEN, 5));
         else if (used)
             ui_r(x, y, 27, HRC(24, 4, CK_PANEL2));
         else
             ui_fr(x, y, 27, HFR(24, 4, CK_LINE, CK_BG));
         if (n == cue && !on)
             for (int j = 0; j < 2; j++)
-                ui_fr(x + j, y + j, 27 - 2 * j, HFR(24 - 2 * j, 4 - j, CK_TEXT, used ? CK_PANEL2 : CK_BG));
+                cv_frame(x + j, y + j, 27 - 2 * j, 24 - 2 * j, 4 - j, K_TEXT,
+                         chained >> n & 1u ? ink_mix(SCENE_GREEN, 5) : used ? K_PANEL2 : K_BG);
         ui_t(x + 13, y + 3, t, FSPEC(FT_S, AL_C, on ? CK_BG : used ? CK_TEXT : CK_FAINT));
     }
     t[0] = 0;

@@ -6912,8 +6912,11 @@ static void leds(void)
                 }
         } else if (ui.page == P_ARRANGE) {       /* the page of scenes on the white keys (scene_pg) */
             int f = ui.scene_pg * 16;
+            const uint32_t chained = scenes_chained() >> f;   /* (the chain brighter than the other scenes made) */
             for (i = 0; i < 16; i++)
-                if (pats.scene[f + i].used)
+                if (chained >> i & 1u)
+                    mid |= 1u << WHITE_K[i];
+                else if (pats.scene[f + i].used)
                     dim |= 1u << WHITE_K[i];
             if (cur_scene() / 16 == ui.scene_pg)
                 k |= 1u << WHITE_K[cur_scene() % 16];

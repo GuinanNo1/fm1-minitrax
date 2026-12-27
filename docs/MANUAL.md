@@ -95,7 +95,7 @@ MiniTraxFM opens the project you saved or loaded last. To open another, press **
 PROJECT and turn **ALGORITHM** to its slot.
 
 - Press **PLAY**. A project with a song plays the song from its first part, from any page.
-- **HOME** opens Scenes: the scenes on the white keys, the one playing filled, then the eight tracks with their
+- **HOME** opens Scenes: the scenes on the white keys, the one playing bright green and its chain dark green, then the eight tracks with their
   patterns. Press a white key and that scene starts at the next bar. The black keys 1 to 8 mute the tracks.
 - Press **HOME** again for Patterns: the eight tracks and their eight patterns. White keys 1 to 8 pick a pattern for
   the track **ALGORITHM** has picked.
@@ -878,8 +878,9 @@ lets go of whatever it was holding.
 
 **HOME** has three pages. Press it again, or turn **SELECT**, to go from Scenes to Patterns to Song.
 
-Scenes shows the 16 scenes the white keys play, as two rows of eight: the one playing filled, one cued framed, the ones
-you've made light and the empty ones a thin line. Press **OCT+** to put scenes 17 to 32 on the keys, and **OCT−** to go
+Scenes shows the 16 scenes the white keys play, as two rows of eight, colored as on the
+Circuit Tracks: the one playing bright green, the others in its chain dark green, one cued framed, the other ones
+you've made gray and the empty ones a thin line. Press **OCT+** to put scenes 17 to 32 on the keys, and **OCT−** to go
 back. The keys follow the scene that is playing. Under them are the eight tracks, each with its pattern, or a chain such
 as P2-4, and a bar that fills as it plays. A muted track says so. The line between tells you the beats left until a
 cued scene starts, or which part of the song is playing.
