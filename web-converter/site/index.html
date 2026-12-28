@@ -12,7 +12,7 @@
 <body class="simple is-standard">
 <header class="wrap">
   <h1>Circuit2MiniTrax <span>Circuit Tracks and Rhythm songs on the FM-1</span></h1>
-  <p class="version">Version <b id="version">1.0</b>, made <time id="made" datetime="2026-12-27T11:23Z">2026-12-27, 11:23 UTC</time></p>
+  <p class="version">Version <b id="version">1.1</b>, made <time id="made" datetime="2026-12-28T23:56Z">2026-12-28, 23:56 UTC</time></p>
   <p class="lede">Open a Circuit Tracks or Circuit Rhythm pack, choose up to eight of its projects, and play them on MiniTraxFM below. The page runs the real firmware, so what it saves is what your FM-1 would open.</p>
   <p class="tried">Packs of up to eight Circuit Tracks songs and Rhythm songs made here load and play on a real FM-1. The SD version's files have only been tried in the emulator so far.</p>
 </header>
@@ -48,6 +48,11 @@
       <p class="hint">With a track each, Rhythm track 1 is FM-1 track 1, and so on to 8. Shared, some faders and mutes work on two Rhythm tracks at once.</p>
     </div>
     <div class="songs" id="songs"></div>
+    <div class="adv unchained" id="unchained" hidden>
+      <h3>Scenes not chained</h3>
+      <p class="hint">These projects have several scenes, but were saved without a scene chain, so only one scene plays. Tick one to play all its scenes, left to right. The pack itself isn't changed.</p>
+      <div id="chains"></div>
+    </div>
     <p class="status" id="hearstate" role="status"></p>
     <div class="standard mtpack" id="mtpack">
       <h3>Your MiniTrax pack</h3>

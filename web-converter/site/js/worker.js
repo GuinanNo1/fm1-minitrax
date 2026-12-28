@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // The conversions, off the page's thread. In: { id, do: 'open' | 'list' | 'sample' | 'convert', ... }; out: { id, ok } or { id, error }.
 import { loadPack } from './pack.js';
-import { songParts } from './convert.js';
+import { songParts, unchained } from './convert.js';
 import { projectScript } from './song.js';
 import { songSamples, convertSong, cardBytes, whole } from './job.js';
 import * as mtx from './standard.js';
@@ -15,12 +15,16 @@ const hasNotes = (p, t) => p.ncs.patterns[t].some((x) => x.steps.some((s) => s.m
 const barsOf = (p) => { try { return projectScript(p, { sampleAt: new Map(), sampleBase: 0 }).bars; } catch { return null; } };
 // a Rhythm pack's projects on a track each (own), or on four shared drum tracks
 const each = (own) => { for (const p of pack.projects) p.own = !!(pack.rhythm && own); };
+// what the page's list says of a project; alone: it has several scenes and no chain, so only that one plays
+const factsOf = (p) => ({ slot: p.slot, name: p.name, tempo: p.ncs.tempo, parts: songParts(p).length, bars: barsOf(p), alone: unchained(p), midi: [2, 3].map((t) => !p.rhythm && hasNotes(p, t)) });
 const acts = {
   async open({ buffer, name }) {
     pack = await loadPack(buffer, name);
     return { name: pack.name, rhythm: pack.rhythm, errors: pack.errors, bytes: pack.bytes, sampleSizes: pack.sampleSizes,
-      projects: pack.projects.map((p) => ({ slot: p.slot, name: p.name, tempo: p.ncs.tempo, parts: songParts(p).length, bars: barsOf(p), midi: [2, 3].map((t) => !p.rhythm && hasNotes(p, t)) })) };
+      projects: pack.projects.map(factsOf) };
   },
+  /** all of a project's scenes, left to right (on), or its own scene chain. (A new object: what was worked out for the other is kept by project) */
+  chain: ({ project, on }) => factsOf(pack.projects[project] = { ...pack.projects[project], chained: on }),
   async list({ project, trim }) {
     const rows = await songSamples(pack, pack.projects[project], { trim });
     return rows.map(({ all, wav, spans, ...r }) => ({ ...r, tracks: [...r.tracks].sort(), frames: all?.length ?? 0,

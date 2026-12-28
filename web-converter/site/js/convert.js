@@ -13,19 +13,28 @@ const RATE_NAME = ['1/32T', '1/32', '1/16T', '1/16', '1/8T', '1/8', '1/4T', '1/4
 export const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 export const tempoOf = (ncs) => clamp(ncs.tempo, 40, 240);
 
-/** the parts of the song in playing order: { chains: 8 x [start, end], mutes: bits, scene: number or null } */
+const storedScenes = (ncs) => ncs.scenes.map((_, i) => i).filter((i) => ncs.scenes[i].flags !== 0);
+
+/** the parts of the song in playing order: { chains: 8 x [start, end], mutes: bits, scene: number or null }. project.chained: every
+ *  stored scene, left to right, whatever the project's scene chain says */
 export function songParts(project) {
-  const { ncs } = project;
-  const stored = ncs.scenes.map((_, i) => i).filter((i) => ncs.scenes[i].flags !== 0);
+  const { ncs } = project, stored = storedScenes(ncs);
   if (!stored.length) return [{ chains: ncs.patternChains.map((c) => [c.start, c.end]), mutes: 0, scene: null }];
   const a = Math.min(ncs.sceneChain.start, ncs.sceneChain.end), b = Math.max(ncs.sceneChain.start, ncs.sceneChain.end);
-  let order = stored.filter((i) => i >= a && i <= b);
+  let order = project.chained ? stored : stored.filter((i) => i >= a && i <= b);
   if (!order.length) order = stored.slice(0, 1);
   return order.map((i) => ({
     chains: ncs.scenes[i].trackChains.map((c) => [c.start, c.end]), scene: i,
     mutes: ncs.muteRecall === 1 ? ncs.scenes[i].mask : 0,
   }));
 }
+
+/** a project saved with several scenes but a scene chain of only one: { scenes: how many, only: the one that plays, from 0 }, else null */
+export function unchained(project) {
+  const scenes = storedScenes(project.ncs).length, parts = scenes > 1 && !project.chained ? songParts(project) : [];
+  return parts.length === 1 ? { scenes, only: parts[0].scene } : null;
+}
+export const unchainedNote = ({ scenes, only }) => `The project has ${scenes} scenes but no scene chain, so only scene ${only + 1} plays. To have them all, switch on Advanced and tick it under "Scenes not chained" in step 2.`;
 
 /** a drum pattern's steps with its recorded Pitch and Decay moves (a Rhythm's: all of them): locks, [micro-step, name, value] */
 function lockedSteps(pat) {
@@ -385,7 +394,8 @@ export function effects(fx, bpm) {
 export function projectScript(project, { sampleAt, sampleBase, peak = () => 1, fine = () => 0, sampleName = () => '', loop = true, midi = [] }) {
   const { ncs } = project, fx = ncs.fx, warnings = [], out = [];
   const warn = (text, strong = false) => { if (!warnings.some((w) => w.text === text)) warnings.push({ text, strong }); };
-  const stats = newStats();
+  const stats = newStats(), alone = unchained(project);
+  if (alone) warn(unchainedNote(alone), true);
   const sounds = [];
   out.push('mtclear', `bpm ${tempoOf(ncs)}`, 'mtgroove 0');
   for (let s = 0; s < 2; s++) {

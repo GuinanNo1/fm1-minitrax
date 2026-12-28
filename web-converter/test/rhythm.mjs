@@ -3,7 +3,8 @@
 // level, gate, pan and sends) against the commands, read back: on four shared drum tracks, then a track each. It shares no layout code with
 // rhythm.js. Also that a hit's key and its choke group say which Rhythm track it came from, and that the firmware takes the commands.
 //   node test/rhythm.mjs PACK...
-//   RATES=1, SWAP=1: the same songs with every track at another rate and direction; with chances, rolls and reversed or gated tracks added
+//   RATES=1, SWAP=1: the same songs with every track at another rate and direction; with chances, rolls and reversed or gated tracks added;
+//   CHAIN=1: all the scenes, left to right
 import { readFileSync } from 'node:fs';
 import { loadPack } from '../site/js/pack.js';
 import { songParts } from '../site/js/convert.js';
@@ -16,6 +17,7 @@ const DP = { K1: 1, K2: 2, K3: 3, K4: 4, PAN: 6, VOLUME: 7, MODE: 8, HOLD: 10, D
 const volume = (v) => (v <= 0 ? 0 : v < 76 ? 10 ** ((v - 76) * 30 / 75 / 20) : 10 ** ((v - 76) * 20 / 51 / 20));
 
 function mix(pr) {                                       // (odd things none of the songs has)
+  if (process.env.CHAIN) pr.chained = true;
   pr.ncs.patterns.forEach((list, t) => list.forEach((p, k) => {
     if (process.env.RATES) { p.settings.syncRate = [2, 4, 6, 3, 3, 4, 2, 5][(t + pr.slot) % 8]; p.settings.direction = [0, 2, 1][(t + pr.slot) % 3]; }
     if (process.env.SWAP) p.steps.forEach((s, i) => { if (s.mask && (i + k + t) % 5 === 0) s.probability = 3; if (s.mask && i % 16 === 12) s.mask = [9, 21, 1, 63][t % 4]; });

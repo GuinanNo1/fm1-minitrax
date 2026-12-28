@@ -19,6 +19,7 @@ The page turns the song into the host commands `tools/ct2mtx` writes; the firmwa
 - `test/onefile.mjs PACK SHOTS_DIR OUT.html`: the one-file page from the disk: sending, reading, and a saved `.mtx` file opened on its own.
 - `test/rhythmpage.mjs PACK SHOTS_DIR`: a Rhythm pack on the page, a track each and shared.
 - `test/quality.mjs PACK SHOTS_DIR`: each sample's own quality, heard as the FM-1 will play it beside the original, and "Make them all fit" (`fitRates` in `standard.js`).
+- `test/chain.mjs PACK SHOTS_DIR [PROJECT]`: projects saved with several scenes and no scene chain: said in the notes, all scenes left to right when ticked under Advanced (`project.chained`, `unchained` in `convert.js`). `CHAIN=1` does the same in `test/notes.mjs` and `test/rhythm.mjs`.
 - `test/usb.mjs SONG.mtx [FULLER.mtx [OLD.mtx]]`: sending and reading over USB, and what can go wrong, with a simulated FM-1 (`test/fm1sim.mjs`).
 - `test/page.mjs PACK SHOTS_DIR [SONG]`: the page in a browser.
 - `test/onefile.mjs PACK SHOTS_DIR OUT.html`: the one-file page from the disk with the simulated FM-1, and the served one where USB isn't allowed.

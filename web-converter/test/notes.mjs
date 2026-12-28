@@ -4,6 +4,7 @@
 // be up to that much off: counted as moved. It shares no layout code with convert.js, which it checks. Swing and chance are left aside.
 //   node test/notes.mjs PACK...
 //   RATES=1 node test/notes.mjs PACK...     (the same songs with every track at another rate and direction, triplets among them)
+//   CHAIN=1: all the scenes of a song saved without a scene chain, left to right
 import { readFileSync } from 'node:fs';
 import { loadPack } from '../site/js/pack.js';
 import { projectScript, songParts, usedSamples } from '../site/js/convert.js';
@@ -50,6 +51,7 @@ for (const path of process.argv.slice(2)) {
   const b = readFileSync(path), pack = await loadPack(b.buffer.slice(b.byteOffset, b.byteOffset + b.length), path);
   for (const pr of pack.projects) {
     if (process.env.RATES) pr.ncs.patterns.forEach((list, t) => list.forEach((p) => { p.settings.syncRate = [2, 4, 6, 3, 3, 4, 2, 5][(t + pr.slot) % 8]; p.settings.direction = [0, 2, 1][(t + pr.slot) % 3]; }));
+    if (process.env.CHAIN) pr.chained = true;
     const slots = usedSamples(pr).map((u) => u.slot), script = projectScript(pr, { sampleAt: new Map(slots.map((s, i) => [s, i])), sampleBase: 17 });
     const pats = NAMES.map(() => []), scenes = [], song = [];
     for (const line of script.lines) {

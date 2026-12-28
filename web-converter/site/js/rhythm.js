@@ -6,7 +6,7 @@
 // Firmware with a kit for every track (project.own, set by whoever converts) has Rhythm track n on its track n.
 // The Rhythm's laws (Tune, Slope, the filters ...) are RosettaGM's measurements (circuit-rhythm-calibration.md).
 import { TP, DP, DF, tpDrum, DM_SAMPLE, PM_CHOKE1, SC_MULTIPLY, TS, LIMIT, pyRound } from './consts.js';
-import { SIXTEENTHS, DRUM_GAIN, chainSequence, chance, clamp, dbVolume, effects, mod, songParts, tempoOf, word } from './convert.js';
+import { SIXTEENTHS, DRUM_GAIN, chainSequence, chance, clamp, dbVolume, effects, mod, songParts, tempoOf, unchained, unchainedNote, word } from './convert.js';
 import { reverbSend } from './fx.js';
 
 export const TRACKS = Array.from({ length: 8 }, (_, t) => `Track ${t + 1}`);
@@ -144,8 +144,8 @@ function planOf(project) {
   if (used.some((t) => parts.some((p) => p.runs[t].hits.some((h) => filterOf(h.play.knobs).both)))) warn('A sound with both the high-pass and the low-pass filter on has only the low-pass here.');
   const chokes = used.filter((t) => rows[t][ROW.CHOKE]), apart = plan.groups.filter((g) => g.some((t) => chokes.includes(t)));
   if (chokes.length > 1 && apart.length > 1) warn('Tracks that choke each other are on different drum tracks here, so they do not cut each other.');
-  const { ncs } = project, stored = ncs.scenes.filter((s) => s.flags).length;
-  if (stored > 1 && parts.length === 1) warn(`The project has ${stored} scenes, but its scene chain is set to scene ${songParts(project)[0].scene + 1} alone, so only that one is here. To have more, chain them on the Rhythm and save.`, true);
+  const alone = unchained(project);
+  if (alone) warn(unchainedNote(alone), true);
   if (plan.groups.some((g) => g.length > 1)) warn(`This song uses ${used.length} Rhythm tracks and the FM-1 has four drum tracks for samples, so some share: ${plan.groups.map((g, i) => `Drum ${i + 1} plays ${g.length > 1 ? 'tracks' : 'track'} ${g.map((t) => t + 1).join(' and ')}`).join(', ')}.`);
   cache.set(project, { ...made, [own]: plan });
   return plan;
