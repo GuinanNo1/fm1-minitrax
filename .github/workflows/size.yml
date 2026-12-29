@@ -64,7 +64,8 @@ jobs:
         mkdir -p "$RUNNER_TEMP/js"
         npm install --silent --prefix "$RUNNER_TEMP/js" esbuild@0.25.12 playwright@1.56.1
         "$RUNNER_TEMP/js/node_modules/.bin/playwright" install --with-deps chromium
-        python3 tools/make_pages.py "0.8" "build/MiniTraxFM page" --package build/size/minitrax-0.8.fwsc \
+        std=$(ls build/size/minitrax-[0-9]*.fwsc); v=${std##*minitrax-}; v=${v%.fwsc}   # the standard build above, whichever it is
+        python3 tools/make_pages.py "$v" "build/MiniTraxFM page" --package "$std" \
           --esbuild "$RUNNER_TEMP/js/node_modules/.bin/esbuild" --note "A private test copy, not published yet."
         NODE_PATH="$RUNNER_TEMP/js/node_modules" node tests/web_pages.mjs "build/MiniTraxFM page"
         (cd build && zip -qr "size/MiniTraxFM page.zip" "MiniTraxFM page")
