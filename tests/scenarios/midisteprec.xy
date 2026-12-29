@@ -2,6 +2,7 @@
 # the screen (its channel, or 12 to 16) writes the cursor step as the FM-1's keys do, notes held together make a
 # chord, the first note's velocity is the step's; another track's channel writes nothing; the mode off, nothing
 wait 300
+goto Notes
 turn ALGO 1
 expect trk 2
 tap REC

@@ -1,5 +1,6 @@
 # CLEAR SCENE is in Scenes' list; a scene's key held asks nothing (0.6), and an empty scene's makes none while playing
 wait 300
+goto Notes
 bpm 120
 scenedef 2 2
 tap HOME

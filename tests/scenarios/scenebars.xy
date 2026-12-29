@@ -1,6 +1,7 @@
 # SWITCH SCENES AT: next bar, 2 bars, 4 bars, T1 end; a scene's key then waits for the 2 or 4 bars counted from PLAY,
 # pressed again it jumps; the choice is kept with the project. 120 BPM: a bar is 2 s
 wait 300
+goto Notes
 tap HOME
 expect page Scenes
 tapkey w1

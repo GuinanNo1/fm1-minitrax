@@ -1,6 +1,7 @@
 # MiniTraxFM 0.6: projects from the white keys: loaded when stopped, queued while playing till the project's cycle ends,
 # at once on a second press, a chain by holding one and pressing another
 wait 200
+goto Notes
 mtclear
 mtstep 1 1 1 4 100 0 60
 mtscene 1 1 1 1 1 1 1 1 1

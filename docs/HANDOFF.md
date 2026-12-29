@@ -197,3 +197,6 @@ Tests: `mt6_scenes.xy`, `mt6_projects.xy`; `goto PAGE` in a scenario opens a pag
   written again from RAM, the Master FX start over unless the pack has its own (the converter writes none yet).
   Going back to 0.6 or older: the user kits (K1-K8) are not read from the longer object; the projects are.
 - Tests: `mt6_mfx.xy`, `mt6_save.xy`.
+
+Standard 0.8, SD 0.7 (Ian, on trying 0.7): the logo 0.5 s longer (`SPLASH_MORE_MS`, app.c), and every start opens HOME's first
+page, Scenes; it was SEQ for a project without a scene chain. Tests written for a start on SEQ begin with `goto Notes`.

@@ -2,6 +2,7 @@
 # cursor's step and go on (a rest); OCT+ / OCT- alone skip and go back, the steps kept; REC's release after them is
 # not a tap, so step record stays on. Notes from MIDI (channel 2: T2), as midisteprec.xy
 wait 300
+goto Notes
 turn ALGO 1
 expect trk 2
 tap REC

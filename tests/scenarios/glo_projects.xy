@@ -1,6 +1,7 @@
 # GLO's projects (docs/superpowers/specs/2026-11-22-glo-projects-design.md): each slot's tempo and scene count, read
 # from its saved settings (the scene count written by every save into rsv[8])
 wait 300
+goto Notes
 bpm 122
 wait 50
 expect used 1

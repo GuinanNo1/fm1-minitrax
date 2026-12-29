@@ -7771,7 +7771,7 @@ void ui_init(void)
 #if defined(PLAT_HOST) && !defined(PLAT_WEB)
     cards_audit();
 #endif
-    ui.page = pats.song.len ? P_ARRANGE : P_STEPS;   /* (a song: its scenes, ready for PLAY) */
+    ui.page = P_ARRANGE;                         /* (HOME, page 1, whatever the project: Ian, 29 Dec 2026) */
     ui.rem[0] = 60;
     ui.nrem = 1;
     ui.act_t = plat_ms();

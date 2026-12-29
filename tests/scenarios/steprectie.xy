@@ -1,5 +1,6 @@
 # A held melodic chord extends its onset, never stamps the continuation.
 wait 300
+goto Notes
 turn ALGO 1
 expect trk 2
 tap REC

@@ -1,6 +1,7 @@
 # MiniTraxFM: a scene comes back as it was kept. Patterns and mutes changed while it plays are heard, not kept, till
 # STORE SCENE; a project with one scene keeps them as they are made
 wait 200
+goto Notes
 mtclear
 mtstep 1 1 1 4 100 0 60
 mtstep 1 2 1 4 100 0 62

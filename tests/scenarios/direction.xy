@@ -1,6 +1,7 @@
 # a pattern's play direction (#76; Steps' KNOB 4, PLAY DIR, pattern.h DIR_*): forward, reverse, ping-pong, random,
 # said as it turns; kept with the project. What each plays, and turned on halfway: seq_test's direction
 wait 300
+goto Notes
 master 0
 listen
 turn ALGO 1
