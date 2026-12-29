@@ -6,6 +6,8 @@ static void arrange_knob(int k, int32_t e);
 static void song_knob(int k, int32_t e);
 static void slot_turn(int pg, int j, int32_t e);
 static int32_t accel(int role, int32_t s);
+static void track_select(int t);
+static void pattern_pick(int trk, int p);
 static void perf_mute(int t)                         /* a track off, or back however it was muted (its scene's or the Mixer's) */
 {
     if (!perf_muted(t) || ui.solo)
@@ -330,7 +332,7 @@ static void perf_now_key(int k, int w)               /* SEL held + a white key: 
 static void pages_tick(void)                          /* once a frame */
 {
     const uint32_t now = plat_ms();
-    if (ui.hi && ((int32_t)(now - ui.hi_t) >= 0 || (ui.page != P_ARRANGE && ui.page != P_PROJ)))
+    if (ui.hi && ((int32_t)(now - ui.hi_t) >= 0 || (ui.page != P_ARRANGE && ui.page != P_PROJ && ui.page != P_PATS)))
         ui.hi = 0;
     if (ui.big && ((int32_t)(now - ui.big_t) >= 0 || (ui.page != P_ARRANGE && ui.page != P_PROJ)))
         ui.big = 0;
@@ -491,6 +493,14 @@ static int perf_select(int d)                        /* SELECT a step: 0 the pag
     case P_MIX: ui.mix_pg = (uint8_t)((ui.mix_pg & 2) | (d > 0)); return 1;
     case P_FXS: ui.fxs_pg = (uint8_t)((ui.fxs_pg & 2) | (d > 0)); return 1;
     case P_TMIX: return 1;
+    case P_FX1: case P_FX2: case P_CHARACTER: case P_INSERT: case P_MASTER3:   /* four more knobs, where there are any */
+        ui.fx_x = d > 0 && (ui.page == P_MASTER3 || slot_xk(ui.page));
+        ui.touched = -1;
+        return 1;
+    case P_PATS:
+        n = ui.hi ? ui.hi - 1 : (sel_trk() < NTRK ? sel_trk() * NPATT + cur_pat(sel_trk()) : 0);
+        n = (n + d + NTRK * NPATT) % (NTRK * NPATT);
+        break;
     case P_MFX:
         ui.mfx_k = (uint8_t)((ui.mfx_k + d + NMFX) % NMFX);
         ui.mfx_x = 0;
@@ -508,6 +518,12 @@ static int perf_sel(void)                            /* SEL let go: the one high
     const int n = ui.hi - 1;
     if (ui.page == P_MFX)                            /* (SEL is only the latch's key there) */
         return 1;
+    if (ui.page == P_PATS && n >= 0) {               /* (the frame: that track's pattern, the track picked with it) */
+        ui.hi = 0;
+        track_select(n / NPATT);
+        pattern_pick(n / NPATT, n % NPATT);
+        return 1;
+    }
     if (n < 0 || (ui.page != P_ARRANGE && ui.page != P_PROJ))
         return 0;
     ui.hi = 0;
@@ -530,6 +546,13 @@ static int perf_oct(int d)                           /* OCT- or OCT+: 0 the octa
     if (home_held() || ui.page == P_ARRANGE || ui.page == P_SONG) {   /* the white keys' scenes: 1-16, 17-32 */
         ui.scene_pg = (uint8_t)(d > 0);
         say_bb(S_SCENES_2, ui.scene_pg ? S_N_17_TO_32 : S_N_1_TO_16);
+        return 1;
+    }
+    if (fx_page(ui.page)) {                          /* Settings: the reverb's, the delay's */
+        ui.fxs_pg = (uint8_t)((ui.fxs_pg & 1) | (d > 0 ? 2 : 0));
+        ui.page = d > 0 ? P_FX1 : P_FX2;
+        ui.fx_x = 0;
+        ui.touched = -1;
         return 1;
     }
     if (ui.page == P_MIX)

@@ -100,8 +100,6 @@ static int keys_scenes(int p)
 }
 #else
 /* ---- type bigger than the biggest face: L's glyphs enlarged, their edges made sharp again */
-static const loom_font_t PF_H = {20, 2, 32, 126, 19, 15, 0, 0, 0, 0}, PF_N = {22, 2, 32, 126, 21, 17, 0, 0, 0, 0},
-                         PF_N2 = {18, 2, 32, 126, 17, 14, 0, 0, 0, 0};
 static void big_glyph(int32_t x, int32_t yb, int32_t px, uint32_t ch, uint16_t c)
 {
     static uint8_t a[34 * 36] PLAT_POOL;

@@ -312,6 +312,7 @@ typedef struct {
     uint8_t kind;                     /* PK_* */
     const char *const *names;         /* PK_NAMES */
 } tp_info_t;
+extern const char *const CT_WAVE_N[38];              /* a Circuit patch's LFO waves */
 const tp_info_t *tp_info(int p, int engine);        /* engine: the track's (TP_E1..E4 names depend on it) */
 int tp_auto_hi(int p, int engine);                  /* the top an LFO's range, a MOD lane's and a leftover lock's value
                                                      * keep: the parameter's hi, but slices' is 32 (never custom) */

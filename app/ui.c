@@ -2915,6 +2915,7 @@ static void page_button(int b)
                 ui.mix_pg = 0;
             if (ui.page == P_FXS)
                 ui.fxs_pg = 0;
+            ui.fx_x = 0;
             if (ui.page == P_TRACK)
                 ui.trk_pg = 1;
             if (ui.page == P_PROJ)
@@ -3364,7 +3365,8 @@ static int tp_centred(int trk, int p)
 }
 static void master_knob(int k, int32_t e)
 {
-    int m = mst_m(ui.page, k), v = clampi(proj.master[m] + e, 0, master_max(m));
+    const int m = mst_m(ui.page, k), one = m == MS_PUMP_BY || m == MS_PUMP_ACC;
+    int v = clampi(proj.master[m] + (one ? (e > 0 ? 1 : -1) : e), 0, master_max(m));
     if (mfilt_k(m) >= 0)                         /* (the three filters: off in the middle) */
         v = centre_catch(k, proj.master[m], v, MS_FILT_OFF);
     master_to(m, v);
@@ -4239,6 +4241,48 @@ static int smp_there(int v)                      /* a random sample: v if it is 
     const int n = smp_turn(v, 1);
     return n != v ? n : smp_turn(v, -1);
 }
+static int tp_turn(int trk, int p, int k, int32_t e);
+/* LFO 1 and 2 of a Circuit patch: its wave; its rate, the beats (long to short) left of the free ones; how much; what it
+ * moves (a free row of the mod matrix the first time) */
+static void ct_lfo_turn(int t, int k, int32_t e)
+{
+    const int i = ui.page == P_LFO2, d = e > 0 ? 1 : -1;
+    int p, r = ct_lfo_row(t, i);
+    if (k == 0) {
+        p = circuit_par(CT_LFO(i));
+        set_tp(t, p, proj.trk[t].par[p] + d);
+    } else if (k == 1) {
+        const int s = ct_b(t, CT_LFO(i) + 6), was = s ? CT_NSYNC - s : CT_NSYNC + ct_b(t, CT_LFO(i) + 5);
+        const int v = clampi(was + (s ? d : (int)e), 0, CT_NSYNC + 127);
+        set_tp(t, circuit_par(CT_LFO(i) + 6), v < CT_NSYNC ? CT_NSYNC - v : 0);
+        if (v >= CT_NSYNC)
+            set_tp(t, circuit_par(CT_LFO(i) + 5), v - CT_NSYNC);
+        p = circuit_par(CT_LFO(i) + (v < CT_NSYNC ? 6 : 5));
+    } else {
+        if (r < 0) {                                 /* a row nothing uses */
+            for (r = 0; r < 20; r++)
+                if (!ct_b(t, CT_ROW(r)) && !ct_b(t, CT_ROW(r) + 1) && ct_b(t, CT_ROW(r) + 2) == 64 && !ct_macro_row(t, r))
+                    break;
+            if (r == 20) {
+                say_no("NO FREE ROW", "in this patch");
+                return;
+            }
+            set_tp(t, circuit_par(CT_ROW(r)), 7 + 2 * i);
+            set_tp(t, circuit_par(CT_ROW(r) + 3), CT_TO[0]);
+            if (k == 3)
+                return;
+        }
+        p = circuit_par(CT_ROW(r) + k);
+        if (k == 2)
+            set_tp(t, p, centre_catch(k, proj.trk[t].par[p], proj.trk[t].par[p] + (int)e, 64));
+        else {
+            const int at = ct_to_at(proj.trk[t].par[p]);
+            set_tp(t, p, CT_TO[at < 0 ? 0 : clampi(at + d, 0, 8)]);
+        }
+    }
+    if (seq.rec && playing())
+        seq_rec_knob(&seq, t, p, proj.trk[t].par[p]);
+}
 static int tp_turn(int trk, int p, int k, int32_t e)
 {
     const int v = proj.trk[trk].par[p], nv = v + (int)e;
@@ -4279,12 +4323,12 @@ static __attribute__((noinline)) int knob_reset(int k)
     } else if (slot_pg(pg) >= 0 || (pg == P_ENGINE && is_fx(trk))) {   /* a slot's three knobs and its mix */
         uint8_t mp[NTP];
         int st, q, v;
-        const int sp = slot_pg(pg) >= 0 ? pg : fx_pg(trk), j = k == 3 ? SL_MIX : SL_K1 + k;
+        const int sp = slot_pg(pg) >= 0 ? pg : fx_pg(trk), j = slot_j(pg, k);
         const uint8_t *par = slot_vals(sp, mp, &st, &q);
         const int ef = par[TP_SLOT[q][SL_EF]];
         if (j != SL_MIX && tp_info_par(TP_SLOT[q][j], par)->name[0] == '-')
             return 1;                            /* (no such knob) */
-        v = j != SL_MIX ? EFX[ef].def[k] : st < 0 ? project_master_def(MS_CMIX)
+        v = j >= SL_X1 ? EFX[ef].xdef[k] : j != SL_MIX ? EFX[ef].def[k] : st < 0 ? project_master_def(MS_CMIX)
                                          : is_fx(st) ? tp_info_par(TP_LEVEL, par)->def : 127;   /* (100 %, as a
                                                                   * new track's: insert 1 went to 79 %, #112) */
         slot_put(sp, j, v);
@@ -4356,7 +4400,7 @@ static void knob_do(int k, int32_t e)
         return;
     }
     if (slot_pg(ui.page) >= 0 || (ui.page == P_ENGINE && is_fx(trk))) {   /* a slot's knobs: its three, its mix */
-        slot_turn(slot_pg(ui.page) >= 0 ? ui.page : fx_pg(trk), k == 3 ? SL_MIX : SL_K1 + k, e);
+        slot_turn(slot_pg(ui.page) >= 0 ? ui.page : fx_pg(trk), slot_j(ui.page, k), e);
         return;
     }
     if (k == 1 && drum_held()) {                 /* a kit's black key held: its length */
@@ -4375,6 +4419,12 @@ static void knob_do(int k, int32_t e)
     case P_GLFO:    glfo_knob(k, e); return;
     case P_VOICES:  return;
     case P_FXS:     fxs_turn(fxs_trk(k), e); return;
+    case P_LFO: case P_LFO2:
+        if (ct_trk(trk)) {
+            ct_lfo_turn(trk, k, e);
+            return;
+        }
+        break;
     default:
         break;
     }
@@ -4501,11 +4551,13 @@ static void presets(int32_t e)
         break;
     case P_FX1: case P_FX2:
         fx_preset(ui.page, d);
+        ui.fx_x = 0;
         break;
     case P_MFX: ui.mfx_x = 0;                    /* fallthrough */
     case P_MASTER2: case P_CHARACTER: case P_INSERT:   /* a slot's effect: the catalog in
                                                   * its groups, the next at its defaults */
         slot_effect(ui.page, 0, d);
+        ui.fx_x = 0;
         break;
     case P_FILTER: case P_KITF:                  /* the filter type (a kit: the key's; Kit filter: the bus on / off) */
         if (!is_aux(trk)) {
