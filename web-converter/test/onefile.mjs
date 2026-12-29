@@ -11,7 +11,7 @@ import { pathToFileURL } from 'node:url';
 import { SimFM1 } from './fm1sim.mjs';
 import { readMtx, wasm, ID } from './mtx.mjs';
 const { chromium } = createRequire('/')('playwright');
-const [pack, shots] = process.argv.slice(2), site = new URL('../site/', import.meta.url), one = pathToFileURL(resolve(process.argv[4]));
+const [pack, shots] = process.argv.slice(2), site = new URL('../site/', import.meta.url), one = /^http/.test(process.argv[4]) ? new URL(process.argv[4]) : pathToFileURL(resolve(process.argv[4]));      // (or a hosted copy's address: rosettagm.mjs)
 let bad = 0;
 const check = (ok, what) => { if (!ok) bad++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); };
 const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] }), errors = [];
