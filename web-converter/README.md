@@ -7,7 +7,7 @@ The page turns the song into the host commands `tools/ct2mtx` writes; the firmwa
 - The standard version's files are packs of eight projects (`.mtxpack`, for MiniTraxFM 0.2 on, identity FM-1_13000200). A `.mtx` file from before, with three, still opens, plays and can be sent; an FM-1 from before is told to update.
 - `firmware/build.sh CHECKOUT`: makes `site/standard.wasm` and `site/firmware.wasm` (the SD version) from a checkout of the firmware (its submodules there, emsdk 6.0.10 on PATH), and copies the parts of the page that are the firmware's: `vendor/csp.js`, `vendor/loom_samples.js`, and `vendor/fm1usb.js` (by `firmware/usb.mjs`).
 - `onefile.mjs ESBUILD OUT.html`: the page as one file that opens from the disk. A page published on claude.ai can't use USB MIDI, so it hands out this copy: run this before publishing `site/`, since it also writes `site/onefile.json`, which the page hands out (not kept in the repository). ESBUILD: esbuild 0.25's program.
-- `test/parity.mjs REPO PACK ...`: the commands against `tools/ct2mtx`, with `test/ct2mtx-scenes.patch` in it until the firmware's branch has that change (`git apply` in REPO; `standard.mjs` too).
+- `test/parity.mjs REPO PACK ...`: the commands against `tools/ct2mtx` (7b00e8e or later, which keeps every scene; `standard.mjs` too).
 - `test/scenes.mjs PACK ...`: every project loaded and played by the firmware: on the scenes the pack's own chain names, by their own numbers.
 - `test/fx.mjs REPO`: the reverb and delay settings against `fxmap.py`.
 - `test/notes.mjs PACK ...`: every note and drum hit of every stored scene, straight from the pack, against the commands' patterns, each scene under its own number.
@@ -22,6 +22,7 @@ The page turns the song into the host commands `tools/ct2mtx` writes; the firmwa
 - `test/quality.mjs PACK SHOTS_DIR`: each sample's own quality, heard as the FM-1 will play it beside the original, and "Make them all fit" (`fitRates` in `standard.js`).
 - `test/chain.mjs PACK SHOTS_DIR [PROJECT]`: projects saved with several scenes and no scene chain: said in the notes, PLAY goes through all scenes left to right when ticked under Advanced (`project.chained`, `unchained` in `convert.js`). `CHAIN=1` does the same in `test/notes.mjs` and `test/rhythm.mjs`.
 - `test/leaveout.mjs PACK SHOTS_DIR [sd]`: samples left out (a Rhythm pack): silent, their room free, the playing song started again without them, and every one still heard on its own.
+- `test/older.mjs OLDER_standard.wasm PACK ...`: the page's files opened by an older MiniTraxFM: every project loads and sounds the same.
 - `test/usb.mjs SONG.mtx [FULLER.mtx [OLD.mtx]]`: sending and reading over USB, and what can go wrong, with a simulated FM-1 (`test/fm1sim.mjs`).
 - `test/page.mjs PACK SHOTS_DIR [SONG]`: the page in a browser.
 - `test/onefile.mjs PACK SHOTS_DIR OUT.html`: the one-file page from the disk with the simulated FM-1, and the served one where USB isn't allowed.

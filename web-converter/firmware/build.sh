@@ -31,5 +31,5 @@ cp "$FW/app/web/card_samples/csp.js" "$HERE/../site/js/vendor/csp.js"      # (th
 sed -e '/^import .*fm1ports/d' "$FW/app/web/samples/loom_samples.js" > "$HERE/../site/js/vendor/loom_samples.js"      # (the sample bank's layout)
 node "$HERE/usb.mjs" "$FW" > "$HERE/../site/js/vendor/fm1usb.js"      # (loading over USB)
 printf '{"commit": "%s", "branch": "%s", "built": "%s"}\n' "$(git -C "$FW" rev-parse --short HEAD)" \
-  "${FW_BRANCH:-claude/project-thread-8q5ux4}" "$(date -u +%Y-%m-%dT%H:%MZ)" > "$HERE/../site/firmware.json"
+  "${FW_BRANCH:-claude/project-thread-22uffy}" "$(date -u +%Y-%m-%dT%H:%MZ)" > "$HERE/../site/firmware.json"
 ls -l "$HERE/../site/"*.wasm
