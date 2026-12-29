@@ -5512,7 +5512,7 @@ static void draw_song(void)
     int cur = ui.name_slot <= sg->len ? ui.name_slot : sg->len, top = (cur / 16) * 16, pp = seq.song_pos;
     uint32_t h = hash_u(hash_tag(0x50u), (uint32_t)cur | (uint32_t)sg->len << 8 | (uint32_t)sg->loop << 16 |
                                           (uint32_t)(seq.song_on && playing() ? pp + 1 : 0) << 20);
-    char t[16];
+    char t[32];
     int32_t fill = 0;                                /* the playing slot's way through, 0..48 px: its bars and the bar's sixteenths */
     if (seq.song_on && playing() && pp < sg->len) {
         int reps = sg->slot[pp].rep ? sg->slot[pp].rep : 1, left = seq.song_rep ? seq.song_rep : 1;

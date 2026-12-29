@@ -1,0 +1,32 @@
+# the Circuit engine's plain patch (one saw, an open low-pass), a note on synth 1, then synth 2: heard at its level (0.9's first build read
+# the patch from the wrong memory: 20 dB down and another sound each time, and no test listened)
+wait 300
+master 4096
+param 1 0 15
+param 2 0 15
+track 1
+sub EDIT
+row RESET SOUND
+tap SEL
+wait 100
+track 2
+sub EDIT
+row RESET SOUND
+tap SEL
+wait 500
+expect par1.0 15
+expect par2.0 15
+peakreset
+play 1 C3 on
+wait 700
+expect peak_db_min -16
+expect peak_db_max -11
+play 1 C3 off
+wait 1500
+peakreset
+wait 200
+play 2 C3 on
+wait 700
+expect peak_db_min -16
+expect peak_db_max -11
+play 2 C3 off

@@ -235,3 +235,10 @@ the scene playing. Tests: `mt6_scene_save.xy`, `mt6_scene_replace.xy`.
 
 Planned, not built: a test build with the Circuit engine on all four synth tracks (`CT_NTRK` 2 to 4), to see if speed and memory
 allow it.
+
+**Standard 0.9.1, SD 0.8.1 replace 0.9 and 0.8 (c4eebb7), which must not be installed**: there `circuit_patch` read the kept bytes of a Circuit
+patch through the locks, which have no place for them, so synth 1 and 2 played another patch, 20 to 60 dB down. Found by the web page's
+thread; every page test had passed. Since then: `mt9_circuit_level.xy` measures a note on both synths, and `tests/level_compare.py` plays
+converted projects a track at a time in an older simulator and the new one: **run it before every hand-over**. With
+`CC` set to a wrapper adding `-fsanitize=address,bounds`, `build.sh --host` makes a simulator that stops at memory faults (it found one, in
+the Scene chain page's "looping into slot").
