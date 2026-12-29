@@ -29,22 +29,17 @@ def once(page, old, new):
     return page.replace(old, new)
 
 
-def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("package", type=Path)
-    ap.add_argument("out", type=Path)
-    ap.add_argument("--version", default="test build")
-    a = ap.parse_args()
-    raw = a.package.read_bytes()
+def page_of(package, version, backup=False):
+    """the installer with PACKAGE and its resources inside (backup: the site's, with its backup page beside it)"""
+    raw = package.read_bytes()
     product = M.product_of(raw)
     if not re.fullmatch(r"FM-1_(13|43)\d*", product):
-        raise SystemExit(f"{a.package}: identity {product!r}: not a MiniTraxFM package")
+        raise SystemExit(f"{package}: identity {product!r}: not a MiniTraxFM package")
     if b"FELUCCA-LOADER-1" not in raw:
-        raise SystemExit(f"{a.package}: no update loader in it")
-    sd = product.startswith("FM-1_43")
-    name = "MiniTraxFM SD" if sd else "MiniTraxFM"
-    meta = {"version": a.version, "product": product, "pkg": data_url(raw), "backup": False}
-    res = a.package.with_name(a.package.stem + "-res.bin")
+        raise SystemExit(f"{package}: no update loader in it")
+    name = "MiniTraxFM SD" if product.startswith("FM-1_43") else "MiniTraxFM"
+    meta = {"version": version, "product": product, "pkg": data_url(raw), "backup": backup}
+    res = package.with_name(package.stem + "-res.bin")
     if res.exists():
         from fm1_resources import payload_of
         payload_of(res.read_bytes())
@@ -52,20 +47,32 @@ def main():
     web = M.SRC / "base" / "web"
     page = (web / "installer.html").read_text(encoding="utf-8")
     lib = "\n".join(M.strip_module((web / f).read_text(encoding="utf-8")) for f in ("fm1ports.js", "fm1pkg.js", "fm1ota.js"))
-    page = once(page, 'confirmbak: "Installing can lose what {{NAME}} has saved."',
-                'confirmbak: "Installing erases the projects and presets the FM-1 has saved now. Save them first with the '
-                'page or tool of the firmware on it."')
-    page = once(page, '  <p><a href="../" data-t="manual">Back to {{NAME}}</a></p>\n', "")
-    page = once(page, '<p data-t="warn">', f'<p><b>A test build ({html.escape(a.version)}).</b> It has not run on a real '
+    if backup:
+        page = page.replace('href="../backup/"', 'href="../backup/index.html"').replace('href="../"', 'href="../index.html"')
+    else:
+        page = once(page, 'confirmbak: "Installing can lose what {{NAME}} has saved."',
+                    'confirmbak: "Installing erases the projects and presets the FM-1 has saved now. Save them first with the '
+                    'page or tool of the firmware on it."')
+        page = once(page, '  <p><a href="../" data-t="manual">Back to {{NAME}}</a></p>\n', "")
+    page = once(page, '<p data-t="warn">', f'<p><b>A test build ({html.escape(version)}).</b> It has not run on a real '
                 'FM-1 yet.</p>\n  <p data-t="warn">')
     conf = M.base_site.read_conf(M.SRC / "app" / "fm1.toml")
     for key, val in (("RES", conf.get("resources_what", "")), ("RES_JA", conf.get("resources_what_ja", "")), ("NAME", name),
                      ("REPO", M.REPO), ("REPO_SHORT", M.REPO.replace("https://", "")),
                      ("LICENSE", conf.get("licence", "MPL-2.0")), ("CREDITS", "")):
         page = page.replace("{{" + key + "}}", val)
-    page = once(once(once(page, "/*LIB*/", lib), "/*META*/", json.dumps(meta)), "/*APP*/", "null")
+    return once(once(once(page, "/*LIB*/", lib), "/*META*/", json.dumps(meta)), "/*APP*/", "null")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("package", type=Path)
+    ap.add_argument("out", type=Path)
+    ap.add_argument("--version", default="test build")
+    a = ap.parse_args()
+    page = page_of(a.package, a.version)
     a.out.write_text(page, encoding="utf-8")
-    print(f"{a.out}: {name}, {product}, {len(raw)} bytes" + (", with its resources" if "res" in meta else ""))
+    print(f"{a.out}: {M.product_of(a.package.read_bytes())}, {a.package.stat().st_size} bytes")
 
 
 if __name__ == "__main__":

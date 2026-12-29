@@ -1,0 +1,56 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+/* MiniTraxFM's web pages: the header and footer on every page (tools/make_pages.py dress), then the pages of their own.
+   After Novation Components: charcoal, plain white type, the colours kept for the pads. */
+:root { --pad1: #00d1ff; --pad2: #ff0a7b; --pad3: #ff7a00; --pad4: #4ce600; }
+body { background: var(--bg) !important; color: var(--ink); }
+a { color: #6fdcff; }
+body { padding-top: 0 !important; }
+header.mt-top { display: block; position: sticky; top: 0; z-index: 10; max-width: none; background: #0b0e12; border-bottom: 1px solid var(--rule); margin: 0 -16px 28px; padding: 0 16px; }
+.mt-top > div { max-width: 68rem; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 0 1.6rem; min-height: 60px; }
+.mt-brand { display: inline-flex; align-items: center; gap: .7rem; color: var(--ink); text-decoration: none; margin-right: auto; min-height: 44px;
+            font: 700 1.3rem/1 "Barlow Semi Condensed", "Arial Narrow", Arial, sans-serif; }
+.mt-brand img { width: 40px; height: 40px; }
+.mt-top nav { display: flex; flex-wrap: wrap; gap: 0 1.5rem; }
+.mt-top nav a { color: var(--muted); text-decoration: none; font: 600 1rem/1.2 "Barlow", Arial, sans-serif; padding: 20px 0 17px; border-bottom: 3px solid transparent; }
+.mt-top nav a:hover, .mt-top nav a:focus-visible { color: var(--ink); }
+.mt-top nav a[aria-current="page"] { color: var(--ink); border-bottom-color: var(--pad1); }
+.mt-foot { max-width: 68rem; margin: 56px auto 0; padding: 18px 0 32px; border-top: 1px solid var(--rule); color: var(--muted);
+           font: 400 .9rem/1.55 "Barlow", Arial, sans-serif; }
+p.mt-note, .own p.mt-note { max-width: 68rem; margin: 0 auto 22px; padding: 12px 16px; background: #33270f; border-radius: 8px; color: #ffe3b0;
+           font: 400 1rem/1.5 "Barlow", Arial, sans-serif; }
+.mt-note a { color: #ffd27a; }
+@media (max-width: 640px) {
+  header.mt-top { position: static; } .mt-top nav { width: 100%; justify-content: space-between; gap: 0 .8rem; } .mt-top nav a { padding: 12px 0 9px; }
+}
+/* the front page, the Quick Guide, the licences */
+.own { margin: 0; padding: 0 16px; font: 400 17px/1.6 "Barlow", "Helvetica Neue", Arial, sans-serif; }
+.own * { box-sizing: border-box; }
+.own main { max-width: 68rem; margin: 0 auto; }
+.own h1 { font: 700 clamp(2.5rem, 6vw, 3.6rem)/1.02 "Barlow Semi Condensed", "Arial Narrow", Arial, sans-serif; margin: 0 0 .9rem; text-wrap: balance; }
+.own h2 { font: 700 1.7rem/1.15 "Barlow Semi Condensed", "Arial Narrow", Arial, sans-serif; margin: 3.4rem 0 1rem; text-wrap: balance; }
+.own p { max-width: 42rem; margin: 0 0 1rem; }
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 25rem); gap: 24px 56px; align-items: center; padding: 20px 0 12px; }
+.hero img { width: 100%; height: auto; display: block; background: #0b0e12; border-radius: 20px; }
+.hero p { font-size: 1.2rem; } .nb { white-space: nowrap; }
+.go { display: flex; flex-wrap: wrap; gap: 12px; margin: 1.6rem 0 0; }
+.btn { display: inline-block; padding: 12px 24px; border-radius: 999px; font-weight: 600; text-decoration: none; background: var(--now); color: var(--ink); }
+.btn:hover { background: #3a3a42; } .btn.main { background: var(--pad1); color: #06222b; } .btn.main:hover { background: #66e3ff; }
+.own :focus-visible { outline: 3px solid var(--pad1); outline-offset: 3px; }
+.shots { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; margin: 0; }
+.shots figure { margin: 0; } .shots img { width: 100%; height: auto; display: block; border-radius: 10px; image-rendering: pixelated; background: #000; }
+.shots figcaption { margin-top: 8px; line-height: 1.4; } .shots b { display: block; } .shots span { color: var(--muted); font-size: .95rem; }
+.steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; list-style: none; margin: 0; padding: 0; }
+.steps li { background: var(--card); border-radius: 12px; padding: 18px 20px 20px; }
+.steps h3, .guide h3 { font: 700 1.25rem/1.2 "Barlow Semi Condensed", Arial, sans-serif; margin: 0 0 .4rem; }
+.steps p { margin: 0 0 .6rem; color: #c9c9d0; } .steps p:last-child { margin: 0; }
+.tracks { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px; list-style: none; margin: 0 0 1.1rem; padding: 0; }
+.tracks li { aspect-ratio: 1; border-radius: 10px; display: flex; align-items: flex-end; padding: 8px 9px; color: #101014; font: 600 1rem/1.1 "Barlow Semi Condensed", Arial, sans-serif; }
+.guide { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 10px; list-style: none; margin: 0; padding: 0; }
+.guide li { background: var(--card); border-radius: 10px; padding: 12px 16px; } .guide span { color: var(--muted); }
+.own table { border-collapse: collapse; width: 100%; } .own th, .own td { text-align: left; vertical-align: top; padding: 10px 14px 10px 0; border-bottom: 1px solid var(--rule); }
+.scroll { overflow-x: auto; } .own pre { white-space: pre-wrap; font: 14px/1.5 ui-monospace, Menlo, Consolas, monospace; background: var(--card); border-radius: 10px; padding: 14px 16px; }
+.own summary { cursor: pointer; font-weight: 600; padding: 10px 0; }
+@media (max-width: 800px) {
+  .hero { grid-template-columns: 1fr; } .hero img { max-width: 20rem; grid-row: 1; } .shots { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .steps { grid-template-columns: 1fr; } .tracks { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}

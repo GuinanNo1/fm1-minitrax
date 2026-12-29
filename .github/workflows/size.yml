@@ -53,4 +53,19 @@ jobs:
         for f in "build/size/Install"*.html; do node tests/offline_installer.mjs "$f"; done
         { echo "SD:"; grep " ok  *image" build/size/card.txt; echo "standard:"; grep " ok  *image" build/size/build.txt; } > build/size/size.txt
         cat build/size/size.txt
+        # the web pages (tools/make_pages.py) with this very firmware in their installer, as a folder to open from the disk:
+        # kept with the run like the rest, published nowhere
+        git clone -q https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+        git -C "$RUNNER_TEMP/emsdk" checkout -q a2b92777574c2feda07994cd4f1079a3dfc151f8   # emsdk 6.0.10
+        "$RUNNER_TEMP/emsdk/emsdk" install 6.0.10
+        "$RUNNER_TEMP/emsdk/emsdk" activate 6.0.10
+        (set +u; source "$RUNNER_TEMP/emsdk/emsdk_env.sh"; set -u; ./build.sh --web)
+        ./build.sh --host
+        mkdir -p "$RUNNER_TEMP/js"
+        npm install --silent --prefix "$RUNNER_TEMP/js" esbuild@0.25.12 playwright@1.56.1
+        "$RUNNER_TEMP/js/node_modules/.bin/playwright" install --with-deps chromium
+        python3 tools/make_pages.py "0.8" "build/MiniTraxFM page" --package build/size/minitrax-0.8.fwsc \
+          --esbuild "$RUNNER_TEMP/js/node_modules/.bin/esbuild" --note "A private test copy, not published yet."
+        NODE_PATH="$RUNNER_TEMP/js/node_modules" node tests/web_pages.mjs "build/MiniTraxFM page"
+        (cd build && zip -qr "size/MiniTraxFM page.zip" "MiniTraxFM page")
       packages: build/size/*

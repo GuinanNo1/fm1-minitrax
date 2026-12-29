@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 # MiniTraxFM's site (https://guinanno1.github.io/fm1-minitrax/), rebuilt on every push to main: the firmware (a test
 # build, by the shared FM-1 builder, attested), the browser emulator (Emscripten), the installer that writes that very
-# build, the quick start and the user guide (docs/), the backup and mirror pages; then published to GitHub Pages. So
+# build, the Quick Guide, the mirror and the page that loads a pack; then published to GitHub Pages. So
 # each change can be tried in the emulator, or installed, minutes after it is pushed.
 name: Site and test build
 
@@ -46,18 +46,17 @@ jobs:
         ./build.sh
         ./build.sh --web
         sha=$(git rev-parse --short HEAD)
-        when=$(date -u '+%-d %b %Y %H:%M UTC')
         version="test-$(date -u +%Y%m%d)-$sha"
         mkdir -p build/release-assets
+        ./build.sh --host
+        npm install --silent --prefix "$RUNNER_TEMP/js" esbuild@0.25.12
+        pages() { python3 tools/make_pages.py "$version" build/site --esbuild "$RUNNER_TEMP/js/node_modules/.bin/esbuild" "$@"; }
         if [ "$INSTALL_HOLD" = "true" ]; then
-          # (on hold: the site without the installer or the firmware, and the firmware not among the packages)
-          python3 tools/make_pages.py --no-firmware --hold-install "$version" build/site \
-            --build "Test build $sha, $when."
+          pages                      # (on hold: the site without the firmware, and the firmware not among the packages)
         else
           cp app/build/minitrax.fwsc "app/build/minitrax-$version.fwsc"
           [ -f app/build/minitrax-res.bin ] && cp app/build/minitrax-res.bin "app/build/minitrax-$version-res.bin"
-          python3 tools/make_pages.py "app/build/minitrax-$version.fwsc" "$version" build/site \
-            --build "Test build $sha, $when."
+          pages --package "app/build/minitrax-$version.fwsc"
           cp "app/build/minitrax-$version.fwsc" build/release-assets/
         fi
         tar -C build/site -czf build/release-assets/site.tar.gz .
