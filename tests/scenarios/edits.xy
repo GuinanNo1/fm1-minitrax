@@ -6,7 +6,7 @@ bpm 120
 # the scene playing cleared: scene 2 goes, scene 1 plays
 scenedef 2 2
 tap HOME
-expect page Arrange
+expect page Scenes
 tapkey w1
 wait 40
 expect scene 2
@@ -35,6 +35,8 @@ scenedef 2 2
 scenedef 3 3
 song 1:1 2:1 3:1
 turn SELECT 1
+tap HOME
+wait 50
 expect page Song
 turn K1 -5
 tap PLAY
@@ -79,6 +81,7 @@ step 2 1 1 60 100
 lock 2 1 1 e1 30
 turn ALGO 1
 expect trk 2
+tap EDIT
 tap SEQ
 tap SEL
 row CLEAR
@@ -115,6 +118,11 @@ expect note 1 1 1 0
 projsave 1 one
 projsave 2 two
 projsave 3 three
+projsave 4 full
+projsave 5 full
+projsave 6 full
+projsave 7 full
+projsave 8 full
 projnew
 wait 40
 expect par1.51 1
@@ -122,6 +130,9 @@ expect par2.51 1
 expect par8.51 1
 expect sendnotes 1
 expect dirty 1
+press SAVE
+wait 1000
+release SAVE
 tap SAVE
 wait 40
 expect ask 1
@@ -154,6 +165,7 @@ step 2 1 3 64 100
 lock 2 1 3 e1 30
 turn ALGO 1
 expect trk 2
+tap EDIT
 tap SEQ
 tap SEL
 row COPY BAR
@@ -170,12 +182,12 @@ expect lane 2 1 e1 2
 tap OCT-
 key w2 down
 tap SEL
-turn SELECT 1
+row COPY STEP
 tap SEL
 key w2 up
 key w5 down
 tap SEL
-turn SELECT 1
+row PASTE STEP
 tap SEL
 key w5 up
 wait 40
@@ -185,23 +197,34 @@ expect lane 2 1 e1 3
 step 2 1 8 67 100
 key w7 down
 tap SEL
-turn SELECT 3
+row PASTE LOCKS ONLY
 tap SEL
 key w7 up
 wait 40
 expect note 2 1 8 67
 expect lane 2 1 e1 4
+# PASTE STEP adds to a step with notes (E onto G: both, G first), its own velocity kept
+key w7 down
+tap SEL
+row PASTE STEP
+tap SEL
+key w7 up
+wait 40
+expect noteat 2 1 8 1 67
+expect noteat 2 1 8 2 64
+expect note 2 1 3 64
 # a kit's pattern is not pasted onto a synth's steps
 turn ALGO -1
 expect trk 1
 key w0 down
 tap SEL
+row COPY STEP
 tap SEL
 key w0 up
 turn ALGO 1
 key w9 down
 tap SEL
-turn SELECT 1
+row PASTE STEP
 tap SEL
 key w9 up
 wait 40
@@ -211,6 +234,7 @@ projnew
 step 2 1 1 60 100
 lock 2 1 1 e1 30
 turn ALGO 1
+tap EDIT
 tap SEQ
 tap SEL
 row DOUBLE PATTERN
@@ -221,7 +245,7 @@ expect lane 2 1 e1 2
 # 32 scenes: OCT+ on Arrange puts 17-32 on the white keys; a key there makes scene 18; the header says it
 projnew
 tap HOME
-expect page Arrange
+expect page Scenes
 tap OCT+
 tapkey w1
 wait 40
@@ -233,6 +257,7 @@ wait 40
 expect scene 1
 # Arrange's KNOB 4: the selected track's pattern in this scene
 projnew
+tap EDIT
 tap SEQ
 tap HOME
 turn ALGO 1
@@ -241,6 +266,7 @@ turn K4 2
 wait 40
 shot arrange_pat.png
 expect pat2 3
+tap EDIT
 tap SEQ
 expect page Steps
 tap HOME
@@ -249,6 +275,7 @@ tap HOME
 projnew
 hits 1 1 1 x...............
 hits 1 1 2 x...............
+tap EDIT
 tap SEQ
 expect trk 1
 tapkey b1
@@ -259,10 +286,32 @@ wait 40
 expect kvel1.1.1.2 50
 expect kvel1.1.1.1 0
 expect note 1 1 1 1
+# and their pitch: KNOB 4 turns the snare's own, the kick stays (fm1-loom#43); back to the step's: no lane of its own
+key w0 down
+turn K4 -5
+key w0 up
+wait 40
+expect ktune1.1.1.2 -5
+expect ktune1.1.1.1 0
+key w0 down
+turn K4 5
+key w0 up
+wait 40
+expect ktune1.1.1.2 0
+# the kick alone on step 2: KNOB 4 turns the step's
+hits 1 1 1 xx..............
+tapkey b0
+key w1 down
+turn K4 3
+key w1 up
+wait 40
+expect ktune1.1.2.1 3
+expect ktune1.1.1.1 0
 # SEQ held on Steps: OCT moves the pattern an octave (not the bar), PRESETS the track's sound (not its pattern)
 projnew
 turn ALGO 1
 expect trk 2
+tap EDIT
 tap SEQ
 press SEQ
 tapkey w0
@@ -294,9 +343,10 @@ tap HOME
 projnew
 param 2 0 8
 wait 40
+tap EDIT
 tap SEQ
 tap HOME
-expect page Arrange
+expect page Scenes
 key b0 down
 tapkey w2
 key b0 up
@@ -319,6 +369,7 @@ lock 2 1 1 cut 30
 lock 2 1 2 cut 40
 lock 2 1 1 res 50
 turn ALGO 1
+tap EDIT
 tap SEQ
 key w0 down
 tap ENV
@@ -338,6 +389,7 @@ release SEL
 wait 40
 expect lane 2 1 cut 0
 expect lane 2 1 res 1
+tap EDIT
 tap SEQ
 key w0 down
 tap SEL
@@ -349,7 +401,7 @@ expect lane 2 1 res 0
 # the shared LFO on a kit: a square a bar on T1's hat (white key 3) volume, from PLAY; off, the hat's own value back
 projnew
 tap GLO
-turn SELECT 4
+turn SELECT 7
 expect page LFO
 turn K1 5
 turn K3 63
@@ -369,6 +421,7 @@ wait 40
 expect epar1.99 76
 # HOME's list: LOAD PROJECT and SAVE TO start on the slot open, marked "(open)"
 projsave 3 three
+tap EDIT
 tap SEQ
 tap HOME
 tap SEL

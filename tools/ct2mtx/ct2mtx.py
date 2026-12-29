@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: MPL-2.0
 """ct2mtx: a Novation Circuit Tracks pack (.circuittrackspack) for MiniTraxFM on the M-VAVE FM-1.
 
-    ct2mtx.py PACK.circuittrackspack [-o OUT.mtx] [--projects 1,4,9] [--max-len 1.5] [--fill] [--no-alt] [--wav]
+    ct2mtx.py PACK.circuittrackspack [-o OUT.mtxpack] [--projects 1,4,9] [--max-len 1.5] [--fill] [--no-alt] [--wav]
 
-Out: OUT.mtx, a MiniTraxFM backup (fm1-base's backup file: the three project slots, and the sample bank as its
+Out: OUT.mtxpack, a MiniTraxFM backup (fm1-base's backup file: the eight project slots, and the sample bank as its
 "LSMP" section): restore it from MiniTraxFM's backup page. Beside it OUT.txt, the report: what was converted, what was
 approximated, what was left out.
 
@@ -18,15 +18,17 @@ What goes where
                                        there is room, most played first); one left out is replaced by
                                        an alternate from a small synthesised pool by its name's category ("kick",
                                        "OH" ...), unless --no-alt
-  patterns, chains, scenes          -> MiniTraxFM patterns (64 steps), scenes and the song: a chain whose patterns
-                                       fit 64 steps becomes one pattern; a longer one is laid out in 4-bar blocks
-  up to three projects (MiniTraxFM's slots): --projects picks them (pack slots from 1), else the first three with
+  patterns, chains, scenes          -> MiniTraxFM patterns (256 steps), scenes and the song: a chain becomes one
+                                       pattern, on a finer grid where its notes' micro-steps need one
+  up to eight projects (MiniTraxFM's slots): --projects picks them (pack slots from 1), else the first eight with
   notes in them.
 
 Needs the host simulator (./build.sh --host: app/build/host/minitrax_host); it writes the projects with the firmware's
 own code (tools/ct2mtx/README.md).
 """
 import argparse
+import collections
+import copy
 import math
 import os
 import struct
@@ -41,15 +43,20 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(REPO, "tools"))
 import ctpack  # noqa: E402
+import fxmap  # noqa: E402
+import circuitpatch  # noqa: E402
 import knitmap  # noqa: E402
 import pool  # noqa: E402
-from consts import TP, DP, tp_drum, DM_SAMPLE, PM_CHOKE1, SC_MULTIPLY, NSTEP, NPATT, NSCENE, NSONG, NDRUM, SN, \
+from consts import TP, DP, tp_drum, DM_SAMPLE, PM_CHOKE1, SC_MULTIPLY, AUX_FX1, AUX_FX2, \
+    RV_LUSH_S, NSTEP, NPATT, NSCENE, NSONG, NDRUM, SN, \
     NSMP_FACT_HOST, TS_HALF, TS_1, TS_2, TS_4, VM  # noqa: E402
 import sampleio as sio  # noqa: E402
 import loom_samples as ls  # noqa: E402
 
 RATE = 22050
-NPROJ = 3
+NPROJ = 8
+POOL = 26                                # the 4 KB blocks a pack's songs and presets may take of the FM-1's 30 (app.h
+#                                          APP_STORE_POOL_N): the rest is room for a save, which writes the new copy first
 HOST = os.path.join(REPO, "app", "build", "host", "minitrax_host")
 TRACK_NAMES = ["synth 1", "synth 2", "midi 1", "midi 2", "drum 1", "drum 2", "drum 3", "drum 4"]
 # the Circuit's pattern sync rates (index 0..7) as sixteenths a step, and MiniTraxFM's track scale for each
@@ -80,6 +87,21 @@ def circuit_track_patterns(ncs, t):
     return ncs.drum_patterns[(t - 4) * 8:(t - 3) * 8]
 
 
+def lock_steps(pat):
+    """a drum pattern's recorded Pitch and Decay moves put on its steps: step.locks, [(micro-step, name, value)]. A lane
+    has six places a step whatever the pattern's length (RosettaGM's hardware test); the parser spreads its 192 over the
+    pattern's steps, so its positions are turned back into places first"""
+    n = pat.settings.playback_end + 1
+    per = 192 // n if n > 0 else 6
+    for st in pat.steps:
+        st.locks = []
+    for name in ("pitch", "decay"):
+        for pos, v in sorted(pat.param_locks.get(name, {}).items()):
+            at = int(round(pos * per))
+            if at // 6 < len(pat.steps):
+                pat.steps[at // 6].locks.append((at % 6, name, v))
+
+
 def pattern_steps(pat, warn):
     """a Circuit pattern's steps as they play once, forwards (start..end); its rate"""
     st = pat.settings
@@ -87,6 +109,8 @@ def pattern_steps(pat, warn):
     if b < a:
         a, b = b, a
     a, b = max(0, a), min(31, b)
+    if hasattr(pat, "param_locks"):
+        lock_steps(pat)
     steps = list(pat.steps[a:b + 1])
     if st.playback_direction == 1:
         steps.reverse()
@@ -115,6 +139,7 @@ def chain_sequence(ncs, t, start, end, warn):
 
 
 SURE = False
+KNIT = False                             # Synth 1 / 2 on knit, not on the engine "circuit" (--knit)
 
 
 def prob_cond(p):
@@ -124,11 +149,11 @@ def prob_cond(p):
 
 class Ev:
     """one MiniTraxFM step being built"""
-    __slots__ = ("notes", "vel", "len", "nudge", "cond", "key", "comp", "cval")
+    __slots__ = ("notes", "vel", "len", "nudge", "cond", "key", "comp", "cval", "ties")
 
     def __init__(self):
         self.notes, self.vel, self.len, self.nudge, self.cond = [], 0, 0, 0, 0
-        self.key, self.comp, self.cval = 0, 0, 0
+        self.key, self.comp, self.cval, self.ties = 0, 0, 0, []
 
 
 def place(evs, pos_ticks, nsteps):
@@ -162,51 +187,103 @@ def keep4(notes, root):
     return sorted(keep + rest[:SN - 2])
 
 
-def synth_events(seq, scale16, root, stats, nsteps):
-    """a synth / MIDI track's run of steps (each scale16 sixteenths at the Circuit's rate; nsteps MiniTraxFM steps of a
-    sixteenth each when scale16 != 1, else one each) as MiniTraxFM steps"""
+def tied_notes(pr):
+    """the notes a tie goes on into, by the pack's step (its id): {id: {note number}}. A tied note carries on into the same
+    note where it ends (or up to a step later), in the next pattern or scene too, so that one isn't struck again. Parts
+    whose track is muted hold nothing"""
+    into = {}
+    all_parts(pr, lambda parts: tie_run(pr, parts, into) or parts)
+    return into
+
+
+def tie_run(pr, parts, into):
+    """tied_notes for parts played one after another, round and round"""
+    runs = [[chain_sequence(pr.ncs, t, a, b, lambda s: None) for t, (a, b) in enumerate(chains)] for chains, *_ in parts]
+    for t in range(4):
+        held, at = {}, 0.0                       # held: note -> where its tie ends
+        for i in list(range(len(parts))) * 2:    # (the song goes round)
+            span = max(len(s) * SYNC_16THS[r] for s, r in runs[i]) or 16
+            dur = math.ceil(span / 16.0) * 16 if len(parts) > 1 else span
+            seq, rate = runs[i][t]
+            k16 = SYNC_16THS[rate]
+            if parts[i][1] >> t & 1:
+                held = {}
+            elif seq:
+                for m in range(int(math.ceil(dur / k16 - 1e-9))):
+                    s = seq[m % len(seq)]
+                    if s is None or not s.assigned_note_mask:
+                        continue
+                    on = [n for k, n in enumerate(s.notes) if s.assigned_note_mask >> k & 1 and n.note_number > 0]
+                    for n in sorted(on, key=lambda n: n.delay):
+                        pos = at + (m + n.delay / 6.0) * k16
+                        end = held.pop(n.note_number, None)
+                        if end is not None and end - 0.01 < pos < end + k16 - 0.01:
+                            into.setdefault(id(s), set()).add(n.note_number)
+                        if n.gate & 0x80:
+                            held[n.note_number] = pos + (n.gate & 0x7F) / 6.0 * k16
+            at += dur
+
+
+def synth_events(seq, scale16, root, stats, nsteps, tied):
+    """a synth / MIDI track's run of steps (each scale16 MiniTraxFM steps long; nsteps of those in all) as MiniTraxFM
+    steps. A Circuit step's notes each have a micro-step of their own: those at the same one go together"""
     evs = {}
     for i, s in enumerate(seq):
         if s is None or not s.assigned_note_mask:
             continue
-        notes = [n for k, n in enumerate(s.notes) if s.assigned_note_mask >> k & 1 and n.note_number > 0]
-        if not notes:
-            continue
-        delay = min(n.delay for n in notes)
-        pos = (i * 24 + delay * 4) * scale16
-        ev, nud = place(evs, pos, nsteps)
-        if not ev.notes:
-            ev.nudge = nud
-        elif nud != ev.nudge:            # (a late note of the step before meets this step's: one nudge a step, the
-            stats["timing_merged"] += 1   # notes on the grid keep theirs)
-            if nud == 0:
-                ev.nudge = 0
-        kept = keep4(notes, root)
-        stats["notes_dropped"] += len(set(max(1, min(127, n.note_number - 12 + root)) for n in notes)) - len(kept)
-        for m in kept:
-            if m in ev.notes:
-                continue
-            if len(ev.notes) < SN:
-                ev.notes.append(m)
-            else:
-                stats["notes_dropped"] += 1
-        ev.vel = max(ev.vel, max(n.velocity for n in notes))
-        gate = max(n.gate & 0x7F for n in notes) + (6 if any(n.gate & 0x80 for n in notes) else 0)
-        ev.len = max(ev.len, len_code(gate * 4.0 / 6.0 * scale16))
-        ev.cond = prob_cond(s.probability)
+        at = {}
+        for k, n in enumerate(s.notes):
+            if s.assigned_note_mask >> k & 1 and n.note_number > 0:
+                at.setdefault(n.delay, []).append(n)
+        for delay, notes in sorted(at.items()):
+            ev, nud = place(evs, (i * 24 + delay * 4) * scale16, nsteps)
+            if not ev.notes:
+                ev.nudge = nud
+            elif nud != ev.nudge:        # (notes of two times on one step: one nudge a step, those on the grid keep
+                stats["timing_merged"] += len(notes)   # theirs)
+                if nud == 0:
+                    ev.nudge = 0
+            kept = keep4(notes, root)
+            stats["notes_dropped"] += len(set(max(1, min(127, n.note_number - 12 + root)) for n in notes)) - len(kept)
+            for m in kept:
+                if m in ev.notes:
+                    continue
+                if len(ev.notes) < SN:
+                    ev.notes.append(m)
+                else:
+                    stats["notes_dropped"] += 1
+            for n in notes:
+                m = max(1, min(127, n.note_number - 12 + root))
+                if n.note_number in tied.get(id(s), ()) and m in ev.notes and m not in ev.ties:
+                    ev.ties.append(m)
+            ev.vel = max(ev.vel, max(n.velocity for n in notes))
+            gate = max(n.gate & 0x7F for n in notes) + (6 if any(n.gate & 0x80 for n in notes) else 0)
+            ev.len = max(ev.len, len_code(gate * 4.0 / 6.0 * scale16))
+            ev.cond = prob_cond(s.probability)
     return evs
 
 
+EVEN_ROLLS = {(0, 3): 2, (0, 2, 4): 3, (0, 1, 2, 3, 4, 5): 6}     # the micro-steps a multiply trick plays as they are
+
+
 def drum_events(seq, scale16, key_of, stats, nsteps):
+    """a drum track's run of steps (as synth_events'). A step's roll is the multiply trick where a step is as long as the
+    Circuit's; on a finer grid each of its hits has a step"""
     evs = {}
+    hits = []                            # (micro-step, step, the hits it stands for)
+    for i, s in enumerate(seq):
+        if s is None or not s.active:
+            continue
+        bits = [b for b in range(6) if (s.micro_hits & 0x3F or 1) >> b & 1]
+        hits += [(bits[0], i, bits)] if scale16 <= 1 else [(b, i, [b]) for b in bits]
     # the hits on the grid first, then the late ones around them (a late hit never takes a step's own hit's place)
-    order = sorted((i for i, s in enumerate(seq) if s is not None and s.active),
-                   key=lambda i: ((seq[i].micro_hits & 0x3F or 1) & 1 == 0, i))
-    for i in order:
+    for first, i, bits in sorted(hits, key=lambda h: (h[0] != 0, h[1], h[0])):
         s = seq[i]
-        mask = s.micro_hits & 0x3F or 1
-        bits = [b for b in range(6) if mask >> b & 1]
-        pos = int(round((i * 24 + bits[0] * 4) * scale16))
+        key = key_of(s.play)
+        if not key:
+            stats["hits_silent"] += 1
+            continue
+        pos = int(round((i * 24 + first * 4) * scale16))
         ev, nud = place(evs, pos, nsteps)
         if ev.key:                       # the next step has its own hit: this late one as late as its own step allows
             st0 = int(math.floor(pos / 24.0)) % nsteps
@@ -218,21 +295,43 @@ def drum_events(seq, scale16, key_of, stats, nsteps):
             else:
                 stats["hits_merged"] += 1
                 continue
-        key = key_of(s.drum_choice)
-        if not key:
-            stats["hits_silent"] += 1
-            if not ev.notes and not ev.key:
-                evs.pop(next(k for k, v in evs.items() if v is ev))
-            continue
         ev.key = key
         ev.vel = max(1, s.velocity)
         ev.nudge = nud
         ev.cond = prob_cond(s.probability)
         if len(bits) > 1:
             ev.comp, ev.cval = SC_MULTIPLY, min(8, len(bits) - 1)
-            if len(bits) not in (2, 3, 6) or bits[0]:
+            if tuple(bits) not in EVEN_ROLLS:
                 stats["rolls_approx"] += 1
     return evs
+
+
+GRIDS = ((4.0, TS_4), (2.0, TS_2), (1.0, TS_1), (0.5, TS_HALF))   # a MiniTraxFM step's sixteenths, and its scale
+MISTIMED = ("timing_merged", "hits_early", "hits_merged", "rolls_approx")
+
+
+def grid_events(t, seq, k16, coarsest, n16, root, key_maps, stats):
+    """a run of steps, each k16 sixteenths, in a pattern n16 sixteenths long: (steps, scale, events) on the coarsest grid
+    that gives every note and hit its own time (a MiniTraxFM step has one time, a Circuit step six micro-steps); and
+    whether it plays straight (swing moves a sixteenth's steps; an eighth's or longer, and what lies between, stay)"""
+    best = None
+    for g, scale in GRIDS:
+        nst = int(math.ceil(n16 / g - 1e-9))
+        if g > coarsest or nst > NSTEP:
+            continue
+        st = collections.Counter()
+        evs = events_for(t, seq, k16 / g, root, key_maps, st, max(1, nst))
+        if scale == TS_HALF:             # (the firmware halves a nudge there)
+            for e in evs.values():
+                e.nudge = max(-12, min(12, 2 * e.nudge))
+        bad = sum(st[k] for k in MISTIMED)
+        if best is None or bad < best[0]:
+            best = (bad, max(1, nst), scale, evs, st)
+        if not bad:
+            break
+    for k, v in best[4].items():
+        stats[k] += v
+    return best[1:4] + (k16 >= 2,)
 
 
 # ------------------------------------------------------------------------------------------------- the layout ---
@@ -242,15 +341,16 @@ class Layout:
 
     def __init__(self, rep):
         self.rep = rep
-        self.pats = [[] for _ in range(8)]          # per track: (len, scale, evs) in slot order
+        self.pats = [[] for _ in range(8)]          # per track: (len, scale, evs, straight) in slot order
         self.keys = [{} for _ in range(8)]          # per track: pattern content hash -> slot
-        self.scenes = []                            # tuples of 8 slots (0-based)
+        self.scenes = {}                            # its number (from 0): (8 slots (0-based), the tracks muted (bits))
         self.song = []                              # (scene index, bars)
         self.full = set()
 
-    def pattern(self, t, length, scale, evs):
-        h = (length, scale, tuple(sorted((k, tuple(e.notes), e.vel, e.len, e.nudge, e.cond, e.key, e.comp, e.cval)
-                                         for k, e in evs.items())))
+    def pattern(self, t, length, scale, evs, straight=False):
+        """the slot of a track's pattern, one it has already when it is the same (straight: the swing leaves it alone)"""
+        h = (length, scale, straight, tuple(sorted((k, tuple(e.notes), e.vel, e.len, e.nudge, e.cond, e.key, e.comp, e.cval,
+                                                    tuple(e.ties)) for k, e in evs.items())))
         if h in self.keys[t]:
             return self.keys[t][h]
         if len(self.pats[t]) >= NPATT:
@@ -258,24 +358,30 @@ class Layout:
                 self.rep(f"  ! {TRACK_NAMES[t]}: more than {NPATT} different patterns; the rest replay pattern 8")
                 self.full.add(t)
             return NPATT - 1
-        self.pats[t].append((length, scale, evs))
+        self.pats[t].append((length, scale, evs, straight))
         self.keys[t][h] = len(self.pats[t]) - 1
         return self.keys[t][h]
 
-    def scene(self, slots, bars):
-        slots = tuple(slots)
-        if slots in self.scenes:
-            i = self.scenes.index(slots)
-        elif len(self.scenes) < NSCENE:
-            self.scenes.append(slots)
-            i = len(self.scenes) - 1
+    def scene(self, part, slots, bars, first):
+        """a scene of the project under its own number, or (first False) more of a long one, in 17 to 32; the chain's go in the song"""
+        _, mute, number, extra = part
+        if first:
+            at = number or 0
         else:
-            self.rep(f"  ! more than {NSCENE} scenes: the song stops early")
-            return False
+            free = 1 if number is None else 16
+            at = next((k for k, sc in self.scenes.items() if k >= free and sc == (tuple(slots), mute)),
+                      max([free] + [k + 1 for k in self.scenes]))
+            if at >= NSCENE:
+                self.rep(f"  ! scene {(number or 0) + 1} is too long for the scenes left: its end is missing")
+                return False
+            self.rep(f"  ! scene {(number or 0) + 1} is longer than a pattern can be: more of it in scene {at + 1}")
+        self.scenes[at] = (tuple(slots), mute)
+        if extra:
+            return True
         if len(self.song) >= NSONG:
-            self.rep(f"  ! the song is longer than {NSONG} parts: cut there")
+            self.rep(f"  ! the scene chain is longer than {NSONG} parts: cut there")
             return False
-        self.song.append((i, max(1, min(64, bars))))
+        self.song.append((at, max(1, min(64, bars))))
         return True
 
 
@@ -289,10 +395,12 @@ def build_layout(pr, key_maps, rep, stats):
             warned.add(s)
             rep(f"  ~ {s}")
 
-    parts = song_part_chains(ncs)
     lay = Layout(rep)
-    for chains in parts:
+    key_maps = [*key_maps, tied_notes(pr)]           # (after the four drum tracks' maps)
+    for part, drum in zip(all_parts(pr), drum_parts(pr)):
+        chains = part[0]
         seqs = [chain_sequence(ncs, t, a, b, warn) for t, (a, b) in enumerate(chains)]
+        seqs = seqs[:4] + [(steps, seqs[4 + d][1]) for d, steps in enumerate(drum)]
         dur16 = [len(s) * SYNC_16THS[r] for s, r in seqs]
         span = max(dur16) if dur16 else 16
         fits = all(len(s) <= NSTEP for s, _ in seqs)
@@ -301,17 +409,18 @@ def build_layout(pr, key_maps, rep, stats):
             for t, (s, r) in enumerate(seqs):
                 if r in (0, 2, 4, 6):
                     warn(f"{TRACK_NAMES[t]}: triplet rate {SYNC_NAME[r]} played straight")
-                evs = events_for(t, s, 1.0, root, key_maps, stats, len(s))
-                slots.append(lay.pattern(t, max(1, len(s)), SYNC_SCALE[r], evs))
-            if not lay.scene(slots, int(math.ceil(span / 16.0))):
-                break
+                    evs = events_for(t, s, 1.0, root, key_maps, stats, max(1, len(s)))
+                    slots.append(lay.pattern(t, max(1, len(s)), SYNC_SCALE[r], evs))
+                    continue
+                k16 = SYNC_16THS[r]
+                slots.append(lay.pattern(t, *grid_events(t, s, k16, k16, max(1, len(s)) * k16, root, key_maps, stats)))
+            lay.scene(part, slots, int(math.ceil(span / 16.0)), True)
         else:
-            # longer than 64 steps: everything on a sixteenth grid in 4-bar blocks, each track looping its own run
+            # longer than a pattern can be: everything on a sixteenth grid in 4-bar blocks, each track looping its own run
             blocks = int(math.ceil(span / 64.0))
             for t, (s, r) in enumerate(seqs):
                 if r not in (1, 3, 5, 7):
                     warn(f"{TRACK_NAMES[t]}: rate {SYNC_NAME[r]} in a long chain set on sixteenths")
-            ok = True
             for bk in range(blocks):
                 n16 = int(min(64, math.ceil(span - bk * 64)))
                 slots = []
@@ -325,21 +434,17 @@ def build_layout(pr, key_maps, rep, stats):
                     m0 = int(math.ceil(bk * 64 / k16 - 1e-9))
                     m1 = int(math.ceil((bk * 64 + n16) / k16 - 1e-9))
                     sub = [s[m % len(s)] for m in range(m0, m1)]
-                    evs = events_for(t, sub, k16, root, key_maps, stats, n16)
-                    slots.append(lay.pattern(t, n16, TS_1, evs))
-                if not lay.scene(slots, int(math.ceil(n16 / 16.0))):
-                    ok = False
+                    slots.append(lay.pattern(t, *grid_events(t, sub, k16, 1.0, n16, root, key_maps, stats)))
+                if not lay.scene(part, slots, int(math.ceil(n16 / 16.0)), not bk):
                     break
-            if not ok:
-                break
     return lay
 
 
 def events_for(t, seq, scale16, root, key_maps, stats, nsteps):
     if t < 4:
-        return synth_events(seq, scale16, root, stats, max(1, nsteps))
+        return synth_events(seq, scale16, root, stats, max(1, nsteps), key_maps[4])
     km = key_maps[t - 4]
-    return drum_events(seq, scale16, lambda c: km.get(c, 0), stats, max(1, nsteps))
+    return drum_events(seq, scale16, lambda p: km.get(p, 0), stats, max(1, nsteps))
 
 
 # ---------------------------------------------------------------------------------------------------- samples ---
@@ -357,59 +462,216 @@ def trim(frames, rate):
     return out
 
 
-def song_part_chains(ncs):
-    """the Circuit's parts in playing order (each scene of the scene chain, or the pattern chains alone): 8 chains each"""
-    stored = [i for i, s in enumerate(ncs.scenes) if s.header and s.header[0]]
+def scene_parts(pr, order):
+    return [([(pr.ncs.scenes[i].track_chains[t].start, pr.ncs.scenes[i].track_chains[t].end) for t in range(8)],
+             pr.scene_mute(i), i, False) for i in order]
+
+
+def stored_scenes(pr):
+    return [i for i in range(len(pr.ncs.scenes)) if pr.scene_saved(i)]
+
+
+def song_part_scenes(pr):
+    """the Circuit's parts in playing order (each scene of the scene chain, or the pattern chains alone): 8 chains each,
+    the tracks muted in it (bits), its scene's number (None: no scenes) and False (all_parts)"""
+    ncs, stored = pr.ncs, stored_scenes(pr)
     if stored:
         a, b = ncs.scene_chain.start, ncs.scene_chain.end
         if b < a:
             a, b = b, a
-        order = [i for i in range(a, b + 1) if i in stored] or stored[:1]
-        return [[(ncs.scenes[i].track_chains[t].start, ncs.scenes[i].track_chains[t].end) for t in range(8)]
-                for i in order]
-    return [[(c.start, c.end) for c in ncs.pattern_chains]]
+        return scene_parts(pr, [i for i in range(a, b + 1) if i in stored] or stored[:1])
+    return [([(c.start, c.end) for c in ncs.pattern_chains], 0, None, False)]
+
+
+def all_parts(pr, run=lambda parts: parts):
+    """every scene the project stores: the chain's (song_part_scenes), then the others, their last item True. What goes on from
+    one part into the next (a tie, a held knob) is worked out in the order they play by run(parts), one result a part: the
+    chain, and for the others all the scenes left to right"""
+    chain, stored = song_part_scenes(pr), stored_scenes(pr)
+    has = {p[2] for p in chain}
+    line = [(*p[:3], p[2] not in has) for p in scene_parts(pr, stored)]
+    more = [x for x, p in zip(run(line), line) if p[3]] if any(p[3] for p in line) else []
+    return [*run(chain), *more]
+
+
+def drum_rate(pitch):
+    """a drum's Pitch knob (0..127, 64 as recorded) as a playback speed: straight in the value, as measured on a
+    Circuit Tracks to 0.1 % (RosettaGM, circuit-tracks-file-formats.md, "Drum knobs, measured")"""
+    return 0.25 + 0.75 * max(0, min(127, pitch)) / 64.0
+
+
+def drum_semis(pitch):
+    return 12.0 * math.log2(drum_rate(pitch))
+
+
+# a drum's Decay knob: seconds to fall 30 dB, measured the same way up to 88; from there on RosettaGM's estimate
+DECAY_S = ((0, .062), (8, .083), (16, .106), (24, .148), (32, .188), (40, .257), (48, .337), (56, .444), (64, .61),
+           (72, .778), (80, 1.078), (88, 1.381), (96, 1.8), (126, 4.9))
+
+
+def key_decay(decay):
+    """a drum's Decay knob as a kit key's (its fall to -60 dB: 1 ms x 2^(v x 13.29 / 127); 127 none)"""
+    if decay >= 127:
+        return 127
+    for (a, x), (b, y) in zip(DECAY_S, DECAY_S[1:]):
+        if decay <= b:
+            secs = x * (y / x) ** ((decay - a) / float(b - a))
+            break
+    return max(1, min(126, int(round(127.0 / 13.2877124 * math.log2(2000.0 * secs)))))
+
+
+def drum_parts(pr):
+    """the song's parts, each the four drum tracks' steps with what every hit plays: step.play, (sample slot, Pitch,
+    Decay). A recorded knob move holds until the next one, across steps, patterns and scenes, as on the Circuit"""
+    return all_parts(pr, lambda parts: drum_run(pr, parts))
+
+
+def drum_run(pr, parts):
+    """drum_parts for parts played one after another"""
+    ncs = pr.ncs
+    held = [{"pitch": c.pitch, "decay": c.decay} for c in ncs.drum_configs[:4]]
+    out = []
+    for chains, mute, *_ in parts:
+        seqs = [chain_sequence(ncs, t, a, b, lambda x: None) for t, (a, b) in enumerate(chains)]
+        span = max(len(sq) * SYNC_16THS[r] for sq, r in seqs) or 16
+        part = []
+        for d in range(4):
+            seq, rate = seqs[4 + d]
+            run = len(seq) * SYNC_16THS[rate]
+            steps = []
+            if mute >> (4 + d) & 1:              # (silent here, but its steps are laid out: as its knobs stand)
+                rounds, now = 1, dict(held[d])
+            else:                                # (a run that loops in the part: as its second time round)
+                rounds, now = 2 if 0 < run < span else 1, held[d]
+            for _ in range(rounds):
+                steps = []
+                for st in seq:
+                    st = copy.copy(st)
+                    mask = st.micro_hits & 0x3F or 1
+                    first = (mask & -mask).bit_length() - 1
+                    for at, name, v in st.locks:
+                        if at <= first:
+                            now[name] = v
+                    st.play = (pr.default_drums[d] if st.drum_choice == 0xFF else st.drum_choice, now["pitch"], now["decay"])
+                    for at, name, v in st.locks:
+                        now[name] = v
+                    steps.append(st)
+            part.append(steps)
+        out.append(part)
+    return out
+
+
+def drum_plays(pr, d, parts=None):
+    """drum track d's (slot, Pitch, Decay) -> hits in the scenes"""
+    n = {}
+    for part in parts or drum_parts(pr):
+        for st in part[d]:
+            if st.active:
+                n[st.play] = n.get(st.play, 0) + 1
+    return n
+
+
+def fine_tunes(projects):
+    """sample slot -> the part of a semitone its Pitch asks for past a whole one (-0.5..0.5), at the pitch most of its
+    hits have: a kit key tunes in whole semitones, so the bank's copy of the sample is made that much off"""
+    n = {}
+    for pr in projects:
+        parts = drum_parts(pr)
+        for d in range(4):
+            for (slot, pitch, _), k in drum_plays(pr, d, parts).items():
+                n.setdefault(slot, {})
+                n[slot][pitch] = n[slot].get(pitch, 0) + k
+    out = {}
+    for slot, by in n.items():
+        st = drum_semis(max(by, key=lambda p: (by[p], -abs(p - 64))))
+        out[slot] = st - round(st)
+    return out
 
 
 def audible_seconds(projects):
-    """sample slot -> the longest it is ever heard: a drum track plays one hit at a time (the next cuts it), so a hit
+    """sample slot -> the longest it is ever heard, in seconds of the sample itself (one pitched up runs through more of
+    it): a drum track plays one hit at a time (the next cuts it), so a hit
     lasts at most until the track's next hit. Over each project's song (twice round, so the wrap counts too); a sample
     whose track plays nothing after it (a single hit in a song that stops) gets None: all of it"""
     longest = {}
     for pr in projects:
         ncs = pr.ncs
         ms16 = 60000.0 / max(40, min(240, ncs.timing.tempo)) / 4.0
-        parts = song_part_chains(ncs)
-        for d in range(4):
+        rounds = []
+        all_parts(pr, lambda parts: rounds.append((parts, drum_run(pr, parts))) or parts)
+        for d, (parts, drums) in ((d, x) for d in range(4) for x in rounds):
             t = 4 + d
-            default = pr.default_drums[d]
-            hits = []                    # (ms, slot)
+            hits = []                    # (ms, slot, speed)
             at16 = 0.0
             for rnd in range(2):
-                for chains in parts:
+                for (chains, mute, *_), drum in zip(parts, drums):
                     seqs = [chain_sequence(ncs, k, a, b, lambda x: None) for k, (a, b) in enumerate(chains)]
                     span = max(len(sq) * SYNC_16THS[r] for sq, r in seqs) or 16
                     part16 = math.ceil(span / 16.0) * 16 if len(parts) > 1 else span
-                    seq, rate = seqs[t]
+                    seq, rate = drum[d], seqs[t][1]
                     k16 = SYNC_16THS[rate]
                     m = 0
-                    while seq and m * k16 < part16:
+                    while seq and not mute >> t & 1 and m * k16 < part16:
                         st = seq[m % len(seq)]
                         if st.active:
                             mask = st.micro_hits & 0x3F or 1
                             bits = [x for x in range(6) if mask >> x & 1]
-                            slot = default if st.drum_choice == 0xFF else st.drum_choice
                             for b in bits:       # (a roll's every hit cuts the one before)
-                                hits.append(((at16 + (m + b / 6.0) * k16) * ms16, slot))
+                                hits.append(((at16 + (m + b / 6.0) * k16) * ms16, st.play[0], drum_rate(st.play[1])))
                         m += 1
                     at16 += part16
             hits.sort()
-            for i, (ms, slot) in enumerate(hits[:len(hits) // 2 + 1] if hits else []):
+            for i, (ms, slot, speed) in enumerate(hits[:len(hits) // 2 + 1] if hits else []):
                 nxt = hits[i + 1][0] if i + 1 < len(hits) else None
-                gap = None if nxt is None else (nxt - ms) / 1000.0
+                gap = None if nxt is None else (nxt - ms) / 1000.0 * speed
                 if slot in longest and longest[slot] is None:
                     continue
                 longest[slot] = None if gap is None else max(longest.get(slot) or 0.0, gap)
     return longest
+
+
+def repeat_samples(pack, projects, specs, rep):
+    """--repeat NAME=BARS[:LETTERS]: a long sample that says the same thing every BARS bars kept as its parts, each hit
+    again in its turn, so the bank holds a phrase once. LETTERS: the part each turn plays (AAAB: the first three turns
+    the first part, the fourth the second letter's own, the turn it first stands at); all A when left out. Its hits
+    alone are followed (a part's hit on a step that holds another is left out: that one cuts the sample anyway)"""
+    for spec in specs:
+        name, _, how = spec.rpartition("=")
+        bars, _, letters = how.partition(":")
+        slot = next((i for i, n in enumerate(pack.sample_names) if n == name), None)
+        s = pack.sample(slot) if slot is not None else None
+        if s is None or not bars.replace(".", "", 1).isdigit():
+            sys.exit(f"ct2mtx: --repeat {spec}: no sample {name!r} in the pack, or no number of bars")
+        tempo = max(40, min(240, projects[0].ncs.timing.tempo))
+        n = int(round(float(bars) * 240.0 / tempo * s.rate))
+        turns = int(math.ceil(len(s.frames) / float(n) - 0.05))
+        letters = (letters or "A" * turns)[:turns]
+        part = {}
+        for i, c in enumerate(letters):
+            if c not in part:
+                fr, fade = list(s.frames[i * n:(i + 1) * n]), int(0.005 * s.rate)
+                for j in range(min(fade, len(fr))):
+                    fr[len(fr) - 1 - j] *= j / float(fade)
+                part[c] = len(pack.sample_names)
+                pack.sample_names.append(f"{name[:8]} {i + 1}")
+                pack._samples[part[c]] = ctpack.Sample(slot=part[c], name=name, rate=s.rate, frames=fr)
+        for pr in projects:
+            for d in range(4):
+                for pat in circuit_track_patterns(pr.ncs, 4 + d):
+                    k16 = SYNC_16THS.get(pat.settings.sync_rate, 1.0)
+                    step = float(bars) * 16.0 / k16
+                    hits = [i for i, st in enumerate(pat.steps) if st.active and
+                            (pr.default_drums[d] if st.drum_choice == 0xFF else st.drum_choice) == slot]
+                    for h in hits:
+                        for i, c in enumerate(letters):
+                            at = h + i * step
+                            if at != int(at) or at >= len(pat.steps) or (i and pat.steps[int(at)].active):
+                                break
+                            to, of = pat.steps[int(at)], pat.steps[h]
+                            to.active, to.velocity, to.probability = True, of.velocity, of.probability
+                            to.micro_hits, to.drum_choice = 1, part[c]
+        rep(f"  = {name}: {len(s.frames) / s.rate:.1f} s that repeats every {float(bars):g} bars, kept as "
+            f"{len(part)} part{'s' if len(part) != 1 else ''} of {n / s.rate:.2f} s, hit again each time ({letters})")
 
 
 def used_samples(projects):
@@ -431,22 +693,43 @@ BANK_MARGIN = 6 * 1024                   # the bank's layout (a sample's checkpo
 #                                          than sample_bytes adds up: room kept for it
 
 
-def plan_bank(pack, projects, max_len, alt, rep, fill=False, budget_cut=0):
-    """which samples go in the bank: [(name, frames at RATE, source)], slot -> bank index (None: silent)"""
+def sample_rates(pack, specs):
+    """--rate NAME=HZ: sample name -> the rate its bank copy is kept at"""
+    rates = {}
+    for spec in specs or []:
+        name, _, hz = spec.rpartition("=")
+        if name not in pack.sample_names or not hz.isdigit() or int(hz) not in sio.RATES:
+            sys.exit(f"ct2mtx: --rate {spec}: no sample {name!r} in the pack, or not one of "
+                     f"{', '.join(map(str, sio.RATES))}")
+        rates[name] = int(hz)
+    return rates
+
+
+def plan_bank(pack, projects, max_len, alt, rep, fill=False, budget_cut=0, rates=None):
+    """which samples go in the bank: [(name, frames, source, rate)], slot -> bank index (None: silent). rates: those
+    of the samples not kept at RATE, by name (sample_rates)"""
     use = used_samples(projects)
     heard = audible_seconds(projects)
+    _fine.clear()
+    _fine.update(fine_tunes(projects))
     entries, slot_to = [], {}
     pool_index = {}
     budget = sio.BANK_MAX_DATA - BANK_MARGIN - budget_cut
     used_bytes = 0
     rep("Samples")
     cands, longs = [], []
+
+    def kept(slot, s, frames):
+        """the bank copy's frames and rate"""
+        rate = (rates or {}).get(s.name, RATE)
+        return sio.resample(frames, s.rate, rate / 2 ** (_fine.get(slot, 0.0) / 12.0)), rate
+
     cut_notes = {}
     for slot, hits in sorted(use.items(), key=lambda kv: -kv[1]):
         s = pack.sample(slot)
         name = (pack.sample_names[slot] if slot < len(pack.sample_names) else "") or f"slot {slot + 1}"
         if s is None:
-            cands.append((slot, hits, name, None, "an empty slot in the pack: silent on the Circuit too"))
+            cands.append((slot, hits, name, None, RATE, "an empty slot in the pack: silent on the Circuit too"))
             continue
         frames = trim(list(s.frames), s.rate)
         full = len(frames) / float(s.rate)
@@ -460,13 +743,16 @@ def plan_bank(pack, projects, max_len, alt, rep, fill=False, budget_cut=0):
         secs = len(frames) / float(s.rate)
         if secs > max_len:
             if fill:                     # (--fill: a second pass, once the short ones are in)
-                longs.append((slot, hits, name, frames, s.rate, secs))
+                longs.append((slot, hits, name, *kept(slot, s, frames), f"{secs:.1f} s"))
             else:
-                cands.append((slot, hits, name, None, f"{secs:.1f} s, longer than {max_len:g} s"))
+                cands.append((slot, hits, name, None, RATE, f"{secs:.1f} s, longer than {max_len:g} s"))
             continue
-        cands.append((slot, hits, name, sio.resample(frames, s.rate, RATE), ""))
-    for slot, hits, name, frames, rate, secs in longs:
-        cands.append((slot, hits, name, sio.resample(frames, rate, RATE), f"{secs:.1f} s"))
+        cands.append((slot, hits, name, *kept(slot, s, frames), ""))
+    cands += longs
+    chain = {play[0] for pr in projects for d in range(4) for play in drum_plays(pr, d, drum_parts(pr)[:len(song_part_scenes(pr))])}
+    late = {c[0] for c in longs}
+    # (what only scenes outside the chain play goes after the others; a track's own sample that no step plays: only if there is room)
+    cands.sort(key=lambda c: (not c[1], c[0] not in chain, c[0] in late))
 
     def add_alt(slot, name, why):
         nonlocal used_bytes
@@ -482,13 +768,13 @@ def plan_bank(pack, projects, max_len, alt, rep, fill=False, budget_cut=0):
                 slot_to[slot] = None
                 rep(f"  - {name}: left out ({why}); no room for an alternate either")
                 return
-            entries.append((f"alt {cat}"[:11], frames, "pool"))
+            entries.append((f"alt {cat}"[:11], frames, "pool", RATE))
             used_bytes += nb
             pool_index[cat] = len(entries) - 1
         slot_to[slot] = pool_index[cat]
         rep(f"  ~ {name}: {why}; the pool's {cat} plays instead")
 
-    for slot, hits, name, frames, why in cands:
+    for slot, hits, name, frames, rate, why in cands:
         if frames is None:
             add_alt(slot, name, why)
             continue
@@ -496,13 +782,13 @@ def plan_bank(pack, projects, max_len, alt, rep, fill=False, budget_cut=0):
         if used_bytes + nb > budget or len(entries) >= sio.BANK_N:
             add_alt(slot, name, (why + ", " if why else "") + "no room left in the bank")
             continue
-        entries.append((name[:11].lower(), frames, f"slot {slot + 1}"))
+        entries.append((name[:11].lower(), frames, f"slot {slot + 1}", rate))
         used_bytes += nb
         slot_to[slot] = len(entries) - 1
         cut = cut_notes.get(slot)
-        rep(f"  + {name}: {len(frames) / RATE:.2f} s, {hits} hit{'s' if hits != 1 else ''}"
+        rep(f"  + {name}: {len(frames) / rate:.2f} s, {hits} hit{'s' if hits != 1 else ''}"
             + (f" (of {cut[0]:.1f} s: never heard past {cut[1]:.2f} s, the track's next hit cuts it)" if cut else "")
-            + (" (long: kept by --fill)" if why else ""))
+            + (" (long: kept by --fill)" if why else "") + (f" (at {rate} Hz)" if rate != RATE else ""))
     rep(f"  bank: {len(entries)} samples, {used_bytes / 1024:.1f} of {budget / 1024:.1f} KB "
         f"({used_bytes * 100 // budget} %)")
     rep()
@@ -510,20 +796,20 @@ def plan_bank(pack, projects, max_len, alt, rep, fill=False, budget_cut=0):
 
 
 def write_bank(entries, workdir):
-    """the bank's image (tools/loom_samples.py's build, every sample at 22050 Hz, no factory set) and each sample's
+    """the bank's image (tools/loom_samples.py's build, each sample at its own rate, no factory set) and each sample's
     peak (the build normalises them: the kit's key volume puts their level back)"""
     specs, peaks = [], []
-    for i, (name, frames, _) in enumerate(entries):
+    for i, (name, frames, _, rate) in enumerate(entries):
         peak = max(1e-6, max(abs(v) for v in frames))
         peaks.append(peak)
         path = os.path.join(workdir, f"s{i:02d}.wav")
         with wave.open(path, "wb") as w:
             w.setnchannels(1)
             w.setsampwidth(2)
-            w.setframerate(RATE)
+            w.setframerate(rate)
             w.writeframes(b"".join(struct.pack("<h", max(-32767, min(32767, int(v / peak * 30000)))) for v in frames))
         safe = "".join(c if c.isalnum() or c in " -" else " " for c in name).strip() or f"s{i}"
-        specs.append(f"{safe}={path}%{RATE}")
+        specs.append(f"{safe}={path}%{rate}")
     if not specs:
         return ls.empty_bank(), peaks
     return ls.build(specs, rate=RATE, quiet=True, factory=False), peaks
@@ -537,14 +823,40 @@ def db_volume(gain):
     return max(0, min(127, int(round(76 + db * 127.0 / 50.0))))
 
 
+def fader(level):
+    """a Circuit mixer level as a track's LEVEL (its gain (v / 100)^3): the gain level / 100, as the drums' levels are
+    taken; as it was, a synth at 16 played 48 dB down beside drums at -16"""
+    return max(0, min(127, int(round(100.0 * (max(0, level) / 100.0) ** (1 / 3.0)))))
+
+
+# Synths against drums as on the Circuit (RosettaGM's calibration sets 7 and 7c, master compressor off: at the same mixer
+# level a full oscillator peaks 13.7 dB under a full-scale drum sample). Here the engine "circuit" came 5.2 dB over the
+# recordings' scale and a kit 1.6 dB under it, which also drove the loud songs into the limiter.
+SYNTH_GAIN, DRUM_GAIN = 10 ** (-5.2 / 20), 10 ** (1.6 / 20)
+
+
+def synth_velocity(pr, t):
+    """the velocity synth track t's notes mostly have (the median): what its patch's velocity settings are taken at"""
+    vs = sorted(n.velocity for pat in circuit_track_patterns(pr.ncs, t) for st in pat.steps if st.assigned_note_mask
+                for k, n in enumerate(st.notes) if st.assigned_note_mask >> k & 1 and n.velocity)
+    return vs[len(vs) // 2] if vs else 100
+
+
 def sound_lines(pr, slot_to, peaks, key_maps, rep):
     """the project's sounds and mix as host commands; fills key_maps (per drum track: sample choice -> key)"""
     out = []
     ncs = pr.ncs
     fx = ncs.fx
-    # synth 1 / 2: the project's own patches
+    # synth 1 / 2: the project's own patches, as they are (or, --knit, approximated on MiniTraxFM's own synth)
+    gains = [1.0] * 4
     for s in range(2):
-        v, notes = knitmap.to_knit(pr.patches[s])
+        if not KNIT:
+            name = knitmap.patch_name(pr.patches[s])
+            rep(f"  {TRACK_NAMES[s]}: {name}")
+            out += [f"param {s + 1} {p} {v}" for p, v in circuitpatch.params(pr.patches[s])]
+            out.append(f"mtname {s + 1} {name.lower().replace(' ', '_')[:11]}")
+            continue
+        v, notes, gains[s] = knitmap.to_knit(pr.patches[s], max(40, min(240, ncs.timing.tempo)), synth_velocity(pr, s))
         name = knitmap.patch_name(pr.patches[s])
         rep(f"  {TRACK_NAMES[s]}: {name}" + (f" (approximated: {'; '.join(notes)})" if notes else ""))
         for p, val in v.items():
@@ -568,49 +880,61 @@ def sound_lines(pr, slot_to, peaks, key_maps, rep):
     for t in range(4):
         lv = fx.mixer_levels[t] if t < len(fx.mixer_levels) else 100
         pn = fx.mixer_pans[t] if t < len(fx.mixer_pans) else 64
-        out += [f"param {t + 1} {TP.LEVEL} {max(0, min(127, lv))}", f"param {t + 1} {TP.PAN} {max(0, min(127, pn))}",
+        gain = gains[t] * (1 if KNIT else SYNTH_GAIN)
+        out += [f"param {t + 1} {TP.LEVEL} {fader(lv * gain)}", f"param {t + 1} {TP.PAN} {max(0, min(127, pn))}",
                 f"param {t + 1} {TP.SEND1} {fx.delay_sends[send_ix[t]] if not fx.fx_bypass else 0}",
-                f"param {t + 1} {TP.SEND2} {fx.reverb_sends[send_ix[t]] if not fx.fx_bypass else 0}"]
-    # drum 1-4: key 1 the track's sample, keys 2.. the flips its steps pick
+                f"param {t + 1} {TP.SEND2} {fxmap.reverb_send(fx, send_ix[t])}"]
+    # the project's reverb (FX II) and delay (FX I): the values it stores, as near as MiniTraxFM's come
+    size, decay, damp = fxmap.reverb(fx.reverb_type, fx.reverb_decay, fx.reverb_damping)
+    dly = fxmap.delay(fx.delay_time, fx.delay_sync, fx.delay_feedback, fx.delay_width, max(40, min(240, ncs.timing.tempo)))
+    out += [f"param {t + 1} {p} {v}" for t, ps in (
+        (AUX_FX2, ((TP.S1X1, RV_LUSH_S), (TP.CAMT, size), (TP.CTONE, decay), (TP.S1X2, damp))),
+        (AUX_FX1, ((TP.CAMT, dly[0]), (TP.CTONE, dly[1]), (TP.S1X1, dly[2]), (TP.S1X2, dly[3])))) for p, v in ps]
+    # drum 1-4: a key for each sample its hits play at each Pitch and Decay (the steps' flips, the recorded knob moves);
+    # key 1 the track's own sample, as most of its hits have it
+    parts = drum_parts(pr)
     for d in range(4):
         t = 4 + d
         cfg = ncs.drum_configs[d]
         default = pr.default_drums[d]
-        counts = {}
-        for pat in circuit_track_patterns(ncs, t):
-            for s in pat.steps:
-                if s.active and s.drum_choice != 0xFF:
-                    counts[s.drum_choice] = counts.get(s.drum_choice, 0) + 1
-        order = [default] + [c for c, _ in sorted(counts.items(), key=lambda kv: -kv[1]) if c != default]
-        km = {}
-        keys = []
-        for slot in order:
+        plays = drum_plays(pr, d, parts)
+        chain = drum_plays(pr, d, parts[:len(song_part_scenes(pr))])      # (what the chain plays first, if not all fit)
+        order = sorted(plays, key=lambda p: (p[0] != default, p not in chain, -plays[p], p))
+        if not order or order[0][0] != default:
+            order.insert(0, (default, cfg.pitch, cfg.decay))
+        order = order[:1] + sorted(order[1:], key=lambda p: (p not in chain, -plays[p], p))
+        km, keys = {}, []                       # keys: (bank sample, semitones, decay)
+        for play in order:
+            slot, pitch, decay = play
             b = slot_to.get(slot)
-            if b is None:
+            if b is None:                       # (a sample left out of the bank: its hits silent, as reported)
                 continue
-            if b in keys:                      # (two slots on one bank sample: an alternate shared)
-                km[slot] = keys.index(b) + 1
-                continue
-            if len(keys) >= NDRUM:
-                rep(f"  ! {TRACK_NAMES[t]}: more than {NDRUM} samples; the rest play key 1")
-                km[slot] = 1
-                continue
-            keys.append(b)
-            km[slot] = len(keys)
-        km[0xFF] = km.get(default, 0)           # (a sample left out of the bank: its hits silent, as reported)
+            key = (b, max(-24, min(24, int(round(drum_semis(pitch) - _fine.get(slot, 0.0))))), key_decay(decay))
+            if key in keys:                     # (two on one bank sample: an alternate shared, or a hair apart)
+                km[play] = keys.index(key) + 1
+            elif len(keys) < NDRUM:
+                keys.append(key)
+                km[play] = len(keys)
+            else:                               # the nearest of the same sample, else key 1
+                near = [k for k in keys if k[0] == b]
+                km[play] = keys.index(min(near, key=lambda k: abs(k[1] - key[1]))) + 1 if near else 1
+                rep(f"  ! {TRACK_NAMES[t]}: more than {NDRUM} sounds (samples, pitches): {plays.get(play, 0)} hits play "
+                    f"{'the nearest pitch' if near else 'key 1'}")
         key_maps[d] = km
-        lv = cfg.level / 100.0
-        for k, b in enumerate(keys):
+        lv = cfg.level / 100.0 * (1 if KNIT else DRUM_GAIN)
+        for k, (b, semis, decay) in enumerate(keys):
             vol = db_volume(lv * peaks[b])
             out += [f"param {t + 1} {tp_drum(k, DP.MODEL)} {DM_SAMPLE}",
                     f"param {t + 1} {tp_drum(k, DP.K1)} {NSMP_FACT_HOST + b}",
-                    f"param {t + 1} {tp_drum(k, DP.K2)} {max(0, min(127, cfg.pitch))}",
+                    f"param {t + 1} {tp_drum(k, DP.K2)} {64 + semis}",
                     f"param {t + 1} {tp_drum(k, DP.VOLUME)} {vol}",
                     f"param {t + 1} {tp_drum(k, DP.PAN)} {max(0, min(127, cfg.pan))}",
-                    f"param {t + 1} {tp_drum(k, DP.DECAY)} {max(1, min(127, cfg.decay))}",
-                    f"param {t + 1} {tp_drum(k, DP.MODE)} {PM_CHOKE1}",
-                    f"param {t + 1} {tp_drum(k, DP.SEND1)} {fx.delay_sends[2 + d] if not fx.fx_bypass else 0}",
-                    f"param {t + 1} {tp_drum(k, DP.SEND2)} {fx.reverb_sends[2 + d] if not fx.fx_bypass else 0}"]
+                    f"param {t + 1} {tp_drum(k, DP.DECAY)} {decay}",
+                    f"param {t + 1} {tp_drum(k, DP.MODE)} {PM_CHOKE1}"]
+        # its sends on every key, the ones without a sample too: FX's page shows the key with the most
+        for k in range(NDRUM):
+            out += [f"param {t + 1} {tp_drum(k, DP.SEND1)} {fx.delay_sends[2 + d] if not fx.fx_bypass else 0}",
+                    f"param {t + 1} {tp_drum(k, DP.SEND2)} {fxmap.reverb_send(fx, 2 + d)}"]
         if keys:
             nm = (pr_sample_name(d, default, slot_to) or TRACK_NAMES[t]).replace(" ", "_")[:11]
             out.append(f"mtname {t + 1} {nm}")
@@ -618,6 +942,7 @@ def sound_lines(pr, slot_to, peaks, key_maps, rep):
 
 
 _names = {}
+_fine = {}                               # sample slot -> the part of a semitone its bank copy is made off (fine_tunes)
 
 
 def pr_sample_name(d, slot, slot_to):
@@ -633,28 +958,36 @@ def project_script(pr, slot, slot_to, peaks, rep, stats):
     lines = ["mtclear", f"bpm {max(40, min(240, ncs.timing.tempo))}", "mtgroove 0"]
     lines += sound_lines(pr, slot_to, peaks, key_maps, rep)
     lay = build_layout(pr, key_maps, rep, stats)
+    patches = [knitmap.resolve(p) for p in pr.patches[:2]]
     swing = max(-99, min(99, int(round((ncs.timing.swing - 50) * 3.3))))
     for t in range(8):
-        for i, (length, scale, evs) in enumerate(lay.pats[t]):
-            lines.append(f"mtpat {t + 1} {i + 1} {length} {scale} 50 {swing}")
+        for i, (length, scale, evs, straight) in enumerate(lay.pats[t]):
+            lines.append(f"mtpat {t + 1} {i + 1} {length} {scale} 50 {0 if straight else swing}")
             for st in sorted(evs):
                 e = evs[st]
                 if t < 4:
                     if not e.notes:
                         continue
-                    lines.append(f"mtstep {t + 1} {i + 1} {st + 1} {e.len or 2} {e.vel or 100} {e.nudge} "
+                    vel = knitmap.note_velocity(patches[t], e.vel or 100) if KNIT and t < 2 else e.vel or 100
+                    lines.append(f"mtstep {t + 1} {i + 1} {st + 1} {e.len or 2} {vel} {e.nudge} "
                                  + " ".join(str(n) for n in e.notes))
+                    if e.ties:
+                        lines.append(f"mttie {t + 1} {i + 1} {st + 1} " + " ".join(str(n) for n in e.ties))
                 else:
                     lines.append(f"mtkit {t + 1} {i + 1} {st + 1} {e.key} {e.vel} {e.nudge} {e.comp} {e.cval}")
                 if e.cond:
                     lines.append(f"mtcond {t + 1} {i + 1} {st + 1} {e.cond}")
-    for i, sc in enumerate(lay.scenes):
-        lines.append(f"mtscene {i + 1} " + " ".join(str(p + 1) for p in sc))
+    if 0 not in lay.scenes:
+        lay.scenes[0] = ((0,) * 8, 0xFF)             # (the FM-1 always has a scene 1: silent)
+    for i, (slots, mute) in sorted(lay.scenes.items()):
+        lines.append(f"mtscene {i + 1} " + " ".join(str(p + 1) for p in slots) + (f" {mute}" if mute else ""))
     if len(lay.song) > 1:
         lines.append(f"mtsong {len(lay.song)} 1")
         for i, (sc, bars) in enumerate(lay.song):
             lines.append(f"mtslot {i + 1} {sc + 1} {bars}")
-    lines.append("mtstart 1")
+    lines.append(f"mtstart {lay.song[0][0] + 1}")
+    if lay.song[0][0]:
+        lines.append("wait 20")                      # (projsave keeps the scene the sequencer is on: it goes there in its own time)
     rep(f"  {sum(len(p) for p in lay.pats)} patterns, {len(lay.scenes)} scene{'s' if len(lay.scenes) != 1 else ''}"
         + (f", a song of {len(lay.song)} parts ({sum(b for _, b in lay.song)} bars)" if len(lay.song) > 1 else ""))
     rep()
@@ -664,6 +997,13 @@ def project_script(pr, slot, slot_to, peaks, rep, stats):
 def backup_with_samples(backup_path, bank, out_path):
     """the host's backup file with the bank appended as the "LSMP" section (fm1_backup.py's sections)"""
     data = open(backup_path, "rb").read()
+    at, blocks = 16, 0
+    for _ in range(struct.unpack_from("<H", data, 6)[0]):
+        obj, n = struct.unpack_from("<HH", data, at)
+        blocks += obj > 1 and 0 < n < 0xFFFF     # (1: the kits, a pair of sectors of their own)
+        at += 8 + (n if n != 0xFFFF else 0)
+    if blocks > POOL:
+        sys.exit(f"ct2mtx: these songs take {blocks} blocks of the FM-1's memory; a pack has {POOL}: leave one out (--projects)")
     sec = b"LSMP" + struct.pack("<I", len(bank)) + bank + struct.pack("<I", zlib.crc32(bank) & 0xFFFFFFFF)
     open(out_path, "wb").write(data + sec)
 
@@ -691,22 +1031,30 @@ def choose_projects(projects, spec, rep=lambda s="": None):
 def main(argv=None):
     ap = argparse.ArgumentParser(description="A Circuit Tracks pack for MiniTraxFM (FM-1)")
     ap.add_argument("pack")
-    ap.add_argument("-o", "--out", help="OUT.mtx (default: the pack's name beside it)")
-    ap.add_argument("--projects", help="pack project slots to convert, from 1 (up to 3), e.g. 1,4,9")
+    ap.add_argument("-o", "--out", help="OUT.mtxpack (default: the pack's name beside it)")
+    ap.add_argument("--projects", help="pack project slots to convert, from 1 (up to 8), e.g. 1,4,9")
     ap.add_argument("--max-len", type=float, default=1.5, help="longest sample kept, seconds (default 1.5)")
     ap.add_argument("--no-alt", action="store_true", help="no alternates from the pool for samples left out")
     ap.add_argument("--fill", action="store_true",
                     help="then keep samples longer than --max-len too while the bank has room (most played first)")
+    ap.add_argument("--repeat", action="append", metavar="NAME=BARS[:LETTERS]",
+                    help="a long sample that repeats itself every BARS bars: its parts kept once and hit again "
+                         "(\"Vocal=2:AAAB\": three times the first part, then the fourth's own)")
+    ap.add_argument("--rate", action="append", metavar="NAME=HZ",
+                    help=f"keep a sample at another rate than {RATE} Hz (16000: a quarter less room, for one with "
+                         "little above 7 kHz)")
+    ap.add_argument("--knit", action="store_true", help="Synth 1 and 2 approximated on MiniTraxFM's own synth, for "
+                                                        "firmware without the engine \"circuit\"")
     ap.add_argument("--wav", action="store_true", help="also render each project (8 bars) to OUT-N.wav")
     ap.add_argument("--keep", action="store_true", help="keep the host scripts beside the output")
     ap.add_argument("--sure", action="store_true", help=argparse.SUPPRESS)   # every step at 100 % (verify.py's)
     a = ap.parse_args(argv)
-    global SURE
-    SURE = a.sure
+    global SURE, KNIT
+    SURE, KNIT = a.sure, a.knit
     if not os.path.exists(HOST):
         sys.exit(f"ct2mtx: no host simulator at {HOST} (./build.sh --host first)")
     pack = ctpack.Pack(a.pack)
-    out = a.out or os.path.splitext(a.pack)[0] + ".mtx"
+    out = a.out or os.path.splitext(a.pack)[0] + ".mtxpack"
     rep = Report()
     rep(f"ct2mtx: {os.path.basename(a.pack)} (\"{pack.name}\") for MiniTraxFM")
     rep()
@@ -714,10 +1062,13 @@ def main(argv=None):
     for slot, e in errors:
         rep(f"! project {slot + 1} could not be read: {e}")
     chosen = choose_projects(projects, a.projects, rep)
+    if a.repeat:
+        repeat_samples(pack, chosen, a.repeat, rep)
+    rates = sample_rates(pack, a.rate)
     cut = 0
     while True:                          # (the bank's exact layout decides: past it, a little less room and again)
         trial = Report()
-        entries, slot_to = plan_bank(pack, chosen, a.max_len, not a.no_alt, trial, a.fill, cut)
+        entries, slot_to = plan_bank(pack, chosen, a.max_len, not a.no_alt, trial, a.fill, cut, rates)
         try:
             with tempfile.TemporaryDirectory() as wd:
                 write_bank(entries, wd)

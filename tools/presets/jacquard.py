@@ -19,9 +19,9 @@ P("vowel pad", "pad", "jacquard", knobs=dict(table=VOCAL, scan=40, bend=0, rippl
 P("glass keys", "keys", "jacquard", knobs=dict(table=GLASS, scan=50, bend=0, ripple=0), volume=106,
   amp=(0, 84, 30, 64), fenv=(0, 66, 10, 60), filter=("lp12", 92, 0, 84, 64), sends=(10, 25), genres=("lofi",))
 # the growl: the fold table scanned in sixteenths on a saw, the ladder under it, driven hard (drum and bass)
-P("growl", "bass", "jacquard", knobs=dict(table=FOLD, scan=30, bend=20, ripple=0), mode="mono", volume=100,
+P("growl", "bass", "jacquard", knobs=dict(table=FOLD, scan=30, bend=20, ripple=0), mode="mono", volume=86,
   amp=(0, 70, 120, 30), fenv=(0, 60, 40, 40), filter=("ladder", 74, 40, 84, 40),
-  lfo=("wave", 5, 110, "synth", 1, 3), char=("drive", 90, 80, 127), genres=("dnb",))
+  lfo=("wave", 5, 110, "synth", 1, 3), fx1=("drive", 90, 80, 127), genres=("dnb",))
 # the wobble: the shapes table swept sine to square in quarters, the filter following
 P("wobble", "bass", "jacquard", knobs=dict(table=SHAPES, scan=20, bend=0, ripple=0), mode="mono", volume=104,
   amp=(0, 70, 127, 30), fenv=(0, 64, 0, 40), filter=("lp24", 70, 20, 64, 40), lfo=("wave", 3, 110, "synth", 1, 1),
@@ -29,7 +29,7 @@ P("wobble", "bass", "jacquard", knobs=dict(table=SHAPES, scan=20, bend=0, ripple
 # an octave pad: the octaves table near its sine end, slow, tape
 P("octave pad", "pad", "jacquard", knobs=dict(table=OCTAVES, scan=45, bend=0, ripple=0), volume=100,
   amp=(90, 90, 120, 100), fenv=(0, 64, 0, 64), filter=("lp12", 82, 0, 64, 64), sends=(0, 45),
-  lfo=("wave", 18, 76, "filter free", 0, 1), char=("tape", 40, 60, 127), genres=("lofi",))
+  lfo=("wave", 18, 76, "filter free", 0, 1), fx1=("tape", 40, 60, 127), genres=("lofi",))
 # a spiral pad: the Fibonacci partials coming and going on a slow drift
 P("spiral pad", "pad", "jacquard", knobs=dict(table=SPIRAL, scan=50, bend=10, ripple=20), volume=96,
   amp=(96, 96, 120, 104), fenv=(0, 64, 0, 64), filter=("lp12", 80, 0, 64, 64), sends=(15, 50),
@@ -49,3 +49,17 @@ P("nasal lead", "lead", "jacquard", knobs=dict(table=NASAL, scan=50, bend=0, rip
 P("digi pluck", "pluck", "jacquard", knobs=dict(table=GRIT, scan=70, bend=30, ripple=40), volume=108,
   amp=(0, 66, 0, 52), fenv=(0, 54, 0, 50), filter=("lp12", 76, 10, 100, 64), sends=(35, 20),
   genres=("house", "garage"))
+
+# --- the mod envelopes (2026-11-28): the scan moved on every note, menv=((target, a, d, s, r, amount, loop), ..) ---
+# a scan pluck: each note starts far into the vocal table and falls back, a vowel said on every note
+P("scan pluck", "pluck", "jacquard", knobs=dict(table=VOCAL, scan=20, bend=0, ripple=0), volume=104,
+  amp=(0, 86, 0, 60), fenv=(0, 64, 0, 64), filter=("lp12", 90, 5, 64, 64), sends=(30, 20),
+  menv=(("scan", 0, 80, 0, 50, 110, False),), genres=("house", "synthpop"))
+# a morph pad: the spiral's partials climbing slowly through the scan as the note holds, the filter opening behind them
+P("morph pad", "pad", "jacquard", knobs=dict(table=SPIRAL, scan=15, bend=0, ripple=10), volume=98,
+  amp=(90, 90, 120, 100), fenv=(0, 64, 0, 64), filter=("lp12", 70, 0, 64, 64), sends=(0, 50),
+  menv=(("scan", 100, 110, 127, 96, 108, False), ("CUT", 96, 100, 127, 90, 88, False)), genres=("lofi", "synthpop"))
+# a loop scan: the chirp table scanned again and again while the key is held, a blip of pitch at the start
+P("loop scan", "lead", "jacquard", knobs=dict(table=CHIRP, scan=30, bend=0, ripple=0), mode="mono", volume=96,
+  amp=(0, 70, 120, 40), fenv=(0, 64, 0, 64), filter=("lp24", 84, 15, 64, 64), sends=(30, 10),
+  menv=(("scan", 30, 70, 0, 50, 112, True), ("pitch", 0, 44, 0, 30, 76, False)), genres=("dnb", "synthpop"))

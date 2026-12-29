@@ -1,0 +1,83 @@
+# MiniTraxFM 0.6: nothing is saved unless SAVE is held, then pressed again; any other key or a knob goes back; the FM-1's own
+# settings are kept by themselves and leave the project as saved
+wait 300
+tap HOME
+spin K1 21
+wait 50
+expect tempo 140
+expect dirty 1
+wait 6000
+expect dirty 1
+tap SAVE
+wait 50
+expect sv 3
+expect dirty 1
+wait 1700
+expect sv 0
+press SAVE
+wait 1000
+expect sv 1
+release SAVE
+wait 50
+expect sv 1
+# another key: back, and it does nothing else
+tap PLAY
+wait 50
+expect sv 0
+expect playing 0
+expect dirty 1
+press SAVE
+wait 1000
+release SAVE
+tapkey w3
+wait 50
+expect sv 0
+expect scene 1
+expect dirty 1
+reboot
+wait 400
+expect tempo 120
+tap HOME
+spin K1 21
+press SAVE
+wait 1000
+release SAVE
+tap SAVE
+wait 50
+expect sv 2
+expect dirty 0
+wait 1700
+expect sv 0
+tap SAVE
+wait 50
+expect sv 4
+reboot
+wait 400
+expect tempo 140
+# a setting of the FM-1's: kept without SAVE, the project as it was
+sub SCREEN
+wait 50
+turn ALGO 1
+wait 50
+expect lights 2
+expect dirty 0
+wait 5000
+reboot
+wait 400
+expect lights 2
+expect tempo 140
+# playing: saved all the same
+tap HOME
+tap PLAY
+wait 200
+wait 1200
+spin K1 11
+wait 50
+press SAVE
+wait 1000
+release SAVE
+tap SAVE
+wait 100
+expect sv 2
+expect playing 1
+expect dirty 0

@@ -1,0 +1,86 @@
+# TIME SIGNATURE on HOME's list: the patterns of whole bars resized with it (and back), one passed on the way changing
+# nothing; Arrange names one that is not 4/4; undone and redone, kept over a save and a restart; song slots count its bars
+wait 300
+projnew
+wait 100
+tap SEQ
+wait 100
+tapkey w0
+wait 100
+tapkey w13
+wait 100
+goto Scenes
+wait 200
+expect page Scenes
+sub HOME
+wait 200
+listen
+row TIME SIG
+wait 300
+said TIME SIG 4/4
+turn ALGO 4
+wait 300
+said 7/4
+shot meter_list.png
+turn ALGO -3
+wait 300
+said 3/4
+tap HOME
+wait 300
+shot meter_34.png
+goto Steps
+wait 300
+expect plen1 12
+shot meter_steps.png
+# undone: 4/4 and 16 steps, the step past the end there still; redone
+press SEL
+tap REC
+release SEL
+wait 300
+expect plen1 16
+shot meter_undone.png
+press SEL
+tap GLO
+release SEL
+wait 300
+expect plen1 12
+# a song: two scenes, a bar of 12 each (120 bpm: 1.5 s)
+goto Scenes
+wait 200
+tapkey w1
+wait 200
+song 1:1 2:1
+songloop 1
+goto Patterns
+wait 200
+goto Scene_chain
+wait 50
+expect page Scene_chain
+tap PLAY
+wait 1300
+expect songpos 1
+wait 400
+expect songpos 2
+wait 1100
+expect songpos 2
+wait 400
+expect songpos 1
+tap PLAY
+wait 200
+projsave 1
+reboot
+wait 500
+goto Scenes
+wait 200
+sub HOME
+wait 100
+row TIME SIG
+wait 100
+said TIME SIG 3/4
+turn ALGO -1
+wait 200
+tap HOME
+wait 200
+goto Steps
+wait 300
+expect plen1 16

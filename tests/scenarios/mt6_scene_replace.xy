@@ -1,0 +1,36 @@
+# MiniTraxFM 0.8: SAVE + a scene's key, SAVE: that scene takes the patterns playing now
+wait 200
+goto Steps
+mtclear
+mtstep 1 1 1 4 100 0 60
+mtstep 1 2 1 4 100 0 62
+mtscene 1 1 1 1 1 1 1 1 1
+mtscene 2 1 2 1 1 1 1 1 1
+mtstart 1
+wait 100
+goto Scenes
+wait 50
+expect pat2 1
+press SAVE
+wait 30
+tapkey w1
+release SAVE
+wait 50
+tap SAVE
+wait 50
+expect sv 6
+expect scene 1
+tapkey w1
+wait 100
+expect scene 2
+expect pat2 1
+press SEL
+wait 30
+tap REC
+release SEL
+wait 50
+tapkey w0
+wait 100
+tapkey w1
+wait 100
+expect pat2 2

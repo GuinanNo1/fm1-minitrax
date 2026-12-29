@@ -17,12 +17,13 @@ LOOM-8's own reference, edited for MiniTraxFM.
 - [Playing a converted song](#playing-a-converted-song)
 - [The tracks](#the-tracks)
 - [Cheat sheet](#cheat-sheet)
+- [The pages in 0.9](#the-pages-in-09)
 - [Getting around](#getting-around)
 - [Steps](#steps)
 - [Recording](#recording)
 - [Sounds](#sounds)
 - [Players](#players)
-- [Arrange, scenes and the song](#arrange-scenes-and-the-song)
+- [Scenes, patterns and the song](#scenes-patterns-and-the-song)
 - [The aux tracks](#the-aux-tracks)
 - [Mix and master](#mix-and-master)
 - [Saving](#saving)
@@ -34,6 +35,60 @@ LOOM-8's own reference, edited for MiniTraxFM.
 
 The [quick start](https://guinanno1.github.io/fm1-minitrax/quickstart/) takes you from a Circuit Tracks pack to a song playing on the FM-1, or in
 the [emulator](https://guinanno1.github.io/fm1-minitrax/emu/) if you have no FM-1 at hand.
+
+## The pages in 0.9
+
+This version puts playing first. **Where the rest of this guide says otherwise, this section is right**; the guide is
+brought up to date as the new pages are finished. Press a button for its first page, and again for the next, round.
+
+| Button | Pages |
+| --- | --- |
+| HOME | Scenes, Projects, Scene chain, Extras |
+| SEQ | Steps, Patterns, Pattern, Euclid, Extras |
+| EDIT | Track, Track mix, Voice, Output, Extras (a sampled track: Track, Track mix, Sample, Sound, Extras) |
+| FX | Master FX, Sends, Settings, Insert 1, Insert 2 |
+| LFO | LFO 1, LFO 2, Shared LFO |
+| ENV | Amp env, Filter env, Mod env, Filter (a sampled track has no Mod env) |
+| ARP | Mixer, Master filter, Master out |
+| GLO | Global, MIDI tracks |
+
+- **Scenes**: white keys start scenes, black keys mute. Hold one scene and press another to chain them; while playing, the
+  chain starts when the scene playing ends, and flashes till then. **KNOB 1** is the tempo, **KNOB 2** the swing, **KNOB 4** the
+  track's pattern: the first click only shows it.
+- **New scenes**: on Scenes, hold **SEL** and press an empty white key to keep the patterns and mutes playing now there. What
+  plays goes on. SEL and the key of a scene you already have switches to it at once and never overwrites it.
+- **Replace or delete a scene**: on Scenes, hold **SAVE** and press the scene's key; it doesn't start. Then press **SAVE** again to
+  replace the scene with the patterns and mutes playing now, or **OCT-** to delete it, also from the scene chain. Any other key
+  goes back. The scene playing can be replaced but not deleted. **SEL** + **REC** undoes it. Like any change, it is kept only when
+  you save the project: hold **SAVE** alone, then press it again.
+- **Projects**: white keys 1 to 8. Stopped, a project is loaded, ready for PLAY. Playing, it waits for this one to end: the end of
+  its scene chain, or, with one scene, eight times its longest pattern. Press it again to go at once. Hold one and press another
+  to chain them; **KNOB 4** says whether the chain stops or loops at its end. A scene picked by hand makes the next project wait.
+- **SELECT** highlights a scene or a project, **SEL** chooses it, **PLAY** starts it when stopped.
+- **Track**: the keys play. SELECT turns between its two sets of four knobs, OCT moves the keys an octave.
+- **Mixer**: OCT+ is the pans, OCT- the levels, SELECT tracks 1-4 or 5-8. On FX's sends, OCT+ is the delay, OCT- the reverb.
+- **On most other pages** the white keys start scenes and the black keys mute. Hold **ARP** anywhere and press black keys to mute.
+- **Hold SEL**: REC undoes, GLO redoes, PLAY stops every sound, a knob goes back to its default (or loses its recorded
+  movement), a scene's or project's key goes at once, a black key on the Mixer solos, OCT turns to scenes 17-32.
+- **Master FX**: each white key has an effect for the whole mix. Hold the key to hear it; with several, the newest. **SEL** and
+  the key latches it (FX stays lit on every page), and the key again turns it off. **SELECT** picks a key without playing it,
+  **PRESETS** gives it another effect, the knobs set it and OCT+ shows its extra knobs. The sixteen belong to the pack.
+- **Saving**: nothing is saved by itself. Hold **SAVE**, then press it again; any other key goes back. The Master FX are saved with
+  it. Changes not saved are gone when another project is loaded: MiniTraxFM doesn't ask. **SEL** and the playing project's own
+  key brings it back as saved. Only the FM-1's own settings (GLO) and which project was open are kept without SAVE.
+- **Moving on by hand**: on Projects, **OCT+** calls the next project. It flashes, and comes in when the scene playing ends; a
+  project chain goes on from there. **OCT+** again brings it in at once, **OCT-** calls it off. From Scenes, hold **SEL** as well.
+  In **GLO**, PLAYING, set NEXT PROJECT to *on OCT+* and every project goes round its scenes until you move it on. 1 SCENE, there
+  too, is how often a project with one scene plays before the next comes in: 1, 2, 4 or 8 times, or forever.
+- **Extras**: a button's last page is a list of what you need now and then: copying, clearing, a scale for the keys, saving to
+  another slot. **SELECT** moves, **ALGORITHM** changes a value, **SEL** does it (on a setting: the next value). The list stays open.
+  On EDIT's and SEQ's lists the keys play. **SEL** on its own opens no menu any more: it is the shift key.
+- **Global**: the FM-1's own settings, kept without SAVE. **SEL** opens BLUETOOTH, USB, MIDI, SCREEN or PLAYING, **GLO** goes back.
+  MIDI has the ports: MIDI IN from all, USB, Bluetooth or the jack; MIDI OUT to USB, Bluetooth or both.
+- **MIDI tracks**: **SELECT** picks a track. **KNOB 1** is the channel it listens to, **KNOB 2** the channel it sends on (both can be off),
+  **KNOB 3** turns its own sound off, so that it only plays another instrument. They belong to the FM-1 now, not to a project.
+- **LFO and Mod env on synth 1 and 2** are the Circuit sound's own: its two LFOs and its third envelope.
+- **Sampled tracks**: on ENV's and EDIT's pages a black key picks one of the track's sounds and plays it. White keys start scenes.
 
 ## From Circuit Tracks to MiniTraxFM
 
@@ -49,6 +104,10 @@ the [emulator](https://guinanno1.github.io/fm1-minitrax/emu/) if you have no FM-
 The tracks keep the Circuit's colours on the screen: synth 1 violet, synth 2 pale green, midi 1 blue, midi 2 pink,
 drum 1 orange, drum 2 yellow, drum 3 purple and drum 4 aqua.
 
+**From a Circuit Rhythm (a test, 0.4):** a Rhythm song's eight tracks play on tracks 1 to 8, each a sample drum track
+like drum 1, with its own fader, mute and track button. The screen calls them TRK1 to TRK8. The SD version plays four
+such tracks at once, so a song with more has silent ones there.
+
 What is different:
 
 - **Patterns** have up to 64 steps (the Circuit's have 32) and up to **four notes a step** (the Circuit's six). Of a
@@ -57,10 +116,11 @@ What is different:
   report says what each patch lost (its wavetables, its second LFO, most mod matrix routes, the macros).
 - **Voices**: each synth track plays up to six notes at once, as on the Circuit, but the four synth tracks share
   sixteen voices. The four drum tracks share four sample voices, one each.
-- **Samples**: the sample bank holds about 19 seconds at 22 kHz, against the Circuit's 196. The converter keeps
+- **Samples**: the sample bank holds about 20 seconds at 22 kHz, against the Circuit's 196. The converter keeps
   only the samples the projects play, trims each to the longest it is ever heard, and leaves out the long ones (or
   keeps them while there is room, with `--fill`).
-- **Projects**: MiniTraxFM holds three, the Circuit sixty-four. You pick which three when you convert.
+- **Projects**: MiniTraxFM holds a pack of up to eight, the Circuit sixty-four. You pick which when you convert. They share the
+  samples, so songs that use the same ones leave more room. (The SD version takes three over USB, and more on the card.)
 - **Songs**: a Circuit scene chain becomes a song. **PLAY** plays it from any page, and each part starts every
   track from its first step, as a Circuit scene does.
 
@@ -73,7 +133,7 @@ What is different:
 python3 tools/ct2mtx/ct2mtx.py "My Pack.circuittrackspack"
 ```
 
-It writes `My Pack.mtx` (the three projects and their samples) and `My Pack.txt`, a report of what was kept,
+It writes `My Pack.mtxpack` (up to eight projects and their samples) and `My Pack.txt`, a report of what was kept,
 trimmed, replaced and left out. Options: `--projects 1,5,9` picks the pack's projects to convert,
 `--max-len 2` keeps samples up to 2 seconds (the default is 1.5), `--fill` keeps longer ones too while the bank has
 room, and `--no-alt` leaves a missing drum silent where it would otherwise get a stand-in from a small built-in set.
@@ -81,23 +141,28 @@ room, and `--no-alt` leaves a missing drum silent where it would otherwise get a
 **2. Load it.** Any of these:
 
 - **On the FM-1, from the browser.** Open the [backup page](https://guinanno1.github.io/fm1-minitrax/backup/) in Chrome or Edge with the FM-1
-  connected by USB and stopped. Pick the `.mtx` file and **Restore**. MiniTraxFM asks on its screen: press **SEL**
-  for yes. The page then sends the samples, which takes about 20 seconds. This replaces all three projects.
+  connected by USB and stopped. Pick the `.mtxpack` file (an older `.mtx` works too) and **Restore**. MiniTraxFM names each song on its
+  screen, with the project it goes to and what it replaces: press **SEL** to load or **HOME** to keep what's there.
+  The samples follow, counted on the screen, in about 20 seconds. Then the song is open on Scenes: press **PLAY**. If
+  something goes wrong, the screen says what, and whether to send it again.
 - **In the emulator.** Open the [emulator](https://guinanno1.github.io/fm1-minitrax/emu/), switch it on and press **Load converted pack…**.
-- **From a terminal**, in the source folder: `python3 base/tools/fm1_backup.py restore "My Pack.mtx"`, then
-  `python3 tools/loom_samples.py restore "My Pack.mtx"`.
+- **From a terminal**, in the source folder: `python3 base/tools/fm1_backup.py restore "My Pack.mtxpack"`, then
+  `python3 tools/loom_samples.py restore "My Pack.mtxpack"`.
 
 ## Playing a converted song
 
-MiniTraxFM opens the project you saved or loaded last. To open another, press **HOME**, then **SEL**, pick LOAD
-PROJECT and turn **ALGORITHM** to its slot.
+MiniTraxFM opens the project you saved or loaded last. To open another, press **GLO**, then **SEL** twice
+(PROJECTS is the top row), turn **SELECT** to the song and press **SEL**. A song that is playing stops when another
+opens; **PLAY** starts the new one, and **HOME** goes back to Scenes.
 
 - Press **PLAY**. A project with a song plays the song from its first part, from any page.
-- **HOME** shows the arrangement: a row for each track with its pattern and playhead, and the scene playing. The
-  black keys 1 to 8 mute the tracks. **KNOB 1** sets the tempo.
-- Turn **SELECT** on **HOME** for the Song page: the song's parts, each a scene played for a number of bars.
-- To loop one part instead of playing the song, press **PLAY** to stop, then press that scene's white key on
-  **HOME** and play it from the Song page's list, or from Arrange.
+- **HOME** opens Scenes: the scenes on the white keys, the one playing bright green and its chain dark green, then the eight tracks with their
+  patterns. Press a white key and that scene starts at the next bar. The black keys 1 to 8 mute the tracks.
+- Press **HOME** again for Patterns: the eight tracks and their eight patterns. White keys 1 to 8 pick a pattern for
+  the track **ALGORITHM** has picked.
+- Press **HOME** once more for the Song page: the song's parts, each a scene played for a number of bars.
+- Pressing a scene's key leaves the song and stays on that scene. Press **PLAY** twice, to stop and start, to play the
+  song again.
 
 ## The tracks
 
@@ -179,8 +244,8 @@ Count the white keys 1 to 16 from the left, and the black keys 1 to 11. "Hold **
 | play a sample | On a drum track, press **EDIT**, press a black key and turn the sample knob. |
 | load a pack's samples | Convert the pack and load it ([Getting a pack on](#getting-a-pack-on)): its samples come with it. |
 | change the filter | Press **ENV** and turn **SELECT** to Filter. **PRESETS** changes the filter type. |
-| give a sound some character | Press **FX** for the Character page. **PRESETS** changes the type (drive, fold, crush, ring, tilt, tape, sampler), and the knobs set its amount, tone and mix. |
-| use the effects | Press **FX** and turn **SELECT** to Sends, the track's sends. Keep turning to reach FX I and FX II, where **PRESETS** picks the effect. |
+| give a sound some character | Press **FX** and turn **SELECT** to Insert 1, the seventh page. **PRESETS** changes the type (drive, fold, crush, ring, tilt, tape, sampler), and the knobs set its amount, tone and mix. |
+| use the effects | Press **FX**: a knob a track, how much of it goes to the reverb. Turn **SELECT** for the drums, then for the delay. **PRESETS** steps through the Circuit Tracks' 8 reverbs or 16 delays. Keep turning to reach Reverb and Delay, with their own knobs. |
 | play | Press **PLAY**: every track starts from step 1. On Steps or Bar, hold **SEQ** and press **PLAY** to start from the bar on screen. |
 | record live | Hold **REC** and press **PLAY**. Recording starts from step 1 straight away (after the count-in, if you set one). With COUNT on "on note", nothing moves until you play: your first note lands on step 1. |
 | record while playing | While it plays, hold **REC** and play: it records for as long as you hold **REC**. Hold **REC** and press **PLAY** to keep recording on. |
@@ -191,9 +256,9 @@ Count the white keys 1 to 16 from the left, and the black keys 1 to 11. "Hold **
 | set the tempo | Press **HOME** and turn **KNOB 1**. Hold **HOME** while you turn it for tenths. On any page, you can also hold **HOME** and turn **SELECT**. |
 | use a throw | Press **FX** and turn **SELECT** to Throws. Hold a key: the lower octave works on the drums and the upper octave on the melodic tracks. Hold **REC** while it plays to record throws into the THROW track. <!-- hint: press FX; turn SELECT; white 1-16 --> |
 | make a new scene | Press **HOME** and press an empty white key. It becomes a copy of the scene that is playing. **OCT+** puts scenes 17 to 32 on the white keys. <!-- hint: press HOME; white 2 --> |
-| switch scenes while playing | On Arrange, press the scene's white key, and it starts at the next bar. Press it again to switch at once. To wait for the end of T1's pattern instead, set SCENES SWITCH in the **SEL** list to "pattern end". <!-- hint: press HOME; white 2 --> |
-| mute a track | On Arrange or Mix, press its black key. On Mix, hold it to solo the track for as long as you hold it. <!-- hint: black 1 --> |
-| mute one drum sound in a scene | On Arrange, hold the kit track's black key and press white keys 1 to 11. <!-- hint: black 1; white 1-11 --> |
+| switch scenes while playing | On Scenes, press the scene's white key, and it starts at the next bar. Press it again to switch at once. To wait for the end of T1's pattern instead, set SCENES SWITCH in the **SEL** list to "pattern end". <!-- hint: press HOME; white 2 --> |
+| mute a track | On Scenes or Mix, press its black key. On Mix, hold it to solo the track for as long as you hold it. <!-- hint: black 1 --> |
+| mute one drum sound in a scene | On Scenes, hold the kit track's black key and press white keys 1 to 11. <!-- hint: black 1; white 1-11 --> |
 | make the whole mix pump with the kick | Press **GLO**, turn **SELECT** to Master out and turn **KNOB 4** (pump). **SEL** picks what drives it and how fast it swells back. <!-- hint: press GLO; turn SELECT, KNOB 4 --> |
 | solo a track | On Mix, hold its black key (hold several to solo them together). Let go and the mutes come back. Tap it twice and the solo stays when you let go (also on other pages); tap any track's black key on Mix to end it. <!-- hint: black 1 --> |
 | sweep a few tracks together | Press **GLO** and turn **SELECT** to LFO, the shared LFO. The black keys pick the tracks, and **KNOB 4** picks what it moves. <!-- hint: press GLO; turn SELECT, KNOB 4; black 1,2,3 --> |
@@ -201,10 +266,9 @@ Count the white keys 1 to 16 from the left, and the black keys 1 to 11. "Hold **
 | let a track lead the chords | On COND, press **EDIT** and turn **SELECT** to Follow. Press the track's black key, and its notes set the chord for the others. A chord part or a bass line works well. Press the same key again to turn it off. <!-- hint: press EDIT; turn SELECT; black 3 --> |
 | harmonize a track to the chords | Give the conductor some chords: play them on COND's keys, or let a track lead from its Follow page. Then go to the track you want to harmonize, press **SEL** and set FOLLOWS CONDUCTOR to harmony. Each of its notes snaps to the nearest note of the conductor's chord. With **ch. deg**, each note's place in the scale picks a chord note instead. <!-- hint: press EDIT; press SEL; turn ALGORITHM --> |
 | get new sounds for the band | Press **HOME**, press **SEL** and pick RANDOMIZE PRESETS: T2 to T8 each get a random preset for their part. Press **SEL** for yes. |
-| save | MiniTraxFM saves by itself when it is stopped and quiet. **SAVE** saves at once. Hold **SAVE** and press white key 1 to 3 to save to that slot. <!-- hint: press SAVE --> |
-| keep a sound | On a sound page, hold **SAVE** and press a white key. The sound becomes that user preset. <!-- hint: hold SAVE; white 1 --> |
-| load a project | Press **HOME** and press **SEL**. On LOAD PROJECT, turn **ALGORITHM** to pick the slot, then press **SEL**. NEW PROJECT starts an empty project in a free slot, with its sounds picked at random (new ones, as RANDOMIZE PRESETS gives). <!-- hint: press HOME, SEL; turn ALGORITHM --> |
-| listen on Bluetooth headphones | Put them in pairing mode. Press **GLO**, turn **SELECT** to Setup and press **SEL**. Turn **SELECT** to AUDIO DEVICE and press **SEL**. Turn **SELECT** to the headphones and press **SEL**. |
+| save | Hold **SAVE**, then press it again. Nothing is saved by itself. <!-- hint: hold SAVE --> |
+| keep a sound | On a sound page, press **SEL** and pick SAVE AS PRESET. <!-- hint: press SEL --> |
+| load a project | Press **GLO**, then **SEL** twice for PROJECTS. Turn **SELECT** to the project and press **SEL**. NEW PROJECT starts an empty project in a free slot, with its sounds picked at random (new ones, as RANDOMIZE PRESETS gives). <!-- hint: press GLO, SEL; turn SELECT --> |
 
 ### The buttons
 
@@ -213,16 +277,16 @@ Count the white keys 1 to 16 from the left, and the black keys 1 to 11. "Hold **
 | **PLAY** | Starts and stops. Every track starts from step 1. To start from the bar on screen instead, hold **SEQ** on Steps or Bar and press **PLAY**. If you change a track's scale or length, it stays in time with the others. On the Song page, it plays the song from the selected slot. Hold **REC** and press **PLAY** to record live. |
 | **REC** | While it plays, hold **REC** to record for as long as you hold it. On a sound page, the knobs you turn are recorded too. While stopped, tap it to start step recording. Hold it while stopped (or on Steps) to set up recording with the knobs: click, count-in, quantize and mode. |
 | **SEL** | Opens a list of this page's settings and actions. Hold a step and press it to see the step's notes. When MiniTraxFM asks a question, **SEL** means yes. |
-| **HOME** | Opens Arrange. On Arrange, it opens the Song page. Hold it as a shift key for buttons and knobs: undo and redo, fine tempo, and the scenes on **PRESETS**. When MiniTraxFM asks a question, **HOME** means no. |
+| **HOME** | Opens Scenes. Press it again for Patterns, then Song. Hold it as a shift key for buttons and knobs: undo and redo, fine tempo, and the scenes on **PRESETS**. When MiniTraxFM asks a question, **HOME** means no. |
 | **SEQ** | Opens Steps; page 2 is Bar. Hold it on Steps and the keys play the track and set what a step writes (**PRESETS** sets the track's sound, and **OCT** moves the whole pattern an octave). Hold it on Bar and black keys 1 to 4 jump to a bar or loop bars. Hold it on Steps or Bar and press **PLAY** to start from the bar on screen. |
-| **EDIT** | Opens Engine. Page 2 is Play and page 3 is Play 2 (the octave). The knit and rayon engines have a page 4, Sub, with the engine's second set of knobs. A sample track in a loop mode has its Loop page second. On a drum track, page 2 holds the key's random, pan and volume, and page 3 its sends. On the conductor, the pages are its key, the routing and Follow. |
+| **EDIT** | On a converted Synth 1 or 2, opens Macros 5-8, each time you press it: on most patches 5 is the filter's frequency and 6 its resonance. Turn **SELECT** left for Macros 1-4 and right for Voice. On other tracks, opens Engine. Page 2 is Play and page 3 is Play 2 (the octave). The knit and rayon engines have a page 4, Sub, with the engine's second set of knobs. A sample track in a loop mode has its Loop page second. On a drum track, page 2 holds the key's random, pan and volume, and page 3 its sends. On the conductor, the pages are its key, the routing and Follow. |
 | **ENV** | Opens Envelope (on a drum track: lag, attack, random, length), then Filter, then the filter's envelope. |
-| **FX** | Opens Character, the track's own effect. Next come Sends, the track's sends to FX I and FX II, and then FX I and FX II, the two effects. |
+| **FX** | Opens the sends, a knob a track: the synths' to the reverb, then the drums', the synths' to the delay, and the drums'. Next come Reverb and Delay, the two effects, and then the track's own two, Insert 1 and Insert 2. |
 | **LFO** | Opens LFO. Page 2 has the type's fourth and fifth knobs. |
 | **ARP** | Opens Players. With the arp, page 2 has its second set of knobs and page 3 is hold. |
-| **GLO** | Opens Mix. Turn **SELECT** for Master EQ, Master color, Master out, LFO (the shared LFO) and Setup. |
-| **SAVE** | Saves. Hold it and press a white key to save to a slot, or to keep a sound. |
-| **OCT−** / **OCT+** | Move the keys an octave. On Steps, they show the bar before or after (with **SEQ** held, they move the pattern an octave), and with a step held, they nudge it. In step record, they move the cursor. On Arrange and Song, they put scenes 1 to 16 or 17 to 32 on the white keys. |
+| **GLO** | Opens the mixer (four pages). Turn **SELECT** for Master EQ, Master color, Master out, LFO (the shared LFO) and Setup. |
+| **SAVE** | Held, it asks; pressed again, it saves. A tap saves nothing. |
+| **OCT−** / **OCT+** | Move the keys an octave. On Steps, they show the bar before or after (with **SEQ** held, they move the pattern an octave), and with a step held, they nudge it. In step record, they move the cursor. On Scenes and Song, they put scenes 1 to 16 or 17 to 32 on the white keys. |
 | **SELECT** | Turns to a button's next page. In a list, it moves up and down. |
 | **ALGORITHM** | Picks the track. In a list, it changes the row's value. |
 | **PRESETS** | Steps to the next item of whatever the page shows: a preset, a drum key, an effect, a pattern, a drum sound, a scene. |
@@ -259,7 +323,7 @@ in b/w.
 Each instrument track has its own color in every theme. In b/w, T1 is pink, T2 teal, T3 yellow, T4 blue, T5
 orange, T6 green, T7 violet and T8 tan. In tape deck, T1 is mustard, T2 rust, T3 olive, T4 teal, T5 blue, T6 plum,
 T7 tan and T8 sage. Steps with notes show in the track's color, dimmed. Whatever is sounding right now shows in the
-track's color at full brightness, such as the step playing, the scene playing or a meter. On Arrange and Mix,
+track's color at full brightness, such as the step playing, the scene playing or a meter. On Scenes and Mix,
 every track keeps its color, so you can tell them apart at a glance. Cream (or white) outlines show what you are
 touching: the held step, the cursor, the knob you turned. Red is used only for recording and for locks.
 
@@ -283,8 +347,8 @@ instrument track you picked last, so you can hear the effect.
 
 **PLAY** is green while it plays and red while you record. **REC** lights while you record or while recording is
 armed. **SAVE** lights when there is something to save, and the current page's button is lit. On Steps, the steps
-with notes glow and the step playing is bright. On Arrange, the scenes in use glow and the one playing is bright.
-On Arrange and Mix, a track's black key is lit while the track plays. It is bright for the selected track and dark
+with notes glow and the step playing is bright. On Scenes, the scenes in use glow and the one playing is bright.
+On Scenes and Mix, a track's black key is lit while the track plays. It is bright for the selected track and dark
 while the track is muted. Turn Setup's LIGHTS on to make the other buttons glow too.
 
 
@@ -452,8 +516,7 @@ On the Bar page, hold **SEQ** and press black keys 1 to 4, which stand for the p
 jump to that bar at the next bar line and play on from there. This releases any loop you had. Hold two keys to
 loop that range of bars, or tap one key twice to loop that bar. The loop is saved with the pattern, for each track
 and each pattern. Only the loop plays, so a bar you are editing comes round straight away. A bar under the boxes
-marks the loop, and a small bracket marks a jump waiting for its bar line. Arrange draws the loop bright inside the
-pattern's line, with the playhead repeating inside it. While stopped, the keys set the loop immediately. On the
+marks the loop, and a small bracket marks a jump waiting for its bar line. While stopped, the keys set the loop immediately. On the
 other pages, holding SEQ still picks the notes a step writes.
 
 ### Weave
@@ -747,8 +810,8 @@ lag at 0, decay off, no filter and no drive. The next two pages are for the whol
 - **Kit filter**: the kit's bus, after the keys are mixed together, with low cut, compression, drive and hi cut.
   **PRESETS** turns it on or off.
 
-Each key has its own sends. Press **FX** and turn **SELECT** to Sends to see the shown key's sends to FX I and
-FX II. A black key or **PRESETS** picks the key. This lets you send the clap into the reverb and keep the kick and
+Each key has its own sends. Press **EDIT** and turn **SELECT** to Sends to see the shown key's sends to the delay
+and the reverb. A black key or **PRESETS** picks the key. This lets you send the clap into the reverb and keep the kick and
 the hats dry. A kit has no sends of its own besides those of its keys. In a new kit, the clap and the fm key send a
 little to the reverb, and the rest are dry.
 
@@ -871,20 +934,21 @@ in the strum's direction and roll, and every note ends with the step. A step wit
 chord from that note, just as a key does. When you change the player, or turn its hold off with no key down, it
 lets go of whatever it was holding.
 
-## Arrange, scenes and the song
+## Scenes, patterns and the song
 
-Press **HOME** to see the whole arrangement. Each row is a track, with its pattern and a playhead. A small meter at
-the left of each row shows what the track plays. For COND and THROW, the meter lights while one of their steps
-plays. Muted tracks are dimmed. The scene number is at the right. When you cue a scene, its number appears beside
-the current one with the beats left until it starts, and its key blinks.
+**HOME** has three pages. Press it again, or turn **SELECT**, to go from Scenes to Patterns to Song.
 
-The 16 white keys are scenes 1 to 16. Press **OCT+** to put scenes 17 to 32 on them, and **OCT−** to go back. The
-dots at the right show all 32 scenes, with a mark beside the rows the keys hold now. The keys follow the scene
-that is playing.
+Scenes shows the 16 scenes the white keys play, as two rows of eight, colored as on the
+Circuit Tracks: the one playing bright green, the others in its chain dark green, one cued framed, the other ones
+you've made gray and the empty ones a thin line. Press **OCT+** to put scenes 17 to 32 on the keys, and **OCT−** to go
+back. The keys follow the scene that is playing. Under them are the eight tracks, each with its pattern, or a chain such
+as P2-4, and a bar that fills as it plays. A muted track says so. The line between tells you the beats left until a
+cued scene starts, or which part of the song is playing.
 
 - When stopped, press a scene's key and it switches at once.
 - While playing, the scene starts at the next bar line. Press its key again to switch at once, or press the
   playing scene's key to cancel the cue.
+- With nothing cued, press the playing scene's key to bring it back as it was saved, at the next bar line.
 - To make a key wait for the end of T1's pattern instead, set SCENES SWITCH in the **SEL** list to "pattern end".
   The tracks can have different lengths and drift apart, so T1's pattern sets the scene's length. On a 64-step T1,
   that's up to four bars.
@@ -894,6 +958,9 @@ that is playing.
 - Turn **PRESETS** to cue the next scene for the next bar in the same way. It steps through the scenes you've
   made and skips the empty ones, so a turn never makes a new scene.
 - Press an empty scene's key to turn it into a copy of the scene that is playing.
+- To chain scenes, hold one scene's key and press another's. The scenes from the one to the other play in turn and go
+  round, each for as long as its longest track. The chain is written as the song, replacing the one that was there:
+  hold **HOME** and press **REC** to undo that. While playing, it starts at the next bar line.
 - Hold a white key for a second to clear that scene. The playing scene keeps going while MiniTraxFM asks you to
   confirm. Holding an empty scene's key does nothing.
 
@@ -903,9 +970,23 @@ and press white keys 1 to 11. A lit key means that sound is playing. The first f
 sound mutes, and the row shows how many are off. A muted sound still drives the pump, and its key still plays when
 you press it. To change scenes from any page, hold **HOME** and turn **PRESETS**.
 
+Patterns shows a row for each track and its eight patterns. The one playing is filled, the ones with notes are light,
+and one that is cued has a white frame.
+
+- White keys 1 to 8 pick a pattern for the track **ALGORITHM** has picked. While playing, it starts at the next bar.
+- To chain patterns, hold one key and press another. The patterns between them play in turn, and a line joins them.
+  Each track has its own chain, and each pattern in it plays for its own length.
+- The black keys 1 to 8 mute the tracks.
+- **KNOB 3** sets how many patterns the chain has, and **KNOB 4** or **PRESET** its first one.
+
+The patterns, chains and mutes you change while playing are for now: the scene comes back as it was the next time it
+starts, from its key or in the song. Scenes says "changed" while what you hear differs from the scene. To keep the
+changes, pick STORE SCENE in the **SEL** list, or press an empty scene's key to keep them as a new scene. In a project
+with only one scene, the changes are always kept.
+
 <img src="img/screen-song.png" width="240" alt="The Song page: S1, S1 and S2 in a row, a bar each, looping" title="The song">
 
-The knobs on Arrange:
+The knobs on Scenes:
 
 - **KNOB 1** sets the tempo. Hold **HOME** while you turn it for tenths.
 - **KNOB 2** sets the groove type: swing, lilt, weave, stretch, drunk, jitter, accent, lazy, push pull, sway or
@@ -913,7 +994,7 @@ The knobs on Arrange:
 - **KNOB 3** sets the selected track's groove amount, from −99 to 99.
 - **KNOB 4** sets the selected track's pattern in this scene ("T2 PAT"). **ALGORITHM** picks the track. While it
   plays, the new pattern comes in at the track's next bar line. Use it to set a scene's patterns track by track
-  without leaving Arrange.
+  without leaving Scenes.
 
 You'll find the click on **REC**'s knobs.
 
@@ -996,7 +1077,9 @@ under **SEQ**.
   You can also throw from any track. The last page of **FX**, Throws, has the same keys and the latch.
 
 - **FX I** and **FX II** are a send effect each: chorus, delay, lofi, phaser or reverb, each with four knobs. To
-  reach them from any track, press **FX** and turn **SELECT**. **PRESETS** picks the effect. The **SEL** list has
+  reach them from any track, press **FX** and turn **SELECT**. In MiniTraxFM, FX I is the delay and FX II the reverb.
+  **PRESETS** steps through the Circuit Tracks' reverbs and delays, and the **SEL** list picks another effect. A drum
+  track's send knob moves all its keys together; **EDIT**'s Sends page has each key's own. The **SEL** list also has
   its high-pass and low-pass and, on FX I, the send into FX II. On a delay, it also has **PING WIDTH**, which sets
   how far apart the echoes bounce. At 127, as in a new project, they go hard left and right. At 0, they sit in the
   center. In a new project, the high-passes keep the lows dry: the echoes start at about 130 Hz and the reverb at
@@ -1034,14 +1117,21 @@ under **SEQ**.
 
 ## Mix and master
 
-Press **GLO** for the Mix page, with a meter for each track. Each black key belongs to its track. Tap it to mute or
-unmute the track, or hold it to solo the track until you let go. Hold several to solo them together. Each one you
-let go leaves the solo, and when you let go of the last one, the mutes come back as they were. Tap a black key
-twice and its track stays soloed after you let go, on every page, and **SOLO** shows at the right of the meters. It
-stays until you tap a track's black key on Mix again or mute a track elsewhere. Then the mutes come back. A muted
-track's meter still moves, in gray, while its steps go by, so you can tell it from an empty track. The knobs are the
-sends to FX I and FX II, the pan and the level. On a drum track, you set the sends for each key, on the Sends page
-of **FX**.
+Press **GLO** for the mixer. The eight tracks stand side by side, each with its meter, its fader and, under them, its
+pan. **KNOB 1** to **KNOB 4** are the four bright tracks. Turn **SELECT** to move on:
+
+| Page | KNOB 1 to 4 |
+| --- | --- |
+| 1 | levels: synth 1, synth 2, midi 1, midi 2 |
+| 2 | levels: drum 1 to 4 |
+| 3 | pans: synth 1, synth 2, midi 1, midi 2 |
+| 4 | pans: drum 1 to 4 |
+
+Black keys 1 to 8 mute the tracks. A muted track shows a crossed-out speaker, and stays muted in every scene until you
+press its key again. A track the scene itself mutes has a line through its name: its key brings it in until another scene
+comes, and the scene stays as it was. Hold **HOME** and press a black key to hear that track alone, and any black key to end
+it. Turning **ALGORITHM** picks a track as anywhere else, and takes the knobs to its four. Hold **HOME** and turn a knob to
+put it back. A muted track's meter still moves, in gray, while its steps go by.
 
 Turn **SELECT** for more pages:
 
@@ -1054,16 +1144,16 @@ Turn **SELECT** for more pages:
 On Setup, the knobs set the lights, the MIDI clock, sending MIDI notes and the theme. The clock is internal, receive
 or send (see MIDI, below). Sending notes is on to start with. The theme is b/w to start with, or tape deck or
 blueprint. The page also shows where the tempo comes from (MiniTraxFM, or a MIDI clock coming in), the USB audio level,
-the autosave, Bluetooth audio and the Bluetooth MIDI device (see Bluetooth, below). The version is on the next page,
+the Bluetooth MIDI device (see Bluetooth, below). The version is on the next page,
 Debug. The **SEL** list on Setup has the FM-1's own settings, in three groups:
 
-- Bluetooth: BT MIDI, MIDI DEVICE, BT AUDIO and AUDIO DEVICE.
+- Bluetooth: BT MIDI and MIDI DEVICE.
 - USB and MIDI: the USB audio level, USB PORT, CLOCK, NOTES, CC IN, CC OUT and SCENES OUT.
-- MiniTraxFM: LIGHTS, THEME, AUTOSAVE and LOOP THROWS.
+- MiniTraxFM: LIGHTS, THEME and LOOP THROWS.
 
 All of Setup's settings, the theme too, belong to the FM-1, not the project. Every project you load or start keeps
 them as you left them. On every page, the header shows the scene playing ("S3") before the tempo. You'll find the
-projects in **HOME**'s **SEL** list and the count-in on **REC**'s knobs.
+projects in **GLO**'s **SEL** list and the count-in on **REC**'s knobs.
 
 **LFO** comes after Master out. It's the shared LFO. The project has one, and it moves the tracks you give it. Use
 it to open the filters of a few tracks together in a single sweep, or to breathe across a 16-bar section of a
@@ -1116,34 +1206,17 @@ gets out of the kick's way while the rest plays on.
 
 ### Bluetooth
 
-MiniTraxFM can play through Bluetooth headphones or a Bluetooth speaker, and it can connect to a Bluetooth MIDI keyboard
-or controller. Setup shows both. **BT audio** says off, the device playing, or what it is doing. **BT MIDI** says
-off, on, or the MIDI device connected. Press **SEL** on Setup and the list opens on BT MIDI. Its Bluetooth rows
-come in two pairs:
+MiniTraxFM can connect to a Bluetooth MIDI keyboard or controller, and shows up as a Bluetooth MIDI device itself. Unlike
+LOOM-8 it doesn't play through Bluetooth headphones or speakers: their memory is used for the sample tracks. Press
+**GLO**, turn **SELECT** to Setup and press **SEL**, and the list opens on BT MIDI:
 
 - **BT MIDI** turns Bluetooth MIDI on or off. Turn **ALGORITHM**, or press **SEL**. When it's off, the FM-1 stops
-  showing up as a Bluetooth MIDI device and lets go of any computer, phone or MIDI device connected. Bluetooth audio
-  keeps working. It is on to start with.
+  showing up as a Bluetooth MIDI device and lets go of any computer, phone or MIDI device connected. It is on to start
+  with.
 - **MIDI DEVICE** shows the MIDI device connected, "choose", or "BT MIDI off". Press **SEL** to choose one. If BT
   MIDI is off, turn it on first.
-- **BT AUDIO** turns Bluetooth audio on or off. Turn **ALGORITHM**, or press **SEL**. Turning it on connects the
-  device you used last.
-- **AUDIO DEVICE** shows the headphones or speaker playing, or "choose". Press **SEL** to choose one.
 
-**Headphones and speakers.** Put the headphones or speaker in pairing mode, then press **SEL** on AUDIO DEVICE. The
-list's first line tells you what to do. It says "looking for devices..." while MiniTraxFM looks, "pick a device. SEL
-connects" once it has found some, or "none found. In pairing mode?". The devices you've used before come first,
-marked "remembered". The one in use says "playing" or "connecting". After them come the ones it found, marked
-"new". Turn **SELECT** to one and press **SEL** to connect. A new one is paired and remembered, and MiniTraxFM remembers
-four. While Bluetooth audio plays, the FM-1's own speaker and headphone jack are silent. The sound reaches your ears
-150 to 300 ms after you play, so use it for listening, not for playing in time.
-
-- **LOOK AGAIN** looks for devices again. The sound stops for a moment while it looks, because the radio can't look
-  and play at once.
-- **FORGET** forgets a remembered device. Pick it with **ALGORITHM** and press **SEL**. MiniTraxFM asks first.
-
-MiniTraxFM keeps both settings over a restart. BT MIDI stays off if you switched it off, and when BT AUDIO is on,
-MiniTraxFM connects the device you used last again. A new project, and every project you load, keeps them as they are.
+MiniTraxFM keeps the setting over a restart, and a new project, and every project you load, keeps it as it is.
 
 **MIDI devices.** Switch the keyboard or controller on, then press **SEL** on MIDI DEVICE. MiniTraxFM looks for
 Bluetooth MIDI devices while the list is open, and its first line says so. The ones it finds are marked "found".
@@ -1152,7 +1225,7 @@ MiniTraxFM sends goes to it too. To let it go, press **SEL** on MIDI DEVICE agai
 Bluetooth MIDI link at a time, so while a computer or a phone is connected to the FM-1, it can't connect to a
 device.
 
-In both lists, **SAVE** connects the device picked, as **SEL** does, and **HOME** goes back.
+In the list, **SAVE** connects the device picked, as **SEL** does, and **HOME** goes back.
 
 **Pairing codes.** When a phone or an app asks for a code to pair with the FM-1, the header shows it on every page
 ("PIN 042613"), and the screen reader says it. Type it on the phone.
@@ -1257,12 +1330,12 @@ the selected instrument track.
 | 93 | feed into FX II (channel 9 only) | - |
 
 A mute (CC 9, or 16 to 26 on a kit) works like the mute on the Mix page and is saved into the scene that is
-playing. The mutes for a kit's sounds work on the first four kit tracks, as on Arrange. While you record, a CC on
+playing. The mutes for a kit's sounds work on the first four kit tracks, as on Scenes. While you record, a CC on
 a track's parameter records into that track's own automation. That's while you hold **REC** during playback, or
 after you keep recording on with **REC** and **PLAY**.
 
 To pick scenes 1 to 32 over MIDI, send Program Change 0 to 31 on channel 11, or notes 36 to 67 (C1 up) on that
-channel. This works like Arrange's white keys, and SCENES SWITCH decides when the change happens.
+channel. This works like the Scenes page's white keys, and SCENES SWITCH decides when the change happens.
 
 CC IN, in Setup's **SEL** list (**GLO**), tells MiniTraxFM what a controller's knobs send. **absolute** is the setting
 to start with, for pots and faders: a CC's value is where the parameter goes. **endless** is for endless encoders
@@ -1288,31 +1361,28 @@ came in over MIDI isn't sent back.
 
 ## Saving
 
-When you turn the FM-1 on, MiniTraxFM opens the project you saved or loaded last. It saves by itself three seconds
-after your last change, but only once it is stopped and silent, because writing to the flash would cut the sound.
-Until it saves, the header says "unsaved" and **SAVE** lights. Press **SAVE** to save at once.
+When you turn the FM-1 on, MiniTraxFM opens the project you saved or loaded last. It never saves a project by itself: hold
+**SAVE** until it asks, then press **SAVE** again. Any other key goes back. While there are changes not saved, the header says
+"unsaved" and **SAVE** is lit.
 
-To save to another slot, hold **SAVE** and press white key 1 to 3. You can also pick SAVE TO on **HOME**'s **SEL**
-list and turn **ALGORITHM** to the slot. If the slot holds another project, MiniTraxFM asks first. NEW PROJECT starts
-in the first empty slot. If all three slots are taken, the new project has none, and it waits for you to use
-SAVE TO before it saves. To save only when you press **SAVE**, press **GLO**, go to Setup and set AUTOSAVE to off
-in its **SEL** list. Every project keeps that choice.
+To save to another slot, pick SAVE TO under PROJECTS in **GLO**'s **SEL** list and turn **ALGORITHM** to the slot. If the slot
+holds a project, MiniTraxFM asks first. NEW PROJECT starts in the first empty slot.
 
 A new project has knit on tracks 1 to 4 and an empty sample kit on tracks 5 to 8, and no track follows the
 conductor. A project saves every knob as you left it, not the preset it
 came from.
 
-**Projects have no names.** Each project is its slot. LOAD PROJECT and SAVE TO show them as Proj 1, Proj 2 and
-Proj 3, and mark which slots are empty and which one is open.
+**Names.** The PROJECTS list shows a converted song by its name. You can't name a project on the FM-1: one made there
+shows its tempo and number of scenes. The list marks the project that is open.
 
 **Older projects.** Projects saved by 0.5-beta to 0.5.4-beta load and are converted. Their scenes go into the
 thirty-two, MIDI notes are switched on, and T1 to T8 go on channels 1 to 8. Projects saved by this version don't
 open in older ones.
 
-**Backup.** You can keep the three projects, the user presets and kits, and your samples on a computer, and put
+**Backup.** You can keep the projects, the user presets and kits, and your samples on a computer, and put
 them back later. Open <https://guinanno1.github.io/fm1-minitrax/backup/> in Chrome or Edge with the FM-1 connected
 by USB. A backup holds the projects as they were last saved, so save anything you want in it first. Putting a
-backup back replaces all three projects and the presets. MiniTraxFM asks first on its screen (**SEL** yes, **HOME**
+backup back replaces all the projects and the presets. MiniTraxFM asks first on its screen (**SEL** yes, **HOME**
 no), and only while stopped. Once you say yes, the page sends the samples too. This takes about 20 seconds, and
 the sound stops while they are written. If the backup was made before the page kept samples, your samples stay as
 they are. To do the same from a terminal, run these in the firmware's folder:
@@ -1327,16 +1397,16 @@ shows the buttons, keys and knobs too, and you can play them from there. The mus
 busy screen the picture may skip a frame, but the sound never does. From a terminal,
 `python3 base/tools/fm1_mirror.py screen.png` saves the screen as a PNG.
 
-To keep a track's sound, go to a sound page, hold **SAVE** and press white key 1 to 16. The sound becomes that
-user preset.
+To keep a track's sound, go to a sound page, press **SEL** and pick SAVE AS PRESET.
 
 
 ## Page by page
 
 | Button | Page | KNOB 1 | KNOB 2 | KNOB 3 | KNOB 4 | Keys |
 | --- | --- | --- | --- | --- | --- | --- |
-| HOME | Arrange | tempo | groove | amount | the track's pattern | white: scenes (OCT: 17 to 32), black: mutes (hold a kit's: white 1-11 are its sounds); SEL: load, save to, new project, randomize presets, the song, when scenes switch |
-| HOME, SELECT | Song | slot | scene | bars | at end | white: add a scene (OCT: 17 to 32) |
+| HOME | Scenes | tempo | groove | amount | the track's pattern | white: scenes (OCT: 17 to 32), black: mutes (hold a kit's: white 1-11 are its sounds); SEL: when scenes switch, store, copy and clear a scene, the song, randomize presets |
+| HOME twice | Patterns | tempo | groove | the chain's length | the track's pattern | white 1 to 8: the track's pattern (hold two: a chain), black: mutes |
+| HOME three times | Song | slot | scene | bars | at end | white: add a scene (OCT: 17 to 32) |
 | SEQ | Steps | pattern | length | scale | groove | white: steps, black: sound (drums); SEQ held: a keyboard |
 | SEQ, a step held | Steps | velocity | length | chance | pitch | white: length or more steps, black: sounds; PRESETS: the step's sound shown (drums: velocity, chance and tricks are its) |
 | SEQ, a step held + ARP | Steps | trick 1 | its value | trick 2 | its value | PRESETS: the step's sound shown (drums) |
@@ -1355,21 +1425,21 @@ user preset.
 | ENV, drum track, SELECT | Filter | the key's cutoff | reso | env | drive | black: the key; PRESETS: the type |
 | ENV, drum track, SELECT twice | Kit env | lag | attack | random | length | play |
 | ENV, drum track, SELECT 3 times | Kit filter | low cut | comp | drive | hi cut | play; PRESETS: on or off |
-| FX | Character | type | amount | tone | mix | play; PRESETS: the type |
-| FX, SELECT | Sends | fx I | fx II | pan | level | play |
-| FX, SELECT twice | FX I, FX II | the effect's four | | | | play; PRESETS: the effect (and the reverb's mode) |
-| FX, SELECT four times | Throws | latch | | | | low: drum throws, high: melodic throws |
+| FX | Reverb send | SYN1, then DRUM1 | SYN2, DRUM2 | MIDI1, DRUM3 | MIDI2, DRUM4 | play; PRESETS: the reverb |
+| FX, SELECT twice | Delay send | SYN1, then DRUM1 | SYN2, DRUM2 | MIDI1, DRUM3 | MIDI2, DRUM4 | play; PRESETS: the delay |
+| FX, SELECT four times | Reverb, Delay | the effect's four | | | | play; PRESETS: the reverb or the delay |
+| FX, SELECT six times | Insert 1, Insert 2 | the effect's three | | | mix | play; PRESETS: the effect |
 | LFO | LFO | type | the type's three | | | play |
 | LFO, SELECT | LFO 2 | the type's fourth and fifth | | | | play |
 | ARP | Players | player | its first | its second | its third | play, through the player (random: Players 2 has its randomization, Players 3 the octaves down and up) |
 | ARP, SELECT | Players 2, Hold | the arp's length, style, glide, stereo; hold | | | | play |
 | ARP, SELECT (last) | Weave | with | pattern | rule | plays | black: the track woven in, white: its pattern; SEL: KEEP AS PATTERN |
-| GLO | Mix | FX I | FX II | pan | level | black: tap to mute, hold to solo (several together) |
+| GLO | Mixer | track 1 or 5 | track 2 or 6 | track 3 or 7 | track 4 or 8 | SELECT: levels, then pans. Black 1 to 8: mute; with HOME: solo |
 | GLO, SELECT | Master EQ | low | mid | high | | |
 | GLO, SELECT | Master color | color | amount | tone | mix | |
 | GLO, SELECT | Master out | drums | melodic | comp | pump | SEL: pump by, release, accent, level |
 | GLO, SELECT | LFO | shape | rate | amount | dest | black: the tracks it moves; white 1-11: a kit's sound, 12 all |
-| GLO, SELECT | Setup | lights | clock | notes | theme | SEL: Bluetooth MIDI and audio, their devices, USB audio, USB port, loop throws, autosave, CC out, scenes out |
+| GLO, SELECT | Setup | lights | clock | notes | theme | SEL: Bluetooth MIDI and audio, their devices, USB audio, USB port, loop throws, CC out, scenes out |
 
 The aux tracks have their own **EDIT** pages:
 

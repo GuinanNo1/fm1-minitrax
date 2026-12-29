@@ -3,14 +3,16 @@ wait 300
 expect page Steps
 shot steps.png
 turn SELECT 1
-expect page Bar
+expect page Feel
 wait 40
 shot bar.png
 tap HOME
-expect page Arrange
+expect page Scenes
 wait 40
 shot arrange.png
 turn SELECT 1
+tap HOME
+wait 50
 expect page Song
 wait 40
 shot song.png
@@ -18,23 +20,26 @@ shot song.png
 tap PLAY
 wait 40
 expect playing 0
+forget
 tap EDIT
 expect page Engine
 wait 40
 shot drum_engine.png
 turn SELECT 1
-expect page Key
+expect page Sound
 wait 40
 shot drum_key.png
 tap SEL
 wait 40
 shot drum_key_list.png
 tap HOME
+forget
 tap EDIT
 turn SELECT 2
 expect page Sends
 wait 40
 shot drum_sends.png
+forget
 tap ENV
 wait 40
 shot drum_envelope.png
@@ -44,12 +49,14 @@ wait 40
 shot drum_filter.png
 spin ALGO 2
 expect trk 3
+forget
 tap EDIT
 wait 40
 shot engine.png
 turn SELECT 1
 wait 40
 shot play.png
+forget
 tap ENV
 wait 40
 shot envelope.png
@@ -60,8 +67,9 @@ shot filter.png
 turn SELECT 1
 wait 40
 shot envelope2.png
+forget
 tap FX
-expect page Character
+expect page Insert_1
 wait 40
 shot character.png
 param 3 30 0
@@ -74,19 +82,38 @@ wait 40
 shot character_list.png
 tap HOME
 turn SELECT 1
+expect page Insert_2
+param 3 itype 1
+wait 40
+shot insert.png
+param 3 itype 0
+turn SELECT 1
 expect page Sends
 wait 40
 shot sends.png
+# FX: Insert 1, Insert 2, Sends, Throws (FX I and FX II are GLO's, after Mix); Sends' SEL list goes to them
 turn SELECT 1
+expect page Throws
+turn SELECT 1
+expect page Insert_1
+turn SELECT -2
+expect page Sends
+tap SEL
+expect listopen 1
+row FX I
+tap SEL
+expect page FX_I
 wait 40
 shot fx_page1.png
 turn SELECT 1
+expect page FX_II
 wait 40
 shot fx_page2.png
 tap SEL
 wait 40
 shot fx_list.png
 tap HOME
+forget
 tap LFO
 spin K1 1
 wait 40
@@ -95,6 +122,7 @@ turn SELECT 1
 wait 40
 shot lfo2.png
 spin K1 -1
+forget
 tap ARP
 spin K1 1
 wait 40
@@ -106,55 +134,71 @@ turn SELECT 1
 wait 40
 shot players3.png
 spin K1 -1
+# GLO opens the page last visited (FX II, by Sends' list); on a GLO page, Mix
+tap GLO
+expect page FX_II
 tap GLO
 expect page Mix
 wait 40
 shot mix.png
-turn SELECT 1
+turn SELECT 3
+expect page Master_EQ
 wait 40
 shot master.png
 turn SELECT 1
-expect page Master_color
-spin K1 1
-expect mst.color 1
+expect page Master_FX
+turn PRESET 7
+expect mst.color 7
 wait 40
 shot master_color_tape.png
-spin K1 1
-expect mst.color 2
+turn PRESET 1
+expect mst.color 8
 wait 40
 shot master_color_sampler.png
-spin K1 -2
+turn PRESET -8
 expect mst.color 0
 turn SELECT 1
+expect page Master_filter
+wait 40
+shot master_filter.png
+turn SELECT 1
+expect page Master_out
 wait 40
 shot master3.png
 turn SELECT 1
 expect page LFO
 wait 40
 shot glfo.png
-turn SELECT 1
-expect page Setup
+# SETTINGS (every GLO page's SEL list) > MIDI > CLOCK: internal, receive (a new project's), send; it stops at either end
+tap SEL
 wait 40
-shot setup.png
-# CLOCK: internal, receive (a new project's), send; the knob stops at either end
+shot glo_list.png
+row CLOCK
+wait 40
+shot settings_midi.png
 expect clock 2
-turn K2 1
+turn ALGO 1
 expect clock 1
-turn K2 1
+turn ALGO 1
 expect clock 1
-turn K2 -1
-turn K2 -1
+turn ALGO -1
+turn ALGO -1
 expect clock 0
-turn K2 -1
+turn ALGO -1
 expect clock 0
-turn K2 1
+turn ALGO 1
 expect clock 2
+tap HOME
+wait 40
+shot settings.png
+tap GLO
 wait 40
 turn SELECT 1
 expect page Debug
 wait 40
 shot status.png
 # the help cards
+forget
 tap SEQ
 press SEQ
 wait 1000
@@ -172,6 +216,7 @@ shot list_steps.png
 tap HOME
 expect page Steps
 # the aux tracks' pages
+forget
 tap EDIT
 spin ALGO 6
 expect trk 9
@@ -188,31 +233,45 @@ expect trk 13
 wait 40
 shot weave_track.png
 spin ALGO 1
+expect trk 14
+expect page Lanes
+wait 40
+shot mod_track.png
+spin ALGO 1
 expect trk 1
-# the effects: FX's FX I and FX II pages (not tracks on ALGORITHM)
-tap FX
+# the effects: GLO's FX I and FX II pages (not tracks on ALGORITHM)
+tap GLO
+tap GLO
+expect page Mix
 turn SELECT 1
-turn SELECT 1
+expect page FX_I
 wait 40
 shot fx1.png
 turn SELECT 1
 wait 40
 shot fx2.png
 shot fx2_lush.png
-# the reverb's SPU modes: the longest names on the page, its title and its list (from the plate: lush is the default)
-turn PRESET -10
-expect par12.0 4
-turn PRESET 7
+# the reverb's SPU modes (its first extra): the longest names on the page, its title and its list (lush the default)
+knob 12 s1x1 space_echo
 wait 40
-expect par12.0 11
+expect par12.s1x1 7
 shot fx2_space_echo.png
-turn PRESET 1
+knob 12 s1x1 chaos_echo
 wait 40
 shot fx2_chaos_echo.png
 tap SEL
 wait 40
 shot fx2_list.png
 tap HOME
-turn PRESET -8
-expect par12.0 4
+# PRESET: the one effects list (the reverb its last: back to rumble, and on again, lush S at its defaults: the
+# catalog's, 2026-11-27)
+turn PRESET -1
+wait 40
+expect par12.ctype 17
+shot fx2_rumble.png
+turn PRESET 1
+wait 40
+expect par12.ctype 18
+expect par12.s1x1 12
+expect par12.camt 64
 expect trk 1

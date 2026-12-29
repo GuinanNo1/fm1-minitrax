@@ -26,7 +26,7 @@ wait 100
 expect listopen 0
 expect pat2 2
 expect spat1.2 1
-expect spat2.2 2
+expect pat2 2
 expect note 2 2 1 60
 expect note 2 2 17 64
 expect lane 2 2 e1 1
@@ -118,25 +118,21 @@ expect note 2 2 1 68
 projsave 1
 expect theme 2
 tap GLO
-turn SELECT 5
-expect page Setup
 tap SEL
 row THEME
 turn ALGO 1
-row NOTES
+row NOTES OUT
 turn ALGO -1
-tap HOME
+tap GLO
 expect theme 0
 expect sendnotes 0
-tap HOME
+# SAVE TO its own slot (GLO's list): the settings reach the slot's header, kept over a restart
+tap GLO
 tap SEL
-row LOAD PROJECT
+row SAVE TO
 tap SEL
 wait 100
-tap SEL
-wait 300
-expect ask 0
-expect spat2.2 2
+expect pat2 2
 expect theme 0
 expect sendnotes 0
 reboot

@@ -1,0 +1,123 @@
+# REC's MODE extend: recording past a pattern's end grows it a bar at a time (a tester played on past the end and
+# lost it, 2026-12-04). T2 at 16 steps, 120 BPM (a bar 2 s): a note in each of three bars leaves it 48 long; a take
+# with notes in bar 1 only grows while it plays and is cut back to 16 when it ends; overdub leaves the length alone
+wait 300
+bpm 120
+master 0
+turn ALGO 1
+expect trk 2
+goto Track
+wait 50
+press REC
+turn K4 3
+wait 50
+expect page Track
+release REC
+wait 50
+expect plen2 16
+press REC
+tap PLAY
+release REC
+expect playing 1
+wait 300
+key 5 down
+wait 100
+key 5 up
+wait 1900
+key 7 down
+wait 100
+key 7 up
+wait 1900
+key 9 down
+wait 100
+key 9 up
+wait 300
+expect plen2 48
+tap PLAY
+wait 100
+expect playing 0
+expect plen2 48
+expect note 2 1 4 58
+expect note 2 1 20 60
+expect note 2 1 36 62
+# notes in bar 1 only (on T3): grown to 48 while it plays, cut back to 16 when it ends
+turn ALGO 1
+expect trk 3
+goto Track
+press REC
+tap PLAY
+release REC
+wait 300
+key 4 down
+wait 100
+key 4 up
+wait 4500
+expect plen3 48
+tap PLAY
+wait 100
+expect plen3 16
+# overdub: the playhead goes round, the pattern stays 16
+press REC
+turn K4 -2
+release REC
+press REC
+tap PLAY
+release REC
+wait 4500
+expect plen3 16
+tap PLAY
+expect plen3 16
+# auto (MODE's first, the default): a take on an empty pattern (T5) extends it, cut to its last bar with notes; a
+# second take on it, now with notes, goes round at that length
+press REC
+turn K4 -3
+release REC
+turn ALGO 2
+expect trk 5
+goto Track
+press REC
+tap PLAY
+release REC
+wait 300
+key 2 down
+wait 100
+key 2 up
+wait 1900
+key 4 down
+wait 100
+key 4 up
+wait 300
+expect plen5 32
+tap PLAY
+wait 100
+expect plen5 32
+press REC
+tap PLAY
+release REC
+wait 4500
+expect plen5 32
+tap PLAY
+expect plen5 32
+# a take with no note yet goes round at the pattern's length (it grew from the first bar: the user, 2026-12-04): auto on
+# an empty pattern (T6) for two bars with nothing played stays 16, then a note in its second pass and one past its end
+# grow it from there
+turn ALGO 1
+expect trk 6
+goto Track
+press REC
+tap PLAY
+release REC
+wait 4300
+expect plen6 16
+key 3 down
+wait 100
+key 3 up
+wait 1900
+expect plen6 32
+key 5 down
+wait 100
+key 5 up
+wait 300
+tap PLAY
+wait 100
+expect plen6 32

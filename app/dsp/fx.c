@@ -1,355 +1,202 @@
 /* SPDX-License-Identifier: MPL-2.0 */
 /* LOOM-8 effects (fx.h): the send slots and the master section.
  *
- * Send slots: each takes a mono send and adds a stereo return. The reverb is 9W9's (X0X's fxbus.c):
- * four int16 combs with damping in the loop and two allpasses a side, the right side reading the
- * combs with alternate signs; here the combs are circular buffers read at a modulated, interpolated
- * tap so "size" scales their lengths and "motion" wanders them (at a fixed 0.5 Hz), "damp" sets the
- * combs' damping, and "tone" filters the wet: a low-pass below the centre, a high-pass above it, flat
- * in the middle. The delay is a ping-pong over the two int16 lines, timed in divisions of the tempo
- * (1/32 to 1/2, dotted ones between) and slewed so a change of time warps instead of clicking (9W9
- * again), its repeats low-passed by "tone"; the chorus is the JP-8000's stepped, slewed triangle on
- * a short int16 line (NuSaw's); the lofi a sample-and-hold with a quantiser, "smooth" its anti-alias
- * filters, its "width" a stereo spread: the right side reads the lofi output back from the chorus's
- * idle line a few milliseconds late, the lateness wandering slowly; the phaser four first-order
- * allpasses a side, the right side's sweep a quarter turn behind. Every effect returns its wet sound
- * only: the FX tracks are plain send / return (the phaser's wet is its notches, the send summed with
- * its allpassed copy).
+ * Send slots: each takes a mono send and adds a stereo return; the effects themselves are dsp/efx.c's, the catalog's
+ * (the sends' own chorus, delay, lofi, phaser and reverb; the rest as a kit's slot runs them). Here: a slot's effect
+ * and its memory (the pool's, the engine's), its knobs, its filter page, the glide of its numbers.
  *
- * Knob values are turned into the effect's numbers in fx_set (main loop) and glide toward them in
- * the interrupt a block at a time (~10 ms): no zipper noise on a turn. A change of effect clears
- * the states at the next block; fx_set zeroes the new effect's lines itself, which is safe because
- * the running effect never uses another's line (the lofi borrows the chorus's, which the chorus
- * cannot be using at the same time). The slot's filter page (high-pass, low-pass) runs on the mono
+ * Knob values are turned into the effect's numbers in fx_set (the interrupt, between blocks) and glide toward them a
+ * block at a time (~10 ms): no zipper noise on a turn. A change of effect starts it at rest at the next block, its
+ * memory cleared (another reverb mode: its states only; the SPU's and lush's lines clear themselves, a slice a block);
+ * memory given at another place is cleared as it comes. The slot's filter page (high-pass, low-pass) runs on the mono
  * send before the effect: one filter instead of two, and the same result for the linear effects.
- *
- * The reverb has modes: the plate above, the PlayStation's SPU reverbs (psxrev.h, from
- * schwung-psxverb: MIT), which run on the same line, all of it, and lush: Dattorro's plate (J. Dattorro, "Effect
- * Design, Part 1: Reverberator and Other Filters", JAES 45(9), 1997) at half the rate, on the same line (below).
  *
  * Master: the two groups' levels, a 3-band EQ (RBJ shelves and a peak; all three at 64 a true bypass), X0X's bus compressor behind its one-knob macro with X0X's PUMP in its gain
  * (a hit of the pump's source ducks the whole mix: the sequencer keys it, so it needs no detector and a
  * muted track keys it too; at 0 the stage is as before, sample for sample), the master level and X0X's
- * lookahead limiter.
+ * lookahead limiter; and the master filter (fx.h MS_DFILT ..: DJ filters on the drums and on the melodic group, their
+ * pairs and sends before they meet: the engine calls master_group_filter; one on the mix between the level and CLIP;
+ * at the centre the stage skipped).
  *
- * Everything here runs in the audio interrupt; fx_set / master_set write plain words from the main
- * loop. Float, fastmath.h; stack locals stay small (a 32-sample block). */
+ * Everything here runs in the audio interrupt; master_set writes plain words from the main loop. Float, fastmath.h;
+ * stack locals stay small (a 32-sample block). */
 #include "fx.h"
 #include "fastmath.h"
+#include "../diag.h"
 
 #define SR 44100.0f
 #define SUB 32                                /* the block: parameter glides step here */
 #define GLIDE 0.07f                           /* a block's share of the distance: ~10 ms to settle */
-#define CHO_N 2048                            /* the chorus line: 46 ms (int16; the lofi's spread reads it too) */
-#define RV_MOD_HZ 0.5f                        /* the reverb's wander */
-#define RV_WET 0.8f                           /* the reverb's return level */
-#define LOFI_SPREAD 480.0f                    /* width 127: the right side ~11 ms behind the left */
-
-static void zero16(int16_t *b, int32_t n);
-#include "psxrev.h"
-
-const char *const FXT_NAME[NFXT] = {"chorus", "delay", "lofi", "phaser", "reverb"};
-const char *const RV_NAME[NRV] = {"plate", "room", "studio S", "studio M", "studio L", "hall", "half echo",
-                                  "space echo", "chaos echo", "one echo", "lush"};
-static const char *const FXT_KNOB[NFXT][4] = {
-    {"rate", "depth", "feedback", "width"}, {"time", "fine", "repeats", "tone"},
-    {"rate", "bits", "smooth", "width"},    {"freq", "depth", "rate", "feedback"},
-    {"size", "motion", "tone", "damp"},
-};
-static const char *const SPU_KNOB[4] = {"size", "decay", "tone", "damp"};
-/* the defaults, 0..127 (what each gives: fx_derive's mappings) */
-const uint8_t FXT_DEFAULT[NFXT][4] = {
-    {50, 86, 20, 127},                        /* chorus      0.33 Hz, +-5.5 ms, feedback 0.11, fully wide */
-    {83, 64, 56, 64},                         /* delay       1/8, on the beat, feedback 0.42 (~4 repeats), 4 kHz */
-    {80, 80, 64, 40},                         /* lofi        8.4 kHz, 10.8 bits, half smoothed, 3.4 ms spread */
-    {50, 90, 50, 80},                         /* phaser      466 Hz, +-2.1 octaves, 0.27 Hz, feedback 0.57 */
-    {100, 40, 44, 72},                        /* plate       combs x1.43, 2.4 samples of wander, 7.4 kHz, damp 0.45 */
-};
-const uint8_t RV_SPU_DEFAULT[4] = {127, 64, 64, 0};   /* the console's sizes, its decay, flat, its own filter */
-const uint8_t RV_LUSH_DEFAULT[4] = {64, 64, 56, 48};  /* (fx.h) */
-
-const char *fx_pick_name(int pick)
-{
-    int t = fx_pick_type(pick);
-    return t == FXT_REVERB ? RV_NAME[fx_pick_mode(pick)] : FXT_NAME[t];
-}
-const char *fx_knob_name(int pick, int k)
-{
-    int t = fx_pick_type(pick);
-    k &= 3;
-    return t == FXT_REVERB && fx_pick_mode(pick) != RV_PLATE ? SPU_KNOB[k] : FXT_KNOB[t][k];
-}
-
-/* the reverb's lines inside the int16 buffer: 9W9's comb lengths, each with room to grow 1.9x,
- * and its four allpasses (left 556 / 441, right 579 / 457) */
-static const int32_t RV_COMB[4] = {1116, 1188, 1277, 1356};
-static const int32_t RV_CAP[4] = {2125, 2262, 2431, 2581};
-static const int32_t RV_AP[4] = {556, 441, 579, 457};
-#define RV_AP0 (2125 + 2262 + 2431 + 2581)
-_Static_assert(RV_AP0 + 556 + 441 + 579 + 457 <= FX_RV_LEN, "the reverb's lines do not fit FX_RV_LEN");
-/* the delay's times in sixteenths: 1/32, 1/16T, 1/32D, 1/16, 1/8T, 1/16D, 1/8, 1/4T, 1/8D, 1/4 (dotted = 1.5x, a
- * triplet 2/3); its name's note and mark (fx.h) */
-static const float DL_DIV[FX_DL_N] = {0.5f, 2.0f / 3.0f, 0.75f, 1.0f, 4.0f / 3.0f, 1.5f, 2.0f, 8.0f / 3.0f, 3.0f, 4.0f};
-const uint8_t FX_DL_NOTE[FX_DL_N] = {32, 16, 32, 16, 8, 16, 8, 4, 8, 4};
-const char FX_DL_MARK[FX_DL_N] = {0, 'T', 'D', 0, 'T', 'D', 0, 'T', 'D', 0};
-
-/* lush: Dattorro's plate at 22.05 kHz on the reverb line (int16, through psxrev.h's spu_rd / spu_wr: one ring whose
- * base moves a sample a tick; a line at offset o is written at o and read len ticks later at o + len). The lines in
- * Dattorro's order, each with room for the largest size (x1.5 of his lengths at 29761 Hz, scaled to 22050 Hz) and the
- * modulation: the pre-delay, four input diffusers, then each half of the tank: a modulated allpass, a delay, an
- * allpass, a delay */
-enum { LU_PRE, LU_IN1, LU_IN2, LU_IN3, LU_IN4, LU_MAPL, LU_DL1, LU_APL, LU_DL2, LU_MAPR, LU_DR1, LU_APR, LU_DR2, NLU };
-static const int32_t LU_OFF[NLU + 1] = {0, 1200, 1397, 1555, 2016, 2363, 3149, 8137, 10177, 14351, 15400, 20126,
-                                        23117, 26672};
-static const float LU_LEN[NLU] = {0.0f, 142.0f, 107.0f, 379.0f, 277.0f, 672.0f, 4453.0f, 1800.0f, 3720.0f, 908.0f,
-                                  4217.0f, 2656.0f, 3163.0f};   /* Dattorro's, at 29761 Hz */
-_Static_assert(26672 <= FX_RV_LEN, "lush's lines do not fit FX_RV_LEN");
-typedef struct {
-    int32_t len[NLU];                 /* the lines' lengths at the size now, 22.05 kHz samples */
-    uint32_t base;
-    int32_t clear, quiet;             /* (as the SPU's) */
-    float lp, hold, lfo, dmp[2], fb[2], prev[2], cur[2], tl, th, tr, thr, scale;
-    uint8_t phase;
-} lush_t;
 
 struct fxslot {
-    int16_t cho[CHO_N];
-    int16_t *dl, *dr, *rv;
-    uint8_t type, type_t, hpv, lpv;
-    uint8_t mode, mode_t;                     /* the reverb's mode: running, and as set */
-    uint8_t knob[4];
+    efx_send_t e;                             /* the sends' own effects: their numbers and states, their lines (efx.h) */
+    efx_slot_t s;                             /* the others' (as a kit's slot) */
+    int16_t *mem;                             /* its memory (the pool's) and its blocks */
+    uint8_t mnb, fresh;                       /* (fresh: its memory just given: the effect starts at rest) */
+    uint8_t grow;                             /* a delay growing (fx_regrow): its fade's block under way */
+    uint8_t clr;                              /* its blocks still to clear (fx_memory, a slice a block: silent till then) */
+    uint8_t type, type_t, mode, mode_t;       /* the effect (EF_*) and the reverb's mode: running, and as set */
+    uint8_t live, fo;                         /* live: it has run; fo: the running one has faded out (fx_fading) */
+    float lv;                                 /* its return's level as a new effect comes in (0 .. 1 in a block) */
+    uint8_t k[3], x[4];                       /* its knobs and extras */
+    uint8_t knob[4];                          /* a send effect's four, as efx_send_nums takes them */
+    uint8_t hpv, lpv;
     float bpm;
-    float pt[6], pc[6];                       /* the effect's numbers: targets, and gliding */
     float hpc, lpc, hps, lps;                 /* the filter page */
-    /* chorus */
-    int32_t cw;
-    float cph, cs1, cs2, chl, chr, cfbz;
-    /* delay */
-    int32_t dw, dquiet, dph;                  /* (the line at half rate: dph, the pair's second frame) */
-    float dcur, dlpl, dlpr, dal, dar;         /* (the pair being summed into the slot at dw) */
-    float dwa, dwb;                           /* PING WIDTH: a side's echo into its own side, into the other (fx_width) */
-    /* lofi */
-    float lph, lhold, lin1, lout1, lwph;
-    /* phaser */
-    float pxl[4], pyl[4], pxr[4], pyr[4], pph, pzl, pzr, pal, par_;
-    /* reverb */
-    int32_t cpos[4], apos[4], rquiet;
-    float cdmp[4], cd[4], rph, rhp, rtl[2], rtr[2];   /* rtl / rtr: the tone's low-pass and high-pass a side */
-    union {                                   /* the SPU reverb or lush (one mode at a time: fx_states) */
-        spu_t spu;
-        lush_t lu;
-    };
 };
 _Static_assert(sizeof(struct fxslot) <= FXSLOT_BYTES, "fxslot_t does not fit FXSLOT_BYTES");
 
 static inline float onepole_k(float hz) { return hz >= 20000.0f ? 1.0f : 1.0f - fm_expf(-FM_TWO_PI * hz / SR); }
 static inline float k127(int v) { return (float)(v < 0 ? 0 : v > 127 ? 127 : v) * (1.0f / 127.0f); }
-static inline int16_t f16(float x)
+static inline int send_own(int ef, int mode)  /* one of the sends' own (efx_send_run); the phaser's jet and deep (mode:
+                                                * its STYLE) run as a slot's (fx_other), on a block of the send's memory */
 {
-    float v = x * 16384.0f;
-    return (int16_t)(v > 32767.0f ? 32767.0f : v < -32767.0f ? -32767.0f : v);
-}
-static inline float s16f(int16_t v) { return (float)v * (1.0f / 16384.0f); }
-
-static void zero16(int16_t *b, int32_t n)
-{
-    int32_t i;
-    for (i = 0; i < n; i++)
-        b[i] = 0;
+    return ef == EF_CHORUS || ef == EF_DELAY || ef == EF_LOFI || (ef == EF_PHASER && !mode) || ef == EF_REVERB;
 }
 
-static void fx_states(fxslot_t *f)              /* a fresh effect: its states at rest */
+static void fx_point(fxslot_t *f)               /* the running effect's lines in its memory */
 {
-    int i;
-    zero16(f->cho, CHO_N);
-    f->cw = 0; f->cph = 0.0f; f->cs1 = f->cs2 = f->chl = f->chr = f->cfbz = 0.0f;
-    f->dw = 0; f->dquiet = 2 * FX_DLY_LEN; f->dlpl = f->dlpr = 0.0f;
-    f->dph = 0; f->dal = f->dar = 0.0f;
-    f->dcur = f->pt[0];                       /* a new delay starts on time (the slew is for changes) */
-    f->lph = f->lhold = f->lin1 = f->lout1 = f->lwph = 0.0f;
-    for (i = 0; i < 4; i++) {
-        f->pxl[i] = f->pyl[i] = f->pxr[i] = f->pyr[i] = 0.0f;
-        f->cpos[i] = f->apos[i] = 0;
-        f->cdmp[i] = 0.0f;
-        f->cd[i] = f->pt[0] * (float)RV_COMB[i];
+    int16_t *m = f->mem;
+    const int32_t len = efx_delay_len(f->mnb, 1);   /* (a delay: its lines' length, its memory's) */
+    f->e.delay.len = len;
+    f->e.cho = f->type == EF_DELAY ? (m ? m + 2 * len : 0) : m;
+    f->e.delay.l = m;
+    f->e.delay.r = m ? m + len : 0;
+    f->e.reverb.line = m;
+    f->e.reverb.n = (uint32_t)efx_rv_ring(f->mode, f->mnb, 1);
+}
+
+static void fx_states(fxslot_t *f, int wipe)    /* a fresh effect: its states at rest (wipe: its memory cleared too, a
+                                                 * slice a block: fx_memory) */
+{
+    uint8_t *z = (uint8_t *)&f->s;
+    uint32_t i;
+    if (wipe && f->mem)
+        f->clr = f->mnb;
+    fx_point(f);
+    if (f->type == EF_DELAY) {                  /* (its time at its line's length: halved if it is too short) */
+        int h;
+        f->e.pt[0] = efx_delay_secs(f->knob[0], f->knob[1], f->bpm, f->e.delay.len, &h) * SR;
     }
-    f->pph = 0.0f; f->pzl = f->pzr = 0.0f; f->pal = f->par_ = 0.0f;
-    f->rquiet = FX_RV_LEN; f->rph = f->rhp = 0.0f;
-    f->rtl[0] = f->rtl[1] = f->rtr[0] = f->rtr[1] = 0.0f;
-    for (i = 0; i < 6; i++)
-        f->pc[i] = f->pt[i];
-    if (f->mode != RV_LUSH) {
-        spu_reset(&f->spu, f->mode);
-    } else {
-        lush_t *u = &f->lu;
-        uint8_t *z = (uint8_t *)u;
-        for (i = 0; i < (int)sizeof *u; i++)
-            z[i] = 0;
-        u->clear = FX_RV_LEN;
-        u->quiet = FX_RV_LEN * 2;
-    }
+    efx_send_reset(&f->e, f->mode);
+    for (i = 0; i < sizeof f->s; i++)
+        z[i] = 0;
+    f->s.cef = 0xFFu;
 }
 
-/* the delay's time in seconds at a tempo, and the times the line halved it (h) */
-static __attribute__((noinline)) float delay_secs(int time, int fine, float bpm, int *h)
-{
-    float t = DL_DIV[fx_delay_div(time)] * 15.0f / (bpm > 20.0f ? bpm : 120.0f);   /* sixteenths: 60 / (bpm * 4) */
-    float max_s = (float)(FX_DLY_LEN - 128) * 2.0f / SR;            /* (the line at half rate) */
-    t *= 1.0f + ((float)fine - 64.0f) * (0.25f / 64.0f);              /* fine: +-25 % */
-    for (*h = 0; t > max_s; ++*h)                                     /* too long for the line: half, */
-        t *= 0.5f;                                                    /* still on the beat */
-    return t;
-}
-
-static void delay_time(fxslot_t *f)
+int fx_delay_halves(int time, int fine, float bpm, int32_t len)
 {
     int h;
-    f->pt[0] = delay_secs(f->knob[0], f->knob[1], f->bpm, &h) * SR;
-}
-
-int fx_delay_halves(int time, int fine, float bpm)
-{
-    int h;
-    delay_secs(time, fine, bpm, &h);
+    efx_delay_secs(time, fine, bpm, len, &h);
     return h;
 }
 
-/* the knobs to the effect's numbers (its pt[]: what each means is in the effect's loop) */
+/* the knobs to the effect's numbers (a send's own; the others' per block, fx_other) */
 static void fx_derive(fxslot_t *f)
 {
-    const uint8_t *k = f->knob;
-    float a = k127(k[0]), b = k127(k[1]), c = k127(k[2]), d = k127(k[3]);
-    switch (f->type_t) {
-    case FXT_CHORUS:
-        f->pt[0] = 0.05f * fm_exp2f(a * 6.9f);                        /* rate 0.05 .. 6 Hz */
-        f->pt[1] = (0.3f + 7.7f * b) * (SR / 1000.0f);                /* depth 0.3 .. 8 ms */
-        f->pt[2] = 0.7f * c;                                          /* feedback */
-        f->pt[3] = d;                                                 /* width: 0 mono .. 1 opposite */
-        break;
-    case FXT_DELAY:
-        delay_time(f);                                                /* time and fine */
-        f->pt[2] = 0.95f * c;                                         /* repeats: the feedback */
-        f->pt[3] = onepole_k(800.0f * fm_exp2f(d * 4.6f));            /* tone: the repeats' low-pass 800 Hz .. 19 kHz */
-        break;
-    case FXT_LOFI: {
-        float fs = 500.0f * fm_exp2f(a * 6.46f);                      /* 500 Hz .. 44.1 kHz */
-        float bits = 2.0f + 14.0f * b;
-        f->pt[0] = fm_minf(fs / SR, 1.0f);
-        f->pt[1] = fm_exp2f(bits - 1.0f);                             /* quantiser levels */
-        f->pt[2] = c;                                                 /* smooth: the anti-alias filters */
-        f->pt[3] = d * LOFI_SPREAD;                                   /* width: the right's lateness, samples */
-        f->pt[4] = onepole_k(fm_minf(0.45f * fs, 19000.0f));
-        f->pt[5] = 1.0f / f->pt[1];
-        break;
-    }
-    case FXT_PHASER:
-        f->pt[0] = 100.0f * fm_exp2f(a * 5.64f);                      /* 100 Hz .. 5 kHz */
-        f->pt[1] = 3.0f * b;                                          /* depth, octaves */
-        f->pt[2] = 0.03f * fm_exp2f(c * 8.06f);                       /* rate 0.03 .. 8 Hz */
-        f->pt[3] = 0.9f * d;                                          /* feedback */
-        break;
-    case FXT_REVERB:
-        if (f->mode_t == RV_LUSH) {
-            f->pt[0] = 0.5f + a;                                      /* size: Dattorro's lengths x0.5 .. x1.5 */
-            /* decay: the tail's time, the tank's gain from it and the size (a trip round both halves ~0.715 s x size,
-             * the gain met twice: 40 log10(g) = -60 trip / T, T 0.4 .. 19 s); the damping takes more, so measured
-             * (an impulse, 60 dB down): 0 0.56 s, 45 0.9 s, 64 ~1.4 s, 100 3.7 s, 127 7.2 s, whatever the size */
-            f->pt[1] = fm_exp2f(-1.5f * 3.32192809f * 0.715f * (0.5f + a) / (0.4f * fm_exp2f(b * 5.6f)));
-            f->pt[2] = c < 0.5f ? onepole_k(20000.0f * fm_exp2f(-(0.5f - c) * 9.29f)) : 1.0f;   /* tone: the plate's */
-            f->pt[5] = c > 0.5f ? onepole_k(20.0f * fm_exp2f((c - 0.5f) * 13.29f)) : 0.0f;
-            f->pt[3] = 0.05f + 0.85f * d;                             /* damp: the tank's low-pass, 0.05 open .. 0.9 */
-            f->pt[4] = (0.004f + 0.03f * a) * 22050.0f;               /* the pre-delay grows with the size: 4 .. 34 ms */
-            break;
-        }
-        if (f->mode_t != RV_PLATE) {                                  /* an SPU mode: */
-            f->pt[0] = 1.0f + 3.0f * a;                               /* size: the registers x1 .. x4 */
-            f->pt[1] = b;                                             /* decay: the wall feedback (spu_derive) */
-            f->pt[2] = c < 0.5f ? onepole_k(20000.0f * fm_exp2f(-(0.5f - c) * 9.29f)) : 1.0f;   /* tone: the plate's */
-            f->pt[5] = c > 0.5f ? onepole_k(20.0f * fm_exp2f((c - 0.5f) * 13.29f)) : 0.0f;
-            f->pt[3] = d;                                             /* damp: vIIR closes */
-            f->pt[4] = 0.0f;
-            break;
-        }
-        f->pt[0] = 0.5f * fm_exp2f(a * 1.926f);                       /* size: the combs x 0.5 .. 1.9 */
-        f->pt[1] = 24.0f * b * b;                                     /* motion, samples of wander */
-        /* tone: below the centre a low-pass closes to 800 Hz, above it a high-pass opens to 2 kHz */
-        f->pt[2] = c < 0.5f ? onepole_k(20000.0f * fm_exp2f(-(0.5f - c) * 9.29f)) : 1.0f;
-        f->pt[5] = c > 0.5f ? onepole_k(20.0f * fm_exp2f((c - 0.5f) * 13.29f)) : 0.0f;
-        f->pt[3] = 0.8f * d;                                          /* damp: the combs' damping */
-        f->pt[4] = 0.55f + 0.42f * a;                                 /* the loop's feedback: decay with size */
-        break;
-    default:
-        break;
-    }
+    if (send_own(f->type_t, f->mode_t))
+        efx_send_nums(&f->e, f->type_t, f->type_t == EF_DELAY ? (int)f->e.delay.len : f->mode_t, f->knob, f->bpm, f->x[2],
+                      f->x[3]);                 /* (a delay: its line's length, for its time) */
 }
 
-void fx_init(fxslot_t *f, int16_t *dly_l, int16_t *dly_r, int16_t *rv)
+void fx_init(fxslot_t *f)
 {
+    static const uint8_t K[3] = {0, 0, 0}, X[4] = {0, 0, 0, 0};
     uint32_t i;
     uint8_t *z = (uint8_t *)f;
     for (i = 0; i < sizeof *f; i++)
         z[i] = 0;
-    f->dl = dly_l;
-    f->dr = dly_r;
-    f->rv = rv;
     f->bpm = 120.0f;
+    f->lv = 1.0f;
     f->lpv = 127;
     f->hpc = onepole_k(20.0f);
     f->lpc = onepole_k(20000.0f);
-    f->dwa = 1.0f;                            /* (full width: the bounce hard left and right) */
-    if (dly_l) zero16(dly_l, FX_DLY_LEN);
-    if (dly_r) zero16(dly_r, FX_DLY_LEN);
-    if (rv) zero16(rv, FX_RV_LEN);
-    for (i = 0; i < 4; i++)
-        f->knob[i] = FXT_DEFAULT[FXT_CHORUS][i];
-    f->type = f->type_t = FXT_CHORUS;
-    f->mode = f->mode_t = RV_PLATE;
-    fx_derive(f);
-    fx_states(f);
+    fx_set(f, EF_OFF, K, X);
+    fx_states(f, 0);
 }
 
 void fx_clear(fxslot_t *f)
 {
-    if (f->dl) zero16(f->dl, FX_DLY_LEN);
-    if (f->dr) zero16(f->dr, FX_DLY_LEN);
-    if (f->rv) zero16(f->rv, FX_RV_LEN);
     f->hps = f->lps = 0.0f;
-    fx_states(f);
+    fx_states(f, 1);
 }
 
-int fx_has(const fxslot_t *f, int pick)
+/* another effect (or reverb mode) set while one plays: the old one runs a block more, its return fading out, and
+ * keeps its memory till then (fx_need, fx_lags: the running one's); then the new one from rest, its return fading in */
+/* effect ef (the reverb in mode) has what it needs in the send's memory: a delay, any (it plays what its line holds,
+ * its time halved if it is too short: efx_delay_secs) */
+static int fx_has(const fxslot_t *f, int ef, int mode)
 {
-    int type = fx_pick_type(pick);
-    if (pick < 0 || pick >= NFXPICK)
-        return 0;
-    if (type == FXT_REVERB)
-        return f->rv != 0;
-    if (type == FXT_DELAY)
-        return f->dl != 0 && f->dr != 0;
-    return 1;
+    return ef == EF_DELAY ? f->mem != 0 && f->mnb > 0 : efx_need(ef, mode, 1) <= (f->mem ? f->mnb : 0);
 }
-
-void fx_set(fxslot_t *f, int pick, const uint8_t knob[4])
+static int fx_fading(const fxslot_t *f)
 {
-    int i, type, mode;
-    if (!fx_has(f, pick))
-        pick = FXT_CHORUS;
-    type = fx_pick_type(pick);
-    mode = fx_pick_mode(pick);
-    for (i = 0; i < 4; i++)
-        f->knob[i] = knob[i] > 127 ? 127 : knob[i];
-    if (type != f->type_t) {                  /* the lines the new effect reads are idle now: clear them */
-        if (type == FXT_DELAY) {
-            zero16(f->dl, FX_DLY_LEN);
-            zero16(f->dr, FX_DLY_LEN);
-        } else if (type == FXT_REVERB) {
-            zero16(f->rv, FX_RV_LEN);
-        }
+    return f->live && f->type != EF_OFF && (f->type_t != f->type || f->mode_t != f->mode) && !f->fo && !f->clr &&
+           fx_has(f, f->type, f->mode);
+}
+/* the blocks a delay asks for: what its time needs at the tempo, never fewer than it holds (efx_delay_blocks) */
+static int fx_delay_ask(const fxslot_t *f)
+{
+    return efx_delay_blocks(f->knob[0], f->knob[1], f->bpm, f->type == EF_DELAY && f->mem ? f->mnb : 0, 1);
+}
+int fx_need(const fxslot_t *f)
+{
+    const int ef = fx_fading(f) ? f->type : f->type_t, md = fx_fading(f) ? f->mode : f->mode_t;
+    return ef == EF_DELAY ? fx_delay_ask(f) : efx_need(ef, md, 1);
+}
+int fx_effect(const fxslot_t *f, int *mode)
+{
+    *mode = f->mode_t;
+    return f->type_t;
+}
+int fx_room(const fxslot_t *f) { return fx_has(f, f->type_t, f->mode_t); }
+/* a delay given a longer time and a run for it (the engine's pool_sends): first a block fading it out (its mode
+ * flipped: fx_fading's way, its memory kept: 1), then its memory let go for the run (0) */
+int fx_regrow(fxslot_t *f)
+{
+    if (!f->grow) {
+        f->grow = 1;
+        if (f->type == EF_DELAY && f->type_t == EF_DELAY && f->mode_t == f->mode)
+            f->mode_t ^= 1u;                  /* (a delay's mode is nothing else: efx_need, fx_has, its time all pass it by) */
+        return 1;
     }
-    /* another reverb mode while the reverb runs: its line is in use, so the interrupt clears it
-     * (fx_states: spu_reset, a slice a block) when it takes the new mode at its next block */
-    f->mode_t = (uint8_t)mode;
-    f->type_t = (uint8_t)type;
+    f->grow = 0;
+    return 0;
+}
+
+int fx_memory(fxslot_t *f, int16_t *mem, int nb)
+{
+    if (!mem)
+        nb = 0;
+    if (mem != f->mem || nb != f->mnb) {
+        f->mem = mem;
+        f->mnb = (uint8_t)nb;
+        f->clr = (uint8_t)nb;
+        f->fresh = 1;
+    }
+    efx_clear_step(f->mem, f->mnb, &f->clr, EFX_CLR);
+    return f->clr;
+}
+
+void fx_set(fxslot_t *f, int ef, const uint8_t k[3], const uint8_t x[4])
+{
+    int i;
+    ef = ef > EF_OFF && ef < NEF ? ef : EF_OFF;
+    for (i = 0; i < 3; i++)
+        f->k[i] = k[i] > 127 ? 127 : k[i];
+    for (i = 0; i < 4; i++)
+        f->x[i] = x[i] > 127 ? 127 : x[i];
+    f->knob[0] = f->k[0];                     /* (the sends' four: the delay's time, fine, repeats, tone; the reverb's
+                                               * size, decay or motion, tone, damp; the others' three and their extra) */
+    f->knob[1] = ef == EF_DELAY ? f->x[0] : f->k[1];
+    f->knob[2] = ef == EF_DELAY ? f->k[1] : f->k[2];
+    f->knob[3] = ef == EF_DELAY ? f->k[2] : ef == EF_REVERB ? f->x[1] : f->x[0];
+    if (ef == EF_DELAY)                       /* (its width glides there) */
+        efx_delay_width(&f->e.delay.ta, &f->e.delay.tb, f->x[1]);
+    /* another reverb mode while the reverb runs: the interrupt takes it at its next block (fx_states: spu_reset, its
+     * line cleared a slice a block) */
+    f->mode_t = (uint8_t)(ef == EF_REVERB && f->x[0] < NRV ? f->x[0] : ef == EF_PHASER && f->x[1] <= 2 ? f->x[1] : RV_PLATE);
+    f->type_t = (uint8_t)ef;
     fx_derive(f);
 }
 
@@ -357,18 +204,11 @@ void fx_tempo(fxslot_t *f, float bpm)
 {
     if (bpm > 20.0f && bpm != f->bpm) {
         f->bpm = bpm;
-        if (f->type_t == FXT_DELAY)
-            delay_time(f);
+        if (f->type_t == EF_DELAY) {
+            int h;
+            f->e.pt[0] = efx_delay_secs(f->knob[0], f->knob[1], f->bpm, f->e.delay.len, &h) * SR;
+        }
     }
-}
-
-/* PING WIDTH: the echoes' mid kept, their sides times w (0 centred .. 127 hard left and right), at the same power: an
- * echo on one side (e) gives e (1 + w) / 2 and e (1 - w) / 2, power e^2 (1 + w^2) / 2, so both times sqrt(2 / (1 + w^2)) */
-void fx_width(fxslot_t *f, int w)
-{
-    float x = k127(w), g = fm_sqrtf(2.0f / (1.0f + x * x));
-    f->dwa = w >= 127 ? 1.0f : 0.5f * g * (1.0f + x);
-    f->dwb = w >= 127 ? 0.0f : 0.5f * g * (1.0f - x);
 }
 
 void fx_filter(fxslot_t *f, int hp, int lp)
@@ -379,517 +219,25 @@ void fx_filter(fxslot_t *f, int hp, int lp)
     f->lpc = onepole_k(20000.0f * fm_exp2f(-(1.0f - k127(lp)) * 8.0f)); /* 78 Hz .. 20 kHz */
 }
 
-/* ---- the effects: a block of m samples of x[] (the filtered send) into out (added) ---- */
-static inline float cho_tap(const fxslot_t *f, float p)      /* the short line, read between samples */
+int fx_lags(const fxslot_t *f)
 {
-    int32_t i0 = (int32_t)p;
-    float a = s16f(f->cho[i0 & (CHO_N - 1)]);
-    return a + (p - (float)i0) * (s16f(f->cho[(i0 + 1) & (CHO_N - 1)]) - a);
+    const int t = fx_fading(f) ? f->type : f->type_t;
+    return t == EF_CHORUS || t == EF_DELAY || t == EF_REVERB;
 }
 
-/* lag (fx_process_lag): the send arrives that many samples late; the effects with a line take it back by writing
- * the send that far into the line's past (a slot not read yet: every tap reads further back), so their output is
- * where it would have been, but for the line's rounding: the delay and the chorus add it to the feedback already
- * there (one int16 rounding more, and the delay's soft clip on the sum read back), the plate's combs likewise (its
- * 12 bits) */
-static inline int16_t add16(int16_t a, float x)                /* a + x on the int16 line (x in its units) */
+/* the catalog's others on the send (both sides), wet, as a kit's slot runs them (dsp/efx.c efx_slot_run: ring at a
+ * ratio of C4, tape with its wow, the inserts' effects at the LFO's rate of their first knob) */
+static void fx_other(fxslot_t *f, float *l, float *r, int m)
 {
-    float v = (float)a + x * 16384.0f;
-    return (int16_t)(v > 32767.0f ? 32767.0f : v < -32767.0f ? -32767.0f : v);
+    efx_slot_t *sl = &f->s;
+    sl->ef = f->type;
+    for (int i = 0; i < 3; i++)
+        sl->k[i] = (float)f->k[i];
+    for (int i = 0; i < 4; i++)
+        sl->xt[i] = f->x[i];
+    sl->mix = 127;
+    efx_slot_run(sl, 1, f->bpm, 0, efx_need(f->type, f->mode, 1) ? f->mem : 0, l, r, (uint32_t)m);
 }
-static void do_chorus(fxslot_t *f, const float *x, float *ol, float *orr, int m, int lag)
-{
-    const float inc = f->pc[0] / SR, range = f->pc[1], fb = f->pc[2], side = 1.0f - 2.0f * f->pc[3];
-    const float centre = 15.0f * (SR / 1000.0f), slew = 1.0f - fm_expf(-1.0f / (0.070f * SR));
-    const float hpk = 0.028f;                 /* ~200 Hz: the wet without its lows */
-    float ph = f->cph, s1 = f->cs1, s2 = f->cs2, hl = f->chl, hr = f->chr, fz = f->cfbz;
-    int32_t w = f->cw;
-    int i;
-    for (i = 0; i < m; i++) {
-        float tri, st, pl, pr, wl, wr;
-        if (lag) {
-            f->cho[w] = f16(fz * fb);
-            f->cho[(w - lag) & (CHO_N - 1)] = add16(f->cho[(w - lag) & (CHO_N - 1)], x[i]);
-        } else {
-            f->cho[w] = f16(x[i] + fz * fb);
-        }
-        w = (w + 1) & (CHO_N - 1);
-        tri = 2.0f * fm_fabsf(2.0f * ph - 1.0f) - 1.0f;     /* the JP's stepped triangle */
-        ph += inc;
-        if (ph >= 1.0f)
-            ph -= 1.0f;
-        st = fm_floorf(tri * 4.0f + 0.5f) * 0.25f;
-        s1 += (st - s1) * slew;
-        s2 += (s1 - s2) * slew;
-        pl = (float)w - (centre + s2 * range);
-        pr = (float)w - (centre + s2 * range * side);
-        if (pl < 0.0f) pl += CHO_N;
-        if (pr < 0.0f) pr += CHO_N;
-        wl = cho_tap(f, pl);
-        wr = cho_tap(f, pr);
-        fz = wl;
-        hl += (wl - hl) * hpk;
-        hr += (wr - hr) * hpk;
-        ol[i] += (wl - hl) * 0.85f;
-        orr[i] += (wr - hr) * 0.85f;
-    }
-    f->cph = ph; f->cs1 = s1; f->cs2 = s2; f->chl = fm_flush(hl); f->chr = fm_flush(hr); f->cfbz = fz;
-    f->cw = w;
-}
-
-static inline float tap16(const int16_t *b, float rp)
-{
-    int32_t i0 = (int32_t)rp, i1;
-    float fr = rp - (float)i0, a, c;
-    if (i0 >= FX_DLY_LEN) i0 -= FX_DLY_LEN;
-    i1 = i0 + 1 >= FX_DLY_LEN ? 0 : i0 + 1;
-    a = s16f(b[i0]);
-    c = s16f(b[i1]);
-    return a + (c - a) * fr;
-}
-
-/* the delay: its lines at half rate (22.05 kHz: a slot a pair of frames, their mean; the repeats low-passed by the
- * tone, at 4 kHz by default, so the 11 kHz the line keeps is enough), read at the frame's own place between slots */
-static void do_delay(fxslot_t *f, const float *x, float *ol, float *orr, int m, int any, int lag)
-{
-    const float target = f->pt[0], fb = f->pc[2], tc = f->pc[3], wa = f->dwa, wb = f->dwb;
-    float dcur = f->dcur, lpl = f->dlpl, lpr = f->dlpr, al = f->dal, ar = f->dar;
-    int32_t w = f->dw, quiet = f->dquiet, ph = f->dph;
-    int i;
-    if (!any && quiet >= 2 * FX_DLY_LEN) {    /* silent in, an empty line: time moves on, nothing to read */
-        w += (ph + m) >> 1;
-        f->dph = (ph + m) & 1;
-        f->dw = w % FX_DLY_LEN;
-        f->dal = f->dar = 0.0f;
-        f->dcur += (target - dcur) * (1.0f - fm_expf(-0.0008f * (float)m));
-        return;
-    }
-    for (i = 0; i < m; i++) {
-        float rp, tl, tr, a, b;
-        dcur += (target - dcur) * 0.0008f;
-        rp = (float)w + 0.5f * (float)ph - 0.5f * dcur;
-        if (rp < 0.0f)
-            rp += (float)FX_DLY_LEN;
-        tl = tap16(f->dl, rp);
-        tr = tap16(f->dr, rp);
-        lpl += tc * (tl - lpl);               /* tone: the repeats darken */
-        lpr += tc * (tr - lpr);
-        a = (lag ? 0.0f : x[i]) + lpr * fb;   /* ping-pong: the send and the right into the left, */
-        b = lpl * fb;                         /* the left into the right */
-        if (a > 1.0f || a < -1.0f) a = fm_tanhf(a);
-        if (b > 1.0f || b < -1.0f) b = fm_tanhf(b);
-        al += a;
-        ar += b;
-        if (lag) {                            /* the send into the line's past (not read yet: the time is longer) */
-            int32_t p = w - ((lag + 1) >> 1);
-            float v;
-            if (p < 0)
-                p += FX_DLY_LEN;
-            v = s16f(f->dl[p]) + 0.5f * x[i];
-            if (v > 1.0f || v < -1.0f) v = fm_tanhf(v);
-            f->dl[p] = f16(v);
-        }
-        if (ph) {                             /* the pair's second frame: its mean into the slot */
-            int16_t ka = f16(0.5f * al), kb = f16(0.5f * ar);
-            f->dl[w] = ka;
-            f->dr[w] = kb;
-            quiet = (ka == 0 && kb == 0 && x[i] == 0.0f) ? quiet + 2 : 0;
-            al = ar = 0.0f;
-            if (++w >= FX_DLY_LEN)
-                w = 0;
-        }
-        ph ^= 1;
-        ol[i] += wa * tl + wb * tr;           /* PING WIDTH: at full width wa 1, wb 0, the sides as they are */
-        orr[i] += wa * tr + wb * tl;
-    }
-    f->dw = w;
-    f->dph = ph;
-    f->dal = al;
-    f->dar = ar;
-    f->dcur = dcur;
-    f->dlpl = fm_flush(lpl);
-    f->dlpr = fm_flush(lpr);
-    f->dquiet = quiet;
-}
-
-static void do_lofi(fxslot_t *f, const float *x, float *ol, float *orr, int m)
-{
-    const float q = f->pc[1], iq = f->pc[5], qual = f->pc[2], aak = f->pt[4], step = f->pc[0];
-    float ph = f->lph, hold = f->lhold, in1 = f->lin1, out1 = f->lout1, late;
-    int32_t w = f->cw;
-    int i;
-    f->lwph += 0.3f * (float)m / SR;          /* the spread wanders: a 0.3 Hz wow of the right's lateness */
-    if (f->lwph >= 1.0f)
-        f->lwph -= 1.0f;
-    late = f->pc[3] * (1.0f + 0.04f * fm_sin_turns(f->lwph));
-    for (i = 0; i < m; i++) {
-        float xf, y, r;
-        in1 += aak * (x[i] - in1);
-        xf = x[i] + qual * (in1 - x[i]);      /* smooth: how much is band-limited before the hold */
-        ph += step;
-        if (ph >= 1.0f) {
-            ph -= 1.0f;
-            hold = fm_floorf(xf * q + 0.5f) * iq;
-        }
-        out1 += aak * (hold - out1);
-        y = hold + qual * (out1 - hold);
-        f->cho[w] = f16(y);                   /* the right side reads the left back, late */
-        if (late < 1.0f) {
-            r = y;
-        } else {
-            float rp = (float)w - late;
-            if (rp < 0.0f)
-                rp += CHO_N;
-            r = cho_tap(f, rp);
-        }
-        w = (w + 1) & (CHO_N - 1);
-        ol[i] += y;
-        orr[i] += r;
-    }
-    f->lph = ph; f->lhold = hold; f->lin1 = fm_flush(in1); f->lout1 = fm_flush(out1);
-    f->cw = w;
-}
-
-static inline float ap_coef(float hz)
-{
-    float t = fm_tanf(FM_PI * fm_clampf(hz, 20.0f, 18000.0f) / SR);
-    return (t - 1.0f) / (t + 1.0f);
-}
-
-static void do_phaser(fxslot_t *f, const float *x, float *ol, float *orr, int m)
-{
-    const float centre = f->pc[0], depth = f->pc[1], fb = f->pc[3];
-    float al_t, ar_t, al = f->pal, ar = f->par_, dal, dar, zl = f->pzl, zr = f->pzr, im = 1.0f / (float)m;
-    int i, s;
-    f->pph += f->pc[2] * (float)m / SR;
-    if (f->pph >= 1.0f)
-        f->pph -= 1.0f;
-    al_t = ap_coef(centre * fm_exp2f(depth * fm_sin_turns(f->pph)));
-    ar_t = ap_coef(centre * fm_exp2f(depth * fm_sin_turns(f->pph + 0.25f)));
-    dal = (al_t - al) * im;
-    dar = (ar_t - ar) * im;
-    for (i = 0; i < m; i++) {
-        float xl = x[i] + zl * fb, xr = x[i] + zr * fb;
-        al += dal;
-        ar += dar;
-        for (s = 0; s < 4; s++) {
-            float yl = al * xl + f->pxl[s] - al * f->pyl[s], yr = ar * xr + f->pxr[s] - ar * f->pyr[s];
-            f->pxl[s] = xl; f->pyl[s] = yl; xl = yl;
-            f->pxr[s] = xr; f->pyr[s] = yr; xr = yr;
-        }
-        zl = fm_flush(xl);
-        zr = fm_flush(xr);
-        ol[i] += 0.5f * (x[i] + xl);
-        orr[i] += 0.5f * (x[i] + xr);
-    }
-    f->pal = al; f->par_ = ar; f->pzl = zl; f->pzr = zr;
-}
-
-static void do_reverb(fxslot_t *f, const float *x, float *ol, float *orr, int m, int any, int lag)
-{
-    const float damp = f->pc[3], fb = f->pc[4], hpk = 0.017f;                          /* ~120 Hz on the send */
-    const float tlk = f->pc[2], thk = f->pc[5];                                        /* the tone's filters */
-    float cdd[4], cd[4], cdmp[4], hp = f->rhp, tl0 = f->rtl[0], tl1 = f->rtl[1], th0 = f->rtr[0], th1 = f->rtr[1];
-    int16_t *cb[4], *ab[4];
-    int32_t cp[4], ap[4], quiet = f->rquiet;
-    int c, i;
-    if (!any && quiet >= FX_RV_LEN)
-        return;
-    f->rph += RV_MOD_HZ * (float)m / SR;
-    if (f->rph >= 1.0f)
-        f->rph -= 1.0f;
-    cb[0] = f->rv;
-    for (c = 0; c < 4; c++) {                 /* where each comb's tap wants to be: size, then the wander */
-        float d = f->pc[0] * (float)RV_COMB[c] + f->pc[1] * fm_sin_turns(f->rph + 0.25f * (float)c);
-        d = fm_clampf(d, 8.0f, (float)(RV_CAP[c] - 3));
-        cd[c] = f->cd[c];
-        cdd[c] = (d - cd[c]) / (float)m;
-        cdmp[c] = f->cdmp[c];
-        cp[c] = f->cpos[c];
-        ap[c] = f->apos[c];
-        if (c)
-            cb[c] = cb[c - 1] + RV_CAP[c - 1];
-    }
-    ab[0] = f->rv + RV_AP0;
-    ab[1] = ab[0] + RV_AP[0];
-    ab[2] = ab[1] + RV_AP[1];
-    ab[3] = ab[2] + RV_AP[2];
-    {   /* the four combs and four allpasses unrolled, every state a local (the same operations, in the same order) */
-        int16_t *const b0 = cb[0], *const b1 = cb[1], *const b2 = cb[2], *const b3 = cb[3];
-        int16_t *const a0 = ab[0], *const a1 = ab[1], *const a2 = ab[2], *const a3 = ab[3];
-        float cd0 = cd[0], cd1 = cd[1], cd2 = cd[2], cd3 = cd[3];
-        const float dd0 = cdd[0], dd1 = cdd[1], dd2 = cdd[2], dd3 = cdd[3];
-        float m0 = cdmp[0], m1 = cdmp[1], m2 = cdmp[2], m3 = cdmp[3];
-        int32_t p0 = cp[0], p1 = cp[1], p2 = cp[2], p3 = cp[3], q0 = ap[0], q1 = ap[1], q2 = ap[2], q3 = ap[3];
-#define LAG lag
-#define RV_COMB_STEP(B, CAP, CD, DD, MD, P, NEG)                                              \
-        do {                                                                                   \
-            float rp_, a_, bb_, v_;                                                           \
-            int32_t i0_, i1_, k_;                                                             \
-            CD += DD;                                                                          \
-            rp_ = (float)P - CD;                                                               \
-            if (rp_ < 0.0f)                                                                    \
-                rp_ += (float)(CAP);                                                           \
-            i0_ = (int32_t)rp_;                                                                \
-            i1_ = i0_ + 1 >= (CAP) ? 0 : i0_ + 1;                                             \
-            a_ = (float)B[i0_];                                                                \
-            bb_ = (float)B[i1_];                                                               \
-            v_ = (a_ + (bb_ - a_) * (rp_ - (float)i0_)) * (1.0f / 2048.0f);                   \
-            acc += v_;                                                                         \
-            accr += NEG ? -v_ : v_;                                                            \
-            MD = v_ + (MD - v_) * damp;                                                        \
-            if (LAG) {                        /* the send into the comb's past, its feedback here */ \
-                int32_t q_ = P - LAG < 0 ? P - LAG + (CAP) : P - LAG, j_;                     \
-                k_ = (int32_t)(MD * fb * 2048.0f);                                             \
-                j_ = (int32_t)B[q_] + (int32_t)(y * 2048.0f);                                  \
-                j_ = j_ > 32767 ? 32767 : j_ < -32767 ? -32767 : j_;                           \
-                B[q_] = (int16_t)j_;                                                           \
-                wr |= j_;                                                                      \
-            } else {                                                                           \
-                k_ = (int32_t)((y + MD * fb) * 2048.0f);   /* 12 bits in the loop, as 9W9 */   \
-            }                                                                                  \
-            if (k_ > 32767) k_ = 32767;                                                        \
-            if (k_ < -32767) k_ = -32767;                                                      \
-            B[P] = (int16_t)k_;                                                                \
-            wr |= k_;                                                                          \
-            P = P + 1 >= (CAP) ? 0 : P + 1;                                                    \
-        } while (0)
-#define RV_AP_STEP(B, LEN, Q, S)                                                              \
-        do {                                                                                   \
-            float bo_ = (float)B[Q] * (1.0f / 2048.0f), nv_ = (S + bo_ * 0.5f) * 2048.0f;     \
-            B[Q] = (int16_t)fm_clampf(nv_, -32767.0f, 32767.0f);                              \
-            S = bo_ - S * 0.5f;                                                                \
-            Q = Q + 1 >= (LEN) ? 0 : Q + 1;                                                    \
-        } while (0)
-        for (i = 0; i < m; i++) {
-            float acc = 0.0f, accr = 0.0f, y, yr;
-            int32_t wr = 0;
-            hp += hpk * (x[i] - hp);
-            y = x[i] - hp;
-            RV_COMB_STEP(b0, RV_CAP[0], cd0, dd0, m0, p0, 0);
-            RV_COMB_STEP(b1, RV_CAP[1], cd1, dd1, m1, p1, 1);
-            RV_COMB_STEP(b2, RV_CAP[2], cd2, dd2, m2, p2, 0);
-            RV_COMB_STEP(b3, RV_CAP[3], cd3, dd3, m3, p3, 1);
-            y = acc * 0.25f;
-            yr = accr * 0.25f;
-            RV_AP_STEP(a0, RV_AP[0], q0, y);       /* two allpasses a side, int16 */
-            RV_AP_STEP(a1, RV_AP[1], q1, y);
-            RV_AP_STEP(a2, RV_AP[2], q2, yr);
-            RV_AP_STEP(a3, RV_AP[3], q3, yr);
-            tl0 += tlk * (y - tl0);           /* the tone: a low-pass (k = 1 passes), then a high-pass (k = 0 passes) */
-            tl1 += tlk * (yr - tl1);
-            th0 += thk * (tl0 - th0);
-            th1 += thk * (tl1 - th1);
-            ol[i] += (tl0 - th0) * RV_WET;
-            orr[i] += (tl1 - th1) * RV_WET;
-            quiet = (wr == 0 && x[i] == 0.0f) ? quiet + 1 : 0;
-        }
-#undef RV_COMB_STEP
-#undef RV_AP_STEP
-#undef LAG
-        cd[0] = cd0; cd[1] = cd1; cd[2] = cd2; cd[3] = cd3;
-        cdmp[0] = m0; cdmp[1] = m1; cdmp[2] = m2; cdmp[3] = m3;
-        cp[0] = p0; cp[1] = p1; cp[2] = p2; cp[3] = p3;
-        ap[0] = q0; ap[1] = q1; ap[2] = q2; ap[3] = q3;
-    }
-    for (c = 0; c < 4; c++) {
-        f->cd[c] = cd[c];
-        f->cdmp[c] = fm_flush(cdmp[c]);
-        f->cpos[c] = cp[c];
-        f->apos[c] = ap[c];
-    }
-    f->rhp = fm_flush(hp);
-    f->rtl[0] = fm_flush(tl0); f->rtl[1] = fm_flush(tl1);
-    f->rtr[0] = fm_flush(th0); f->rtr[1] = fm_flush(th1);
-    f->rquiet = quiet;
-}
-
-/* an SPU mode: the send decimated to 22.05 kHz, a tick of the console's reverb every second sample, its two
- * sides interpolated back; the plate's tone on the return. Its addresses follow the gliding size a block */
-static void do_spu(fxslot_t *f, const float *x, float *ol, float *orr, int m, int any)
-{
-    spu_t *s = &f->spu;
-    int16_t *w = f->rv;
-    const float tlk = f->pc[2], thk = f->pc[5], g = -SPU_GAIN[f->mode - 1];
-    float tl = s->tl, th = s->th, tr = s->tr, thr = s->thr;
-    int i;
-    if (s->clear > 0) {                       /* a new mode: the work area emptied first, silent meanwhile */
-        int32_t k = s->clear > SPU_CLEAR ? SPU_CLEAR : s->clear;
-        zero16(w + (FX_RV_LEN - s->clear), k);
-        s->clear -= k;
-        return;
-    }
-    if (!any && s->quiet >= FX_RV_LEN * 2)    /* silent in, an empty area: nothing to read */
-        return;
-    spu_derive(s, f->mode, f->pc[0], f->pc[1], f->pc[3]);
-    {   /* (the ring positions, the phase and the tick's outputs in locals: written back after the loop) */
-    uint32_t ip = s->ip, up_w = s->up_w, phase = s->phase;
-    float o00 = s->out[0][0], o01 = s->out[0][1], o10 = s->out[1][0], o11 = s->out[1][1];
-    for (i = 0; i < m; i++) {
-        float yl, yr;
-        s->in[ip] = s->in[ip + 64u] = x[i];
-        ip = (ip + 1u) & 63u;
-        if (phase) {                          /* the second of a pair: a tick */
-            float lo, ro;
-            int wr;
-            s->ip = (uint8_t)ip;              /* (spu_decimate reads it) */
-            wr = spu_tick(s, w, -spu_decimate(s), &lo, &ro);   /* vLIN = 8000h: -1 */
-            s->quiet = (wr == 0 && !any) ? s->quiet + 2 : 0;
-            s->up[0][up_w] = s->up[0][up_w + 32u] = lo;
-            s->up[1][up_w] = s->up[1][up_w + 32u] = ro;
-            up_w = (up_w + 1u) & 31u;
-            spu_interp(s->up[0], up_w, &o00, &o01);
-            spu_interp(s->up[1], up_w, &o10, &o11);
-            yl = o01 * g;                     /* the output volume: -1 again, and the level */
-            yr = o11 * g;
-        } else {
-            yl = o00 * g;
-            yr = o10 * g;
-        }
-        phase ^= 1u;
-        tl += tlk * (yl - tl);
-        tr += tlk * (yr - tr);
-        th += thk * (tl - th);
-        thr += thk * (tr - thr);
-        ol[i] += tl - th;
-        orr[i] += tr - thr;
-    }
-    s->ip = (uint8_t)ip;
-    s->up_w = (uint8_t)up_w;
-    s->phase = (uint8_t)phase;
-    s->out[0][0] = o00; s->out[0][1] = o01; s->out[1][0] = o10; s->out[1][1] = o11;
-    }
-    s->tl = fm_flush(tl);
-    s->th = fm_flush(th);
-    s->tr = fm_flush(tr);
-    s->thr = fm_flush(thr);
-}
-
-/* lush: the send low-passed and decimated to 22.05 kHz (a tick every second sample, on the pair's mean), Dattorro's
- * tank, its seven taps a side, then back to 44.1 kHz linearly (half a tick late) and the plate's tone. A lag is more
- * pre-delay (as the SPU's). The lengths follow the gliding size a block (whole samples); the two tank allpasses wander
- * +-12 samples (x size) on a 0.7 Hz sine, a quarter turn apart */
-#define LU_RD(l, k) spu_rd(w, b, LU_OFF[l] + (k))
-#define LU_WR(l, v) (wz |= spu_wr(w, b, LU_OFF[l], (v)))
-#define LU_AP(l, g, x)                                                                        \
-    do {                                                                                       \
-        float d_ = LU_RD(l, u->len[l]), v_ = (x) - (g) * d_;                                  \
-        LU_WR(l, v_);                                                                          \
-        (x) = d_ + (g) * v_;                                                                   \
-    } while (0)
-static inline float lu_rdf(const int16_t *w, uint32_t b, int32_t off, float p)   /* a read between samples */
-{
-    int32_t i = (int32_t)p;
-    float fr = p - (float)i, a0 = spu_rd(w, b, off + i), a1 = spu_rd(w, b, off + i + 1);
-    return a0 + fr * (a1 - a0);
-}
-static void do_lush(fxslot_t *f, const float *x, float *ol, float *orr, int m, int any)
-{
-    lush_t *u = &f->lu;
-    int16_t *w = f->rv;
-    const float sc = f->pc[0] * (22050.0f / 29761.0f), dec = f->pc[1], damp = f->pc[3], tlk = f->pc[2], thk = f->pc[5];
-    const float lpk = 0.55f, exc = 12.0f * f->pc[0];      /* (lpk: the send's low-pass, ~5.6 kHz before decimation) */
-    float tl = u->tl, th = u->th, tr = u->tr, thr = u->thr;
-    int i, l;
-    if (u->clear > 0) {                       /* a new mode: the line emptied first, silent meanwhile */
-        int32_t k = u->clear > SPU_CLEAR ? SPU_CLEAR : u->clear;
-        zero16(w + (FX_RV_LEN - u->clear), k);
-        u->clear -= k;
-        return;
-    }
-    if (!any && u->quiet >= FX_RV_LEN * 2)    /* silent in, an empty line: nothing to read */
-        return;
-    if (sc != u->scale) {
-        for (l = LU_IN1; l < NLU; l++)
-            u->len[l] = (int32_t)(LU_LEN[l] * sc);
-        u->scale = sc;
-    }
-    u->len[LU_PRE] = (int32_t)f->pc[4];
-    for (i = 0; i < m; i++) {
-        float yl, yr;
-        u->lp += lpk * (x[i] - u->lp);
-        if (!u->phase) {
-            u->hold = u->lp;
-        } else {                              /* a tick */
-            const uint32_t b = u->base;
-            int32_t wz = 0;
-            float s = 0.5f * (u->hold + u->lp), a, c, mo, l0, r0;
-            u->lfo += 0.7f / 22050.0f;
-            if (u->lfo >= 1.0f)
-                u->lfo -= 1.0f;
-            LU_WR(LU_PRE, s);
-            s = LU_RD(LU_PRE, u->len[LU_PRE]);
-            LU_AP(LU_IN1, 0.75f, s);
-            LU_AP(LU_IN2, 0.75f, s);
-            LU_AP(LU_IN3, 0.625f, s);
-            LU_AP(LU_IN4, 0.625f, s);
-            /* the left half: the right's end in */
-            a = s + dec * u->fb[1];
-            mo = exc * fm_sin_turns(u->lfo);
-            {
-                float d = lu_rdf(w, b, LU_OFF[LU_MAPL], (float)u->len[LU_MAPL] + mo), v = a + 0.7f * d;
-                LU_WR(LU_MAPL, v);
-                a = d - 0.7f * v;
-            }
-            LU_WR(LU_DL1, a);
-            a = LU_RD(LU_DL1, u->len[LU_DL1]);
-            u->dmp[0] += (1.0f - damp) * (a - u->dmp[0]);
-            a = u->dmp[0] * dec;
-            LU_AP(LU_APL, 0.5f, a);
-            LU_WR(LU_DL2, a);
-            /* the right half: the left's end in */
-            c = s + dec * u->fb[0];
-            mo = exc * fm_sin_turns(u->lfo + 0.25f);
-            {
-                float d = lu_rdf(w, b, LU_OFF[LU_MAPR], (float)u->len[LU_MAPR] + mo), v = c + 0.7f * d;
-                LU_WR(LU_MAPR, v);
-                c = d - 0.7f * v;
-            }
-            LU_WR(LU_DR1, c);
-            c = LU_RD(LU_DR1, u->len[LU_DR1]);
-            u->dmp[1] += (1.0f - damp) * (c - u->dmp[1]);
-            c = u->dmp[1] * dec;
-            LU_AP(LU_APR, 0.5f, c);
-            LU_WR(LU_DR2, c);
-            u->fb[0] = LU_RD(LU_DL2, u->len[LU_DL2]);
-            u->fb[1] = LU_RD(LU_DR2, u->len[LU_DR2]);
-            /* Dattorro's taps (his sample counts, scaled) */
-#define T(k) ((int32_t)((float)(k) * sc))
-            l0 = LU_RD(LU_DR1, T(266)) + LU_RD(LU_DR1, T(2974)) - LU_RD(LU_APR, T(1913)) + LU_RD(LU_DR2, T(1996))
-                 - LU_RD(LU_DL1, T(1990)) - LU_RD(LU_APL, T(187)) - LU_RD(LU_DL2, T(1066));
-            r0 = LU_RD(LU_DL1, T(353)) + LU_RD(LU_DL1, T(3627)) - LU_RD(LU_APL, T(1228)) + LU_RD(LU_DL2, T(2673))
-                 - LU_RD(LU_DR1, T(2111)) - LU_RD(LU_APR, T(335)) - LU_RD(LU_DR2, T(121));
-#undef T
-            u->prev[0] = u->cur[0];
-            u->prev[1] = u->cur[1];
-            u->cur[0] = l0 * 0.45f;                 /* (0.6 was a little loud beside the dry: Charles) */
-            u->cur[1] = r0 * 0.45f;
-            u->base = b - 1u;
-            u->quiet = (wz == 0 && !any) ? u->quiet + 2 : 0;
-        }
-        yl = u->phase ? 0.5f * (u->prev[0] + u->cur[0]) : u->cur[0];
-        yr = u->phase ? 0.5f * (u->prev[1] + u->cur[1]) : u->cur[1];
-        u->phase ^= 1u;
-        tl += tlk * (yl - tl);
-        tr += tlk * (yr - tr);
-        th += thk * (tl - th);
-        thr += thk * (tr - thr);
-        ol[i] += (tl - th) * RV_WET;
-        orr[i] += (tr - thr) * RV_WET;
-    }
-    u->lp = fm_flush(u->lp);
-    u->dmp[0] = fm_flush(u->dmp[0]);
-    u->dmp[1] = fm_flush(u->dmp[1]);
-    u->tl = fm_flush(tl);
-    u->th = fm_flush(th);
-    u->tr = fm_flush(tr);
-    u->thr = fm_flush(thr);
-}
-#undef LU_RD
-#undef LU_WR
-#undef LU_AP
-
-int fx_lags(const fxslot_t *f) { return f->type_t == FXT_CHORUS || f->type_t == FXT_DELAY || f->type_t == FXT_REVERB; }
 
 void fx_process(fxslot_t *f, const float *in, float *out_l, float *out_r, uint32_t n)
 {
@@ -898,19 +246,33 @@ void fx_process(fxslot_t *f, const float *in, float *out_l, float *out_r, uint32
 void fx_process_lag(fxslot_t *f, const float *in, float *out_l, float *out_r, uint32_t n, int lag)
 {
     uint32_t o;
-    if (f->type_t != f->type || f->mode_t != f->mode) {   /* a new effect or mode: start it at rest */
-        f->type = f->type_t;
-        f->mode = f->mode_t;
-        fx_states(f);
+    int out = 0;                               /* (fading out: the old one's last block) */
+    if (f->type_t != f->type || f->mode_t != f->mode || f->fresh) {   /* a new effect or mode, new memory: at rest */
+        const int wipe = f->type_t != f->type && !f->fresh;
+        if (fx_fading(f) && !f->fresh && n) {   /* (a call of no frames: at once) */
+            out = 1;
+            f->fo = 1;
+        } else {
+            f->type = f->type_t;
+            f->mode = f->mode_t;
+            f->fresh = 0;
+            f->fo = 0;
+            f->lv = f->live ? 0.0f : 1.0f;     /* (live: its return from silence) */
+            fx_states(f, wipe);
+        }
     }
+    for (o = 0; !f->live && o < n; o++)        /* (live once sound comes in) */
+        f->live = in[o] != 0.0f;
+    if (f->type == EF_OFF || !fx_has(f, f->type, f->mode) || f->clr)
+        return;                                /* (no memory, or its memory not yet clear: silent) */
     for (o = 0; o < n; o += SUB) {
-        float x[SUB];
+        float x[2 * SUB];
         int m = (int)(n - o < SUB ? n - o : SUB), i, any = 0;
         const int hp_on = f->hpv > 0, lp_on = f->lpv < 127;
         float hps = f->hps, lps = f->lps;
         const float hpc = f->hpc, lpc = f->lpc;
         for (i = 0; i < 6; i++)
-            f->pc[i] += (f->pt[i] - f->pc[i]) * GLIDE;
+            f->e.pc[i] += (f->e.pt[i] - f->e.pc[i]) * GLIDE;
         for (i = 0; i < m; i++) {
             float v = in[o + i];
             any |= v != 0.0f;
@@ -926,51 +288,96 @@ void fx_process_lag(fxslot_t *f, const float *in, float *out_l, float *out_r, ui
         }
         f->hps = fm_flush(hps);
         f->lps = fm_flush(lps);
-        switch (f->type) {
-        case FXT_CHORUS: do_chorus(f, x, out_l + o, out_r + o, m, lag); break;
-        case FXT_DELAY: do_delay(f, x, out_l + o, out_r + o, m, any, lag); break;
-        case FXT_LOFI: do_lofi(f, x, out_l + o, out_r + o, m); break;
-        case FXT_PHASER: do_phaser(f, x, out_l + o, out_r + o, m); break;
-        case FXT_REVERB:
-            if (f->mode == RV_PLATE)
-                do_reverb(f, x, out_l + o, out_r + o, m, any, lag);
-            else if (f->mode == RV_LUSH)
-                do_lush(f, x, out_l + o, out_r + o, m, any);
-            else
-                do_spu(f, x, out_l + o, out_r + o, m, any);
-            break;
-        default: break;
+        if (send_own(f->type, f->mode) && !out && f->lv >= 1.0f) {
+            efx_send_run(&f->e, f->type, x, out_l + o, out_r + o, m, any, lag);
+        } else {
+            float r[SUB], g = f->lv, dg = out ? -1.0f / (float)n : 1.0f / 256.0f;   /* (out: to silence across the
+                                                 * call; in: up in 256 frames) */
+            if (out)
+                g = 1.0f - (float)o / (float)n;
+            else if (g < 1.0f) {                 /* (coming in: its input from silence too, so its lines start
+                                                  * without a step) */
+                float gi = g;
+                for (i = 0; i < m; i++) {
+                    gi = fm_minf(gi + dg, 1.0f);
+                    x[i] *= gi;
+                }
+            }
+            if (send_own(f->type, f->mode)) {
+                for (i = 0; i < m; i++)
+                    r[i] = 0.0f;
+                for (i = 0; i < m; i++)
+                    x[i + SUB] = 0.0f;
+                efx_send_run(&f->e, f->type, x, x + SUB, r, m, any, lag);
+                for (i = 0; i < m; i++)
+                    x[i] = x[i + SUB];
+            } else {
+                for (i = 0; i < m; i++)
+                    r[i] = x[i];
+                fx_other(f, x, r, m);
+            }
+            for (i = 0; i < m; i++) {
+                if (g < 1.0f || out)
+                    g = fm_clampf(g + dg, 0.0f, 1.0f);
+                out_l[o + i] += g * x[i];
+                out_r[o + i] += g * r[i];
+            }
+            if (!out)
+                f->lv = g;
         }
     }
 }
 
 int fx_awake(const fxslot_t *f)
 {
-    switch (f->type) {
-    case FXT_DELAY: return f->dquiet < 2 * FX_DLY_LEN;
-    case FXT_REVERB:
-        return f->mode == RV_PLATE ? f->rquiet < FX_RV_LEN
-             : f->mode == RV_LUSH ? f->lu.clear > 0 || f->lu.quiet < FX_RV_LEN * 2
-             : f->spu.clear > 0 || f->spu.quiet < FX_RV_LEN * 2;
-    case FXT_CHORUS: case FXT_LOFI: case FXT_PHASER: return 1;
-    default: return 0;
+    if (f->type == EF_OFF || !fx_has(f, f->type, f->mode))
+        return 0;
+    return send_own(f->type, f->mode) ? efx_send_awake(&f->e, f->type) : 1;
+}
+
+/* an old FX track's pick, knobs and the delay's three (fx.h) as the slot's values */
+void fx_pick_slot(int pick, const uint8_t e[4], int width, int wobble, int smear, uint8_t *o)
+{
+    static const uint8_t EF[NFXT] = {EF_CHORUS, EF_DELAY, EF_LOFI, EF_PHASER, EF_REVERB};
+    const int t = fx_pick_type(pick < 0 || pick >= NFXPICK ? 0 : pick);
+    o[0] = EF[t];
+    o[1] = e[0], o[2] = e[1], o[3] = e[2];
+    o[5] = e[3], o[6] = o[7] = o[8] = 0;
+    if (t == FXT_DELAY) {                        /* time, repeats, tone; fine, width, wobble, smear */
+        o[2] = e[2], o[3] = e[3];
+        o[5] = e[1], o[6] = (uint8_t)width, o[7] = (uint8_t)wobble, o[8] = (uint8_t)smear;
+    } else if (t == FXT_REVERB) {                /* size, decay (motion), tone; the mode, damp (shimmer) */
+        o[5] = (uint8_t)fx_pick_mode(pick);
+        o[6] = e[3];
     }
 }
 
 /* ================================================================ master === */
 /* the master's knob names, short enough for the knob strip: percussion, melodic, compressor
  * and pump are perc, mel, comp, pump; then the out page's list */
-const char *const MC_NAME[NMC] = {"off", "tape", "sampler"};
-const char *const MS_NAME[NMS] = {"low", "mid", "high", "-", "color", "amount", "tone", "mix",
-                                  "drums", "melodic", "comp", "pump", "pump by", "release", "accent", "level"};
+const char *const MS_NAME[NMS] = {"low", "mid", "high", "drive", "effect", "knob 1", "knob 2", "mix",
+                                  "drums", "melodic", "comp", "pump", "pump by", "release", "accent", "level",
+                                  "knob 3", "extra 1", "extra 2", "extra 3", "extra 4", "drums", "melodic", "mix",
+                                  "res"};
 
 typedef struct { float b0, b1, b2, a1, a2; } biq_t;
 typedef struct { float x1, x2, y1, y2; } biqs_t;
+/* the master filter (fx.h MS_DFILT ..): a state-variable filter's states, both sides; its cutoff (log2 Hz), damping
+ * (1/Q) and wet, gliding once a block (mf_plan); a group's (the drums', the melodic one's) its sends' too (sc: s1's
+ * two, s2's); the coefficients now (c: a1 0, none yet; made again only while they glide, never at rest), their step a
+ * frame across the plan (dc, while mv), the frames the plan has left */
+typedef struct { float a1, a2, a3, cx, c1, c2; } mfc_t;
+typedef struct { float ic[4], lc, kc, w; mfc_t c, dc; uint16_t left; uint8_t mv; } mfilt_t;
+static const uint8_t MF_KNOB[NMF] = {MS_DFILT, MS_MELF, MS_MFILT};
+enum { MFM_OFF, MFM_LP, MFM_HP };
 
 struct master {
     uint8_t pot[NMS];
     float gp, gm, glev;                       /* the group and master levels (targets) */
     float gp_c, gm_c, lev_c;                  /* gliding */
+    float cg;                                 /* CLIP's drive (1 .. 2.5x); 0: off */
+    float cg_c;                               /* its drive gliding there (~10 ms, as the level: a turn stepped it a block
+                                               * at a time); 1 at rest when off; 0 until first set (taken at once) */
     /* EQ */
     biq_t eq[3];
     biqs_t eqs[2][3];
@@ -981,6 +388,8 @@ struct master {
     /* PUMP (X0X's): its depth (dB), its envelope (dB) and the target it rises to; the rise and the release
      * as coefficients of MST_CR samples (it moves where the gain is computed) */
     float pump_db, pump, pump_tgt, a_up, a_down, pump_view;
+    float clip_pk, clip_view;         /* CLIP: the block's peak out of its knee; how deep into it, held and falling
+                                       * (the Master EQ page) */
     float pg, pg_step;                /* its gain on the groups, ramped as a linear gain over MST_CR samples */
     uint8_t pcr, duck_mel;            /* (the countdown); duck_mel: a kit's hit keyed it, the melodic group ducks alone */
 #define MST_CR 8                              /* (the gain computed every 8 samples, ramped between: 5.5 kHz) */
@@ -989,23 +398,27 @@ struct master {
     float env, gain, inv_env;
     float la[MST_LA], la_r[MST_LA];
     int32_t la_pos, hold;
-    /* color (fx.h): the type running, its numbers (master_set), its states; the tape's wow line, a side */
-#define MC_LINE 128
-#define MC_DELAY 64.0f                        /* the wow's centre, samples (1.5 ms: the mix that late while tape is on) */
-    uint8_t col;
-    float c_g, c_mk, c_lp, c_dep, c_mix, c_step, c_pre, c_q, c_iq;
-    float c_z[2][2], c_ph, c_fph, c_sh[2], c_sp;
-    int16_t c_line[2][MC_LINE];
-    int32_t c_pos;
+    /* the slot (fx.h): its effect, knobs and states (dsp/efx.c efx_slot_run; sl.clr its memory still to clear, sl.mef
+     * and sl.mmd the effect it was given for); its memory (the pool's: the engine's) and what the interrupt runs on */
+    efx_slot_t sl;
+    int16_t *mem, *mrun;                      /* (mrun: mem while it holds the effect, else 0) */
+    uint8_t mnb, grow;                        /* (grow: its delay growing, a block fading: master_regrow) */
+    uint8_t sw;                               /* the effect set (slot_set): the slot takes it at a block (master_memory),
+                                               * the old one fading out a block first while the sound plays */
+    uint8_t mfm[NMF];                         /* the filters' modes running (MFM_*): the drums', the melodic, the mix's */
+    float bpm;
+    mfilt_t mf[NMF];                          /* the drums' filter, the melodic group's, the mix's */
+    float sc[2][4];                           /* the groups' sends' states (s1 two, s2 two) */
 };
 _Static_assert(sizeof(struct master) <= MASTER_BYTES, "master_t does not fit MASTER_BYTES");
 
 /* the bus's headroom: the groups enter it 8 dB down, so a project's chords and its kit peak a few dB under full scale
- * before the EQ, the color, the compressor and the limiter (at unity they peaked at +2 .. +9 dBFS: the limiter always
+ * before the EQ, the slot, the compressor and the limiter (at unity they peaked at +2 .. +9 dBFS: the limiter always
  * working, the organs audibly squashed; 2026-10-19). The drums and the synths keep their balance; the FM-1's volume
- * makes up the level */
+ * makes up the level. MiniTraxFM: 2 dB down (0.8): a Circuit song's four synths and four one-shot drums peak far lower
+ * than LOOM-8's eight tracks, and were too quiet on the FM-1 (2026-12-24) */
 #ifndef MST_HEADROOM                          /* (tests/host/fx_test.sh: 1, the master's mechanics at unity) */
-#define MST_HEADROOM 0.4f
+#define MST_HEADROOM 0.8f
 #endif
 static float level_lin(int v)                 /* 0 .. 100 .. 127: silence, unity (exactly), 2x */
 {
@@ -1014,7 +427,7 @@ static float level_lin(int v)                 /* 0 .. 100 .. 127: silence, unity
 }
 static float coef_ms(float t) { return fm_expf(-1000.0f / (t * SR)); }
 float master_pump_ms(int v) { return 10.0f * fm_exp2f((float)v * (7.229f / 127.0f)); }   /* X0X's release: 10 .. 1500 */
-int master_max(int p) { return p == MS_PUMP_BY ? NPB - 1 : p == MS_PUMP_ACC ? 1 : p == MS_CTYPE ? NMC - 1 : 127; }
+int master_max(int p) { return p == MS_PUMP_BY ? NPB - 1 : p == MS_PUMP_ACC ? 1 : p == MS_CTYPE ? NEF - 1 : 127; }
 /* PUMP's duck rises over this (X0X's MASTER_PUMP_RISE_MS): 12 ms lets the kick's attack through and then ducks;
  * at 3 ms X0X heard a click on every kick */
 #define MST_PUMP_RISE_MS 12.0f
@@ -1093,106 +506,89 @@ static void comp_coefs(master_t *m)
     }
 }
 
-/* the color's numbers from its knobs (the main loop); a new type starts at rest */
-static void color_coefs(master_t *m)
+/* the slot's values from the knobs (master_set): its effect (off at mix 0: the stage skipped), knobs, mix, extras; the
+ * interrupt runs it as they are (efx_slot_run: a new effect from rest; its knobs and mix glide). Another effect (or
+ * reverb mode) set while the sound plays: master_memory takes it at a block, the old one fading out a block first
+ * (efx_slot_want); then it runs on no memory until master_memory gives it its own */
+static int slot_mode(const efx_slot_t *sl) { return sl->ef == EF_REVERB && sl->xt[0] < NRV ? sl->xt[0]
+                                                            : sl->ef == EF_PHASER && sl->xt[1] <= 2 ? sl->xt[1] : 0; }   /* (the phaser's STYLE) */
+static void slot_set(master_t *m)
 {
-    float a = (float)m->pot[MS_CAMT] * (1.0f / 127.0f), t = (float)m->pot[MS_CTONE] * (1.0f / 127.0f);
-    int type = m->pot[MS_CTYPE] < NMC ? m->pot[MS_CTYPE] : MC_OFF;
-    m->c_mix = (float)m->pot[MS_CMIX] * (1.0f / 127.0f);
-    if (type == MC_TAPE) {
-        float g = 0.5f * fm_exp2f(a * 3.585f), x = fm_minf(g * 0.7f, 1.5f);
-        m->c_g = g;
-        m->c_mk = 0.7f / (x - x * x * x * (4.0f / 27.0f)) * (1.0f - 0.15f * a);   /* (sat_c's at 0.7: made up) */
-        m->c_lp = onepole_k(1500.0f * fm_exp2f(t * 3.585f));
-        m->c_dep = (4.0f + 28.0f * a) * m->c_mix;  /* samples of wow: ~1 .. 6 cents at 0.55 Hz */
-    } else if (type == MC_SAMPLER) {
-        float r = 26040.0f * fm_exp2f(-a * 1.243f);
-        m->c_step = r / SR;
-        m->c_pre = onepole_k(0.45f * r);
-        m->c_q = fm_exp2f(13.0f - 3.0f * a);
-        m->c_iq = 1.0f / m->c_q;
-        m->c_lp = onepole_k(2000.0f * fm_exp2f(t * 3.322f));
+    efx_slot_t *sl = &m->sl;
+    sl->k[0] = (float)m->pot[MS_CAMT];
+    sl->k[1] = (float)m->pot[MS_CTONE];
+    sl->k[2] = (float)m->pot[MS_CK3];
+    sl->mix = m->pot[MS_CMIX];
+    for (int i = 1; i < 4; i++)
+        sl->xt[i] = m->pot[MS_CX1 + i];
+    m->sw = (uint8_t)(m->pot[MS_CMIX] && m->pot[MS_CTYPE] < NEF ? m->pot[MS_CTYPE] : EF_OFF);
+    if (!sl->live) {                             /* (before the sound: at once) */
+        sl->ef = m->sw;
+        sl->xt[0] = m->pot[MS_CX1];
     }
-    if (type != m->col) {                         /* (the interrupt may be mid-block: the states zeroed first) */
-        m->c_z[0][0] = m->c_z[0][1] = m->c_z[1][0] = m->c_z[1][1] = 0.0f;
-        m->c_sh[0] = m->c_sh[1] = m->c_sp = 0.0f;
-        m->col = (uint8_t)type;
-    }
+    if (sl->ef != sl->mef || slot_mode(sl) != (int)(sl->mmd & ~EFX_GROWN))
+        m->mrun = 0;
 }
-/* the color over a block of the bus, in place (master_process; from RAM: every call inlined) */
-static inline float mc_sat(float x)
+int master_effect(const master_t *m) { return m->sl.ef; }
+int master_regrow(master_t *m)                    /* (EFX_GROW blocks fading out, then its memory let go) */
 {
-    x = fm_minf(fm_maxf(x, -1.5f), 1.5f);
-    return x - x * x * x * (4.0f / 27.0f);
+    if (m->grow == 1)
+        return m->grow = 0;
+    m->grow = (uint8_t)(m->grow ? m->grow - 1 : EFX_GROW);
+    return 1;
 }
-static inline void color_block(master_t *m, float *l, float *r, uint32_t n)
+int master_need(const master_t *m)               /* (a delay: what its time needs, never fewer than it holds) */
 {
-    const float mix = m->c_mix, lp = m->c_lp;
-    float z00 = m->c_z[0][0], z01 = m->c_z[0][1], z10 = m->c_z[1][0], z11 = m->c_z[1][1];
-    uint32_t i;
-    if (m->col == MC_TAPE) {
-        const float g = m->c_g, mk = m->c_mk, dep = m->c_dep, dw = 0.55f / SR, df = 6.1f / SR;
-        float ph = m->c_ph, fph = m->c_fph;
-        int32_t pos = m->c_pos;
-        for (i = 0; i < n; i++) {
-            float d, fr, yl, yr, a0, a1;
-            int32_t k, k0, k1;
-            m->c_line[0][pos] = (int16_t)(fm_clampf(l[i], -1.99f, 1.99f) * 16384.0f);
-            m->c_line[1][pos] = (int16_t)(fm_clampf(r[i], -1.99f, 1.99f) * 16384.0f);
-            ph += dw;
-            fph += df;
-            if (ph >= 1.0f) ph -= 1.0f;
-            if (fph >= 1.0f) fph -= 1.0f;
-            d = MC_DELAY + dep * (fm_sin_turns(ph) + 0.125f * fm_sin_turns(fph));
-            k = (int32_t)d;
-            fr = d - (float)k;
-            k0 = (pos - k) & (MC_LINE - 1);
-            k1 = (k0 - 1) & (MC_LINE - 1);
-            a0 = (float)m->c_line[0][k0], a1 = (float)m->c_line[0][k1];
-            yl = (a0 + fr * (a1 - a0)) * (1.0f / 16384.0f);
-            a0 = (float)m->c_line[1][k0], a1 = (float)m->c_line[1][k1];
-            yr = (a0 + fr * (a1 - a0)) * (1.0f / 16384.0f);
-            pos = (pos + 1) & (MC_LINE - 1);
-            z00 += lp * (mc_sat(yl * g) * mk - z00);
-            z01 += lp * (z00 - z01);
-            z10 += lp * (mc_sat(yr * g) * mk - z10);
-            z11 += lp * (z10 - z11);
-            l[i] = yl + mix * (z01 - yl);
-            r[i] = yr + mix * (z11 - yr);
-        }
-        m->c_ph = ph;
-        m->c_fph = fph;
-        m->c_pos = pos;
-    } else if (m->col == MC_SAMPLER) {
-        const float step = m->c_step, pre = m->c_pre, q = m->c_q, iq = m->c_iq;
-        float sp = m->c_sp, h0 = m->c_sh[0], h1 = m->c_sh[1];
-        for (i = 0; i < n; i++) {
-            z00 += pre * (l[i] - z00);
-            z10 += pre * (r[i] - z10);
-            sp += step;
-            if (sp >= 1.0f) {
-                sp -= 1.0f;
-                h0 = fm_floorf(z00 * q + 0.5f) * iq;
-                h1 = fm_floorf(z10 * q + 0.5f) * iq;
-            }
-            z01 += lp * (h0 - z01);
-            z11 += lp * (h1 - z11);
-            l[i] += mix * (z01 - l[i]);
-            r[i] += mix * (z11 - r[i]);
-        }
-        m->c_sp = sp;
-        m->c_sh[0] = h0;
-        m->c_sh[1] = h1;
-    }
-    m->c_z[0][0] = fm_flush(z00);
-    m->c_z[0][1] = fm_flush(z01);
-    m->c_z[1][0] = fm_flush(z10);
-    m->c_z[1][1] = fm_flush(z11);
+    const efx_slot_t *sl = &m->sl;
+    if (sl->ef == EF_DELAY)
+        return efx_delay_blocks((int)sl->k[0], sl->xt[0], m->bpm, m->mem && sl->mef == EF_DELAY ? m->mnb : 0, 2);
+    return sl->ef != EF_OFF ? efx_need(sl->ef, slot_mode(sl), 2) : 0;
 }
+int master_room(const master_t *m)               /* (a delay plays in any memory: its time halved if it is short) */
+{
+    return m->sl.ef == EF_DELAY ? m->mem != 0 && m->mnb > 0 : master_need(m) <= (m->mem ? m->mnb : 0);
+}
+int master_memory(master_t *m, int16_t *mem, int nb)
+{
+    efx_slot_t *sl = &m->sl;
+    const int x0 = m->pot[MS_CX1], ef = efx_slot_want(sl, m->sw, m->sw == EF_REVERB && x0 < NRV ? x0 : 0);
+    if (!sl->fo) {                               /* (the effect set, unless the old one fades out this block) */
+        sl->ef = (uint8_t)ef;
+        sl->xt[0] = (uint8_t)x0;
+    }
+    if (m->grow && !(sl->ef == EF_DELAY && master_need(m) > nb))
+        m->grow = 0;                             /* (turned back while it faded: it stays) */
+    if (m->grow && sl->live)                     /* (its delay growing: it fades out, grow blocks left, its dry held) */
+        sl->fo = m->grow, sl->mmd |= EFX_GROWN;
+    if (!mem)
+        nb = 0;
+    if (mem != m->mem || nb != m->mnb || sl->ef != sl->mef || slot_mode(sl) != (int)(sl->mmd & ~EFX_GROWN)) {   /* (new memory, or the
+                                                  * effect it held changed: cleared, the effect from rest) */
+        m->mem = mem;
+        m->mnb = (uint8_t)nb;
+        sl->nb = (uint8_t)nb;                    /* (a delay's lines: their length from it, big_run) */
+        sl->clr = (uint8_t)nb;
+        sl->zef = EF_OFF;
+        sl->mmd = (uint8_t)(slot_mode(sl) | (sl->ef == EF_DELAY && sl->mef == EF_DELAY ? sl->mmd & EFX_GROWN : 0));
+        sl->mef = sl->ef;
+    }
+    efx_clear_step(m->mem, m->mnb, &sl->clr, EFX_CLR);
+    m->mrun = master_room(m) ? m->mem : 0;
+    return sl->clr;
+}
+void master_tempo(master_t *m, float bpm)
+{
+    if (bpm > 20.0f)
+        m->bpm = bpm;
+}
+/* the master runs from RAM (tools/size_fns.py RAM_DSP), the slot from the flash: out of a direct call's reach, called
+ * through a pointer the compiler cannot fold (engine.c DSP_FAR) */
+static inline void *dsp_far(void *p) { void *volatile q = p; return q; }
 
 void master_init(master_t *m)
 {
-    static const uint8_t DEF[NMS] = {64, 64, 64, 0, MC_OFF, 40, 64, 127, 100, 100, 0, 0, PB_KICK, MS_PUMP_REL_DEF, 1, 100};
+    static const uint8_t DEF[NMS] = {64, 64, 64, 0, EF_OFF, 40, 64, 127, 100, 100, 0, 0, PB_KICK, MS_PUMP_REL_DEF, 1, 100,
+                                     0, 0, 0, 0, 0, MS_FILT_OFF, MS_FILT_OFF, MS_FILT_OFF, 0};
     uint32_t i;
     uint8_t *z = (uint8_t *)m;
     for (i = 0; i < sizeof *m; i++)
@@ -1203,18 +599,21 @@ void master_init(master_t *m)
     m->pg = 1.0f;                                /* (the pump's gain: none ducked) */
     m->gp = m->gp_c = m->gm = m->gm_c = MST_HEADROOM;
     m->glev = m->lev_c = 1.0f;
+    m->bpm = 120.0f;
     eq_coefs(m);
     comp_coefs(m);
-    color_coefs(m);
+    slot_set(m);
 }
 
-void master_clear(master_t *m)
+void master_clear(master_t *m)                  /* (its memory given again: the engine's next block) */
 {
     uint8_t pot[NMS];
+    float bpm = m->bpm;
     uint32_t i;
     for (i = 0; i < NMS; i++)
         pot[i] = m->pot[i];
     master_init(m);
+    m->bpm = bpm;
     for (i = 0; i < NMS; i++)
         master_set(m, (int)i, pot[i]);
 }
@@ -1226,10 +625,15 @@ void master_set(master_t *m, int p, int v)
     m->pot[p] = (uint8_t)(v < 0 ? 0 : v > master_max(p) ? master_max(p) : v);
     if (p <= MS_EQ_HI)
         eq_coefs(m);
-    else if (p == MS_RSV3)
-        return;                                           /* (the blend's, gone) */
-    else if (p <= MS_CMIX)
-        color_coefs(m);
+    else if (p == MS_CLIP) {
+        m->cg = v ? fm_exp2f((float)v * (1.3288f / 127.0f)) : 0.0f;   /* 0 .. +8 dB of drive (at +12 the top half
+                                                                     * flattened a mix); 0: the stage skipped */
+        if (m->cg_c == 0.0f)                                      /* (a new master: no glide in) */
+            m->cg_c = m->cg != 0.0f ? m->cg : 1.0f;
+    } else if (p <= MS_CMIX || (p >= MS_CK3 && p <= MS_CX4))
+        slot_set(m);
+    else if (p >= MS_DFILT)
+        return;                                           /* (the filters: master_process reads them, mf_run) */
     else if (p == MS_PERC)
         m->gp = level_lin(v) * MST_HEADROOM;
     else if (p == MS_MEL)
@@ -1242,6 +646,15 @@ void master_set(master_t *m, int p, int v)
 
 float master_gr_db(const master_t *m) { return m->gr_view; }
 float master_pump_db(const master_t *m) { return m->pump_view; }
+/* CLIP's meter, once a block (engine.c, in the flash: the RAM's master_process only keeps the block's peak): how deep
+ * into the knee that peak went, 0 (under its 0.5: untouched) .. 1 (at its 0.8 ceiling), held and falling (~130 ms to
+ * half: a hit stays long enough to read) */
+float master_clip_depth(master_t *m)
+{
+    float d = m->cg != 0.0f ? fm_clampf((m->clip_pk - 0.5f) * (1.0f / 0.3f), 0.0f, 1.0f) : 0.0f;
+    m->clip_view = d > m->clip_view ? d : m->clip_view * 0.97f;
+    return m->clip_view;
+}
 
 void master_key(master_t *m, int src, int vel, int kit)
 {
@@ -1271,6 +684,14 @@ static inline float soft_ceiling(float s)
         s = s > 0.0f ? 0.89f + 0.11f * fm_tanhf((s - 0.89f) * 9.0f) : -0.89f - 0.11f * fm_tanhf((-s - 0.89f) * 9.0f);
     return s;
 }
+/* CLIP: a symmetric soft knee, flat to 0.5, then rounding towards the limiter's 0.8 (odd harmonics only) */
+static inline float clip_knee(float s)
+{
+    if (s > 0.5f || s < -0.5f)
+        s = s > 0.0f ? 0.5f + 0.3f * fm_tanhf((s - 0.5f) * (1.0f / 0.3f))
+                     : -0.5f - 0.3f * fm_tanhf((-s - 0.5f) * (1.0f / 0.3f));
+    return s;
+}
 static inline float glide1(float cur, float tgt)             /* a level knob: ~10 ms, then exact */
 {
     if (cur == tgt)
@@ -1280,7 +701,7 @@ static inline float glide1(float cur, float tgt)             /* a level knob: ~1
 }
 
 #ifdef PLAT_HOST
-int fx_host_stage = 9;                        /* the host's taps (host.c LOOM_MST): 0 the groups only, 1 + EQ, 2 + color,
+int fx_host_stage = 9;                        /* the host's taps (host.c LOOM_MST): 0 the groups only, 1 + EQ, 2 + the slot,
                                                * 3 + comp and level, else all (the limiter) */
 #define STAGE(k) (fx_host_stage >= (k))
 #else
@@ -1306,12 +727,344 @@ static inline void biq_block(const biq_t *q, biqs_t *st, float *x, uint32_t n)
     st->y1 = y1;
     st->y2 = y2;
 }
+/* the master filter (fx.h): a knob's cutoff in log2 Hz on its side of the centre (62..66 off) */
+#define MF_LP_TOP 14.2877123f                 /* log2 20000: the low-pass's open end (61) */
+#define MF_LP_OCT (8.38082178f / 61.0f)       /* down to 60 Hz at 0 */
+#define MFM_HP_BOT 4.32192809f                 /* log2 20: the high-pass's open end (67) */
+#define MFM_HP_OCT (8.64385619f / 60.0f)       /* up to 8 kHz at 127 */
+static int mf_mode(int v) { return v < MS_FILT_OFF - 2 ? MFM_LP : v > MS_FILT_OFF + 2 ? MFM_HP : MFM_OFF; }
+static float mf_log2hz(int v)
+{
+    return v < MS_FILT_OFF ? MF_LP_TOP - (float)(MS_FILT_OFF - 3 - v) * MF_LP_OCT
+                           : MFM_HP_BOT + (float)(v - (MS_FILT_OFF + 3)) * MFM_HP_OCT;
+}
+static float mf_k(int r) { return 1.41421356f * (1.0f - 0.9f * (1.0f / 127.0f) * (float)r); }   /* 1/Q: 0.71 .. 7.1 */
+float master_filter_hz(int v)
+{
+    const int md = mf_mode(v);
+    return md == MFM_OFF ? 0.0f : (md == MFM_HP ? -1.0f : 1.0f) * fm_exp2f(mf_log2hz(v));
+}
+float master_filter_db(int v, int r, float hz)
+{
+    const int md = mf_mode(v);
+    float x, x2, k, g2;
+    if (md == MFM_OFF)
+        return 0.0f;
+    x = hz * fm_exp2f(-mf_log2hz(v));
+    x2 = x * x;
+    k = mf_k(r);
+    g2 = (md == MFM_HP ? x2 * x2 : 1.0f) * k * 0.70710678f / ((1.0f - x2) * (1.0f - x2) + k * k * x2);
+    return 3.0103f * fm_log2f(g2 + 1e-12f);
+}
+/* tan(x) on [0, 1.43] (the cutoffs up to 20 kHz): Pade's [5/4], within 0.01 % up to 8 kHz, 0.1 % at 20 kHz (the
+ * low-pass's open end); one division (fm_tanf's two sines and a division, at each plan of a moving filter) */
+static inline float mf_tan(float x)
+{
+    const float x2 = x * x;
+    return x * (945.0f + x2 * (-105.0f + x2)) / (945.0f + x2 * (-420.0f + x2 * 15.0f));
+}
+/* the coefficients (Cytomic's SVF: a1..a3) and the output's mix of the input and the two states, from the cutoff, the
+ * damping and the wet: low-pass v2, high-pass x - k v1 - v2; the wet's level made up for the resonance (sqrt(k /
+ * sqrt 2): unity at none, -10 dB at the most, its peak then +7 dB) */
+static void mf_coefs(mfc_t *c, const mfilt_t *f, int mode)
+{
+    const float g = mf_tan(FM_PI * (1.0f / SR) * fm_exp2f(f->lc)), wc = f->w * fm_sqrtf(f->kc * 0.70710678f);
+    c->a1 = 1.0f / (1.0f + g * (g + f->kc));
+    c->a2 = g * c->a1;
+    c->a3 = g * c->a2;
+    if (mode == MFM_HP) {
+        c->cx = 1.0f - f->w + wc;
+        c->c1 = -wc * f->kc;
+        c->c2 = -wc;
+    } else {
+        c->cx = 1.0f - f->w;
+        c->c1 = 0.0f;
+        c->c2 = wc;
+    }
+}
+/* a filter's plan over the next n frames (a block: master_filters_block; or a stretch the plan did not cover): its
+ * cutoff and damping glide as the master's levels do (~10 ms), its wet in 10 ms straight, the coefficients from where
+ * they are to there, a step a frame (mf_pair). Another mode (or off) while it sounds: it fades out first, then the new
+ * one fades in from its open end, its states at rest */
+static void mf_plan(mfilt_t *f, uint8_t *mode, int v, int r, float *sc, uint32_t n)
+{
+    const int want = mf_mode(v);
+    float lt = mf_log2hz(v), kt = mf_k(r), wt = 1.0f;
+    const float a = fm_minf((float)n * 0.0022651f, 1.0f), wa = (float)n * (1.0f / 441.0f);
+    if (want != *mode && f->w == 0.0f) {         /* (faded out, or never in: the one wanted, from its open end) */
+        *mode = (uint8_t)want;
+        f->ic[0] = f->ic[1] = f->ic[2] = f->ic[3] = 0.0f;
+        if (sc)
+            sc[0] = sc[1] = sc[2] = sc[3] = 0.0f;
+        f->lc = want == MFM_HP ? MFM_HP_BOT : MF_LP_TOP;
+        f->kc = kt;
+        f->c.a1 = 0.0f;
+    }
+    f->left = (uint16_t)n;
+    f->mv = 0;
+    if (*mode == MFM_OFF)
+        return;
+    if (want != *mode) {                         /* (fading out where it is) */
+        lt = f->lc;
+        kt = f->kc;
+        wt = 0.0f;
+    }
+    if (f->c.a1 == 0.0f)                         /* (fresh: from here) */
+        mf_coefs(&f->c, f, *mode);
+    if (f->lc != lt || f->kc != kt || f->w != wt) {
+        const float dl = lt - f->lc, dk = kt - f->kc, inv = 1.0f / (float)n;
+        mfc_t e;
+        f->lc = fm_fabsf(dl) < 0.002f ? lt : f->lc + dl * a;
+        f->kc = fm_fabsf(dk) < 0.0005f ? kt : f->kc + dk * a;
+        f->w = f->w < wt ? fm_minf(f->w + wa, wt) : fm_maxf(f->w - wa, wt);
+        mf_coefs(&e, f, *mode);
+        f->dc = (mfc_t){(e.a1 - f->c.a1) * inv, (e.a2 - f->c.a2) * inv, (e.a3 - f->c.a3) * inv,
+                        (e.cx - f->c.cx) * inv, (e.c1 - f->c.c1) * inv, (e.c2 - f->c.c2) * inv};
+        f->mv = 1;
+    }
+}
+/* one filter's coefficients over n frames on two signals in place (the pair, or a group's two sends, mono each: their
+ * states s[4]): moving, they step every 16 frames (each piece at its middle's values; 0.36 ms), every 4 while the
+ * output's mix moves too (the resonance's make-up, a fade: in 16-frame steps a resonance turned clicked, slew_test
+ * +4.6 dB; in 4, -0.4, as a ramp a frame), else the one set. lp: a low-pass's (c1 0: the band-pass state not in the
+ * output; a register fewer, the loop's coefficients stay in them) */
+static inline __attribute__((always_inline)) void mf_pair_k(const mfilt_t *f, float *X, float *Y, float *s,
+                                                             uint32_t n, const int lp)
+{
+    float l1 = s[0], l2 = s[1], r1 = s[2], r2 = s[3];
+    const uint32_t pc = f->dc.cx != 0.0f || f->dc.c1 != 0.0f || f->dc.c2 != 0.0f ? 4u : 16u;
+    uint32_t i = 0;
+    while (i < n) {
+        const uint32_t e = f->mv && n - i > pc ? i + pc : n;
+        const float t = f->mv ? (float)i + 0.5f * (float)(e - i) : 0.0f;
+        const float a1 = f->c.a1 + f->dc.a1 * t, a2 = f->c.a2 + f->dc.a2 * t, a3 = f->c.a3 + f->dc.a3 * t;
+        const float cx = f->c.cx + f->dc.cx * t, c1 = f->c.c1 + f->dc.c1 * t, c2 = f->c.c2 + f->dc.c2 * t;
+        for (; i < e; i++) {
+            const float xl = X[i], xr = Y[i];
+            const float v3 = xl - l2, w3 = xr - r2;
+            const float v1 = a1 * l1 + a2 * v3, w1 = a1 * r1 + a2 * w3;
+            const float v2 = l2 + a2 * l1 + a3 * v3, w2 = r2 + a2 * r1 + a3 * w3;
+            l1 = 2.0f * v1 - l1;
+            l2 = 2.0f * v2 - l2;
+            r1 = 2.0f * w1 - r1;
+            r2 = 2.0f * w2 - r2;
+            X[i] = lp ? cx * xl + c2 * v2 : cx * xl + c1 * v1 + c2 * v2;
+            Y[i] = lp ? cx * xr + c2 * w2 : cx * xr + c1 * w1 + c2 * w2;
+        }
+    }
+    s[0] = fm_flush(l1);
+    s[1] = fm_flush(l2);
+    s[2] = fm_flush(r1);
+    s[3] = fm_flush(r2);
+}
+static void mf_pair(const mfilt_t *f, float *X, float *Y, float *s, uint32_t n)
+{
+    if (f->c.c1 == 0.0f && (!f->mv || f->dc.c1 == 0.0f))
+        mf_pair_k(f, X, Y, s, n, 1);
+    else
+        mf_pair_k(f, X, Y, s, n, 0);
+}
+/* two signals silent over n frames and their states at rest (a group's sends: nothing to filter) */
+static int mf_quiet(const float *a, const float *b, const float *s, uint32_t n)
+{
+    if (s[0] != 0.0f || s[1] != 0.0f || s[2] != 0.0f || s[3] != 0.0f)
+        return 0;
+    for (uint32_t i = 0; i < n; i++)
+        if (a[i] != 0.0f || b[i] != 0.0f)
+            return 0;
+    return 1;
+}
+/* one filter over a stretch (in place, both sides; L may be R; S1, S2 the sends, mono, sc their states: 0 none): v its
+ * knob, r its resonance (MS_*). Runs from the flash (only while it is on or fading), on the block's plan (else one of
+ * its own: a filter turned on within a block, a stretch past the plan); the sends on the pair's coefficients */
+static void mf_run(mfilt_t *f, uint8_t *mode, int v, int r, float *L, float *R, float *S1, float *S2, float *sc,
+                   uint32_t n)
+{
+    if (*mode == MFM_OFF || f->left < n)
+        mf_plan(f, mode, v, r, sc, n);
+    if (*mode == MFM_OFF)
+        return;
+    if (S1 && !mf_quiet(S1, S2, sc, n))
+        mf_pair(f, S1, S2, sc, n);
+    mf_pair(f, L, R, f->ic, n);
+    f->left = (uint16_t)(f->left - n);
+    if (f->mv) {
+        const float k = (float)n;
+        f->c.a1 += f->dc.a1 * k;
+        f->c.a2 += f->dc.a2 * k;
+        f->c.a3 += f->dc.a3 * k;
+        f->c.cx += f->dc.cx * k;
+        f->c.c1 += f->dc.c1 * k;
+        f->c.c2 += f->dc.c2 * k;
+    }
+}
+/* filter k (MF_*) wanted on (its knob off the centre) or still running (fading out) */
+static inline int mf_on(const master_t *m, int k)
+{
+    return m->mfm[k] != MFM_OFF || (unsigned)(m->pot[MF_KNOB[k]] - (MS_FILT_OFF - 2)) > 4u;
+}
+int master_group_on(const master_t *m, int k) { return k >= 0 && k < MF_MIX && mf_on(m, k); }
+void master_filters_block(master_t *m, uint32_t n)
+{
+    for (int k = 0; k < NMF; k++)
+        if (mf_on(m, k))
+            mf_plan(&m->mf[k], &m->mfm[k], m->pot[MF_KNOB[k]], m->pot[MS_FRES], k < MF_MIX ? m->sc[k] : 0, n);
+}
+void master_group_filter(master_t *m, int k, float *l, float *r, float *s1, float *s2, uint32_t n)
+{
+    if (master_group_on(m, k))
+        mf_run(&m->mf[k], &m->mfm[k], m->pot[MF_KNOB[k]], m->pot[MS_FRES], l, r, s1, s2, s1 ? m->sc[k] : 0, n);
+}
+/* the profiler's detail (fx.h MP_*): engine.c's clock and its totals; until it sets them (the host's tests), a clock
+ * that stands still and totals of its own (the master's RAM code reads it without a test) */
+static uint32_t mp_still(void) { return 0u; }
+static volatile uint32_t mp_none[MP_N];
+uint32_t (*master_clock)(void) = mp_still;
+volatile uint32_t *master_prof = mp_none;
+#if LOOM_DIAG
+#define MP_CLK() master_clock()
+#else
+#define MP_CLK() 0u                              /* (a release: the detail not timed, diag.h) */
+#endif
+/* the mix's filter over a stretch when it is on (from the flash: master_tail_f calls it through dsp_far, its RAM code
+ * kept small) */
+static void mf_stage(master_t *m, float *L, float *R, uint32_t n)
+{
+    if (mf_on(m, MF_MIX)) {
+        const uint32_t t = MP_CLK();
+        mf_run(&m->mf[MF_MIX], &m->mfm[MF_MIX], m->pot[MS_MFILT], m->pot[MS_FRES], L, R, 0, 0, 0, n);
+#if LOOM_DIAG
+        master_prof[MP_MFILT] += MP_CLK() - t;
+#else
+        (void)t;
+#endif
+    }
+}
+#define MF_STAGE(m, L, R, n) ((__typeof__(&mf_stage))dsp_far((void *)&mf_stage))(m, L, R, n)
+
+/* the compressor, the level, CLIP and the limiter (master_process's last loop), over mel in place into out; the
+ * compressor's largest reduction. filt: with the mix's filter between the level and CLIP (the loop twice: pass 1 up
+ * to the filter, pass 2 from it, the compressor and the level then at rest, x 1.0: exact); without, the one loop. One
+ * copy, in RAM (master_process's) */
+static inline float master_tail(master_t *m, float *mel_l, float *mel_r, float *out_l, float *out_r, uint32_t n,
+                                int filt)
+{
+    uint32_t i;
+    const float glev = m->glev, a_det = m->a_det, a_att = m->a_att, a_rel = m->a_rel, slope = m->slope;
+    const float makeup = m->makeup, cgt = m->cg != 0.0f ? m->cg : 1.0f;   /* (CLIP off: down to unity, then skipped) */
+    float cgc = m->cg_c != 0.0f ? m->cg_c : 1.0f;
+    const int clip_on = m->cg != 0.0f || cgc != 1.0f;
+    float ms = m->ms, want = m->want, gr = m->gr;
+    float g_lin = m->g_lin, g_step = m->g_step, env = m->env, inv_env = m->inv_env, gain = m->gain;
+    float *la = m->la, *la_r = m->la_r;
+    int32_t la_pos = m->la_pos, hold = m->hold;
+    int cr = m->cr;
+    float glv = glev, lev = m->lev_c, lev1 = lev, grmax = 0.0f, cpk = 0.0f;
+    int comp_go = m->comp_on, pass = filt;
+    for (;;) {                                   /* (pass 2: the compressor and the level at rest, x 1.0: exact) */
+        for (i = 0; i < n; i++) {
+            float s = mel_l[i], sr = mel_r[i];
+            lev = glide1(lev, glv);
+            if (comp_go && STAGE(3)) {
+                /* the level: mean square over ~8 ms of both sides, x2 so a sine reads its peak; the static
+                 * curve every MST_CR samples; the reduction smoothed (attack / release) and ramped as a
+                 * linear gain (X0X's master.c: read every sample, the gain chased each cycle of a bass) */
+                ms = fm_flush(a_det * ms + 0.5f * ((1.0f - a_det) * s * s + (1.0f - a_det) * sr * sr));
+                if (cr == 0) {
+                    float lv = 2.0f * ms;
+                    want = (lv > 1e-12f && slope > 0.0f) ? gr_of(m, 3.0103f * fm_log2f(lv)) : 0.0f;
+                }
+                gr = want > gr ? a_att * gr + (1.0f - a_att) * want : a_rel * gr + (1.0f - a_rel) * want;
+                if (gr > grmax)
+                    grmax = gr;
+                if (cr == 0) {
+                    g_step = (makeup * fm_db2lin(-gr) - g_lin) * (1.0f / MST_CR);
+                    cr = MST_CR;
+                }
+                cr--;
+                g_lin += g_step;
+                s *= g_lin;
+                sr *= g_lin;
+            }
+            s *= lev;
+            sr *= lev;
+            if (pass == 1) {                      /* (the first of two: the mix's filter between) */
+                mel_l[i] = s;
+                mel_r[i] = sr;
+                continue;
+            }
+            if (clip_on && STAGE(4)) {            /* CLIP: the drive into the knee, before the limiter */
+                cgc = glide1(cgc, cgt);
+                s = clip_knee(s * cgc);
+                sr = clip_knee(sr * cgc);
+            }
+            {       /* X0X's limiter: a peak is seen MST_LA samples before it comes out of the line; the gain
+                 * eases down over those samples and holds for them */
+                float a = fm_maxf(fm_fabsf(s), fm_fabsf(sr)), d, dr, w;
+                cpk = fm_maxf(cpk, a);            /* (CLIP's meter: the block's peak out of its knee) */
+                if (a >= env) {
+                    float r = 1.0f / fm_maxf(a, 0.8f);                   /* safe on its own: a clamp inside
+                                                                          * the branch is folded away */
+                    env = a;
+                    hold = MST_LA;
+                    inv_env = a > 0.8f ? r : 0.0f;
+                } else if (hold) {
+                    hold--;
+                } else {
+                    env *= 0.99985f;
+                    inv_env *= 1.0001500225f;
+                }
+                w = env > 0.8f ? 0.8f * inv_env : 1.0f;
+                gain += (w - gain) * (w < gain ? (5.0f / MST_LA) : 0.002f);
+                d = la[la_pos];
+                dr = la_r[la_pos];
+                la[la_pos] = s;
+                la_r[la_pos] = sr;
+                la_pos = (la_pos + 1) & (MST_LA - 1);
+                out_l[i] = soft_ceiling(d * gain);
+                out_r[i] = soft_ceiling(dr * gain);
+#ifdef PLAT_HOST
+                if (!STAGE(4)) {                  /* (a tap before the limiter: the bus as it comes, unlimited) */
+                    out_l[i] = d;
+                    out_r[i] = dr;
+                }
+#endif
+            }
+        }
+        if (pass != 1)
+            break;
+        MF_STAGE(m, mel_l, mel_r, n);             /* the mix's filter: after the compressor and the pump, before CLIP
+                                                   * and the limiter (it times itself: MP_MFILT) */
+        pass = 2;
+        lev1 = lev;
+        lev = glv = 1.0f;
+        comp_go = 0;
+    }
+    m->lev_c = pass == 2 ? lev1 : lev;
+    m->ms = ms;
+    m->want = want;
+    m->gr = gr;
+    m->g_lin = g_lin;
+    m->g_step = g_step;
+    m->env = env;
+    m->inv_env = inv_env;
+    m->gain = gain;
+    m->la_pos = la_pos;
+    m->hold = hold;
+    m->cr = (uint8_t)cr;
+    m->clip_pk = cpk;
+    m->cg_c = cgc;
+    return grmax;
+}
+
 void master_process(master_t *m, float *perc_l, float *perc_r, float *mel_l, float *mel_r, float *out_l,
                     float *out_r, uint32_t n)
 {
     uint32_t i;
-    float gp = m->gp_c, gm = m->gm_c, lev = m->lev_c, grmax = 0.0f, pmax = 0.0f;
-    const int eq_on = m->eq_on, comp_on = m->comp_on;
+    float gp = m->gp_c, gm = m->gm_c, grmax, pmax = 0.0f;
+    const int eq_on = m->eq_on;
+    uint32_t tk[MP_TAIL + 2], f0;                /* (the profiler's detail: the clock between the parts) */
+    tk[0] = MP_CLK();
     /* the groups into the bus, then the EQ a band at a time, in place in mel. (Every state is a local in its loop: a
      * load from RAM costs this core more than a multiply.) */
     {   /* (with the PUMP, X0X's, on the groups as they meet: a kit's hit ducks the melodic group alone, so the kick
@@ -1349,6 +1102,7 @@ void master_process(master_t *m, float *perc_l, float *perc_r, float *mel_l, flo
         m->pg_step = pg_step;
         m->pcr = (uint8_t)pcr;
     }
+    tk[1 + MP_GROUPS] = MP_CLK();
     if (eq_on && STAGE(1)) {
         int b;
         for (b = 0; b < 3; b++)
@@ -1357,89 +1111,26 @@ void master_process(master_t *m, float *perc_l, float *perc_r, float *mel_l, flo
                 biq_block(&m->eq[b], &m->eqs[1][b], mel_r, n);
             }
     }
-    if (m->col != MC_OFF && STAGE(2))
-        color_block(m, mel_l, mel_r, n);
-    {
-        const float glev = m->glev, a_det = m->a_det, a_att = m->a_att, a_rel = m->a_rel, slope = m->slope;
-        const float makeup = m->makeup;
-        float ms = m->ms, want = m->want, gr = m->gr;
-        float g_lin = m->g_lin, g_step = m->g_step, env = m->env, inv_env = m->inv_env, gain = m->gain;
-        float *la = m->la, *la_r = m->la_r;
-        int32_t la_pos = m->la_pos, hold = m->hold;
-        int cr = m->cr;
-        for (i = 0; i < n; i++) {
-            float s = mel_l[i], sr = mel_r[i];
-            lev = glide1(lev, glev);
-            if (comp_on && STAGE(3)) {
-                /* the level: mean square over ~8 ms of both sides, x2 so a sine reads its peak; the static
-                 * curve every MST_CR samples; the reduction smoothed (attack / release) and ramped as a
-                 * linear gain (X0X's master.c: read every sample, the gain chased each cycle of a bass) */
-                ms = fm_flush(a_det * ms + 0.5f * ((1.0f - a_det) * s * s + (1.0f - a_det) * sr * sr));
-                if (cr == 0) {
-                    float lv = 2.0f * ms;
-                    want = (lv > 1e-12f && slope > 0.0f) ? gr_of(m, 3.0103f * fm_log2f(lv)) : 0.0f;
-                }
-                gr = want > gr ? a_att * gr + (1.0f - a_att) * want : a_rel * gr + (1.0f - a_rel) * want;
-                if (gr > grmax)
-                    grmax = gr;
-                if (cr == 0) {
-                    g_step = (makeup * fm_db2lin(-gr) - g_lin) * (1.0f / MST_CR);
-                    cr = MST_CR;
-                }
-                cr--;
-                g_lin += g_step;
-                s *= g_lin;
-                sr *= g_lin;
-            }
-            s *= lev;
-            sr *= lev;
-            {   /* X0X's limiter: a peak is seen MST_LA samples before it comes out of the line; the gain
-                 * eases down over those samples and holds for them */
-                float a = fm_maxf(fm_fabsf(s), fm_fabsf(sr)), d, dr, w;
-                if (a >= env) {
-                    float r = 1.0f / fm_maxf(a, 0.8f);                   /* safe on its own: a clamp inside
-                                                                          * the branch is folded away */
-                    env = a;
-                    hold = MST_LA;
-                    inv_env = a > 0.8f ? r : 0.0f;
-                } else if (hold) {
-                    hold--;
-                } else {
-                    env *= 0.99985f;
-                    inv_env *= 1.0001500225f;
-                }
-                w = env > 0.8f ? 0.8f * inv_env : 1.0f;
-                gain += (w - gain) * (w < gain ? (5.0f / MST_LA) : 0.002f);
-                d = la[la_pos];
-                dr = la_r[la_pos];
-                la[la_pos] = s;
-                la_r[la_pos] = sr;
-                la_pos = (la_pos + 1) & (MST_LA - 1);
-                out_l[i] = soft_ceiling(d * gain);
-                out_r[i] = soft_ceiling(dr * gain);
-#ifdef PLAT_HOST
-                if (!STAGE(4)) {                  /* (a tap before the limiter: the bus as it comes, unlimited) */
-                    out_l[i] = d;
-                    out_r[i] = dr;
-                }
+    tk[1 + MP_EQ] = MP_CLK();
+    if (m->sl.ef != EF_OFF && STAGE(2))          /* the slot (dsp/efx.c, from the flash) */
+        ((__typeof__(&efx_slot_run))dsp_far((void *)&efx_slot_run))(&m->sl, 1, m->bpm, 0, m->mrun, mel_l, mel_r, n);
+    for (i = 0; !m->sl.live && i < n; i++)       /* (off while the sound plays: an effect set starts from dry) */
+        m->sl.live = mel_l[i] != 0.0f || mel_r[i] != 0.0f;
+    tk[1 + MP_SLOT] = MP_CLK();
+    f0 = LOOM_DIAG ? master_prof[MP_MFILT] : 0u;
+    grmax = master_tail(m, mel_l, mel_r, out_l, out_r, n,      /* (the mix's filter on: two passes; its knob read
+                                                                * here, not through MF_KNOB, a table in the flash) */
+                        m->mfm[MF_MIX] != MFM_OFF || (unsigned)(m->pot[MS_MFILT] - (MS_FILT_OFF - 2)) > 4u);
+#if LOOM_DIAG
+    tk[1 + MP_TAIL] = MP_CLK();
+    tk[1 + MP_TAIL] -= master_prof[MP_MFILT] - f0;   /* (the tail less the mix's filter inside it: MP_MFILT's) */
+    for (i = 0; i <= MP_TAIL; i++)
+        master_prof[i] += tk[i + 1] - tk[i];
+#else
+    (void)tk, (void)f0;
 #endif
-            }
-        }
-        m->ms = ms;
-        m->want = want;
-        m->gr = gr;
-        m->g_lin = g_lin;
-        m->g_step = g_step;
-        m->env = env;
-        m->inv_env = inv_env;
-        m->gain = gain;
-        m->la_pos = la_pos;
-        m->hold = hold;
-        m->cr = (uint8_t)cr;
-    }
     m->gp_c = gp;
     m->gm_c = gm;
-    m->lev_c = lev;
     m->gr_view = grmax > m->gr_view ? grmax : m->gr_view * 0.93f;
     m->pump_view = pmax > m->pump_view ? pmax : m->pump_view * 0.93f;
 }

@@ -22,12 +22,15 @@
         slice engine's breaks, in the firmware until 0.7, which finds them in the bank by name), e.g.
         loom_samples.py load breaks my_kick.wav, or "factory": the factory set (the kits' drums, the instruments,
         the sweep and the vinyl: in the firmware until 0.8, now in the bank, as the installer puts them there), or
-        "bank:FILE.bin": the samples of a bank image (a backup, a build) as it stores them
+        "bank:FILE.bin": the samples of a bank image (a backup, a build) as it stores them, or
+        "wt:[NAME=]file.wav[#FRAMES]": a wavetable for jacquard (its user tables after the nine built-in ones: a
+        Serum or Vital wavetable, or a single cycle; FRAMES picked evenly across it, 16 by default, up to 32; each
+        frame band-limited to 128 samples); it takes one of the 32 user entries
 
 load, build and syx add the factory set after the samples given (if no SPEC says where: "factory"), so a load
 never leaves the kits silent; --no-factory leaves it out; --make-room puts samples kept as stored (bank:FILE) at a
-lower rate when the bank would not fit otherwise. Its 12 entries are not user slots: user 1 is still the
-first sample given. It takes 86 KB of the bank.
+lower rate when the bank would not fit otherwise. Its 13 entries are not user slots: user 1 is still the
+first sample given. It takes about 110 KB of the bank.
 
 Each file becomes one sample: mixed to mono, resampled to its rate (a windowed-sinc anti-alias filter first),
 pre-emphasised for the playback's linear interpolation (flat to 0.4 x its rate as it plays), its peak normalised, IMA
@@ -42,8 +45,8 @@ unless given.
 The rate: %RATE for one sample, --rate for the rest: 11025, 16000, 22050 or 32000 (or 11k, 16k, 22k, 32k), or
 auto (the default): the highest of 22050, 16000 and 11025 at which the whole bank fits, the same for every
 sample that did not choose. Higher is brighter (a sample keeps what lies below half its rate) and costs more
-room, and a little more of the FM-1's time while it plays. The bank holds 214 KB of sound (the factory set's 86 KB of it):
-about 18.7 s in all at 22050 Hz, 25.8 s at 16000, 37.4 s at 11025, 12.9 s at 32000 (a bar at 120 BPM takes 2 s). A sample may be as
+room, and a little more of the FM-1's time while it plays. The bank holds 232 KB of sound (the factory set's ~110 KB of it):
+about 20 s in all at 22050 Hz, 27.7 s at 16000, 40.2 s at 11025, 13.8 s at 32000 (a bar at 120 BPM takes 2 s). A sample may be as
 long as the bank's first two windows (about 16 s at 22050 Hz).
 On a track, the sample engine's (and the kit's sample model's) sample knob counts the factory samples first,
 then user 1, user 2 ...: a load replaces them all, in the order given.
@@ -52,6 +55,7 @@ Protocol (app/samples.c): F0 7D 46 4C cmd ... F7; BEGIN 11, WRITE 12, HDR 16, EN
 CRC before it commits), ERASE 14, INFO 15. Needs mido and a backend (pip install mido python-rtmidi) for the
 device commands.
 """
+import re
 import struct
 import sys
 import time
@@ -153,6 +157,10 @@ def expand(specs, factory=True):
     for s in specs:
         if s == "factory":
             out += [Factory(f) for f in gen_samples.factory_set()]
+        elif s.startswith("wt:"):                   # a wavetable (jacquard's user tables): wt:[NAME=]file.wav[#FRAMES]
+            spec, nf = (s[3:].rsplit("#", 1) + ["16"])[:2] if "#" in s[3:] else (s[3:], "16")
+            name, spec = spec.split("=", 1) if "=" in spec else (re.sub(r"^\d+[_ ]", "", Path(spec).stem), spec)
+            out.append(Factory((name, sio.wavetable_of(spec, int(nf)), 60, None, 0, sio.RATE, sio.E_WT)))
         elif s.startswith("bank:"):
             img = checked(Path(s[5:]).read_bytes(), s[5:])
             out += [Factory(t) for t in sio.stored_of(img)
@@ -180,12 +188,12 @@ def is_factory_set(p):
 def at_rate_stored(p, rate):
     """a sample kept as stored (bank:FILE, a backup) at a lower rate: decoded, resampled, its level kept (one
     generation of ADPCM more), as the installer's makeRoom (loom_samples.js atRateKept)"""
-    name, st, root, loop, bars, old, flags = p
+    name, st, root, loop, bars, old, flags, *more = p
     y = sio.resample([float(v) for v in sio.ima_decode(st.adp, st.n)], old, rate)
     s16 = [max(-32768, min(32767, int(round(v)))) for v in y]
     if loop:
         loop = (int(loop[0] * rate / old), min(len(s16), int(loop[1] * rate / old)))
-    return Factory((name, s16, root, loop, bars, rate, flags))
+    return Factory((name, s16, root, loop, bars, rate, flags, more[0] if more else None))
 
 
 def make_room(parsed, rate):
@@ -194,9 +202,18 @@ def make_room(parsed, rate):
     for cap in AUTO:
         changed, nxt = [], []
         for p in parsed:
+            q = None
             if is_factory(p) and not is_factory_set(p) and isinstance(p[1], sio.Stored) and p[5] > cap:
+                # its own slice points stay where they are (fractions); a sample whose slices would get too short
+                # stays at its rate (the length the resampler gives: checked before and after, never an error)
+                cuts = p[7] if len(p) > 7 else None
+                if sio.cuts_valid(cuts, sio.resampled_length(p[1].n, p[5], cap)):
+                    q = at_rate_stored(p, cap)
+                    if not sio.cuts_valid(q[7], len(q[1])):
+                        q = None
+            if q:
                 changed.append(p[0])
-                nxt.append(at_rate_stored(p, cap))
+                nxt.append(q)
             else:
                 nxt.append(p)
         if changed:
@@ -215,7 +232,7 @@ def build(specs, rate=None, quiet=False, factory=True, room=False):
         raise ValueError(f"1..{sio.BANK_N} samples in the bank")
     tries = [rate] if rate else AUTO
     img, chose = None, None
-    fixed = sum(sio.sample_bytes(len(p[1])) for p in parsed if is_factory(p))
+    fixed = sum(sio.sample_bytes(len(p[1]), len(p[7] or ()) if len(p) > 7 else 0) for p in parsed if is_factory(p))
     fset = sum(sio.sample_bytes(len(p[1])) for p in parsed if is_factory_set(p))
     for r in tries:
         # (a quick estimate first: the layout is exact, but resampling every file at every rate is slow)
@@ -247,13 +264,17 @@ def build(specs, rate=None, quiet=False, factory=True, room=False):
 
 def report(parsed, chose, img, auto):
     for k, p in enumerate(parsed):
+        if is_factory(p) and len(p) > 6 and p[6] & sio.E_WT:   # (a wavetable: its frames)
+            print(f"  table {sio.clean_name(p[0]):11}  {len(p[1].adp if isinstance(p[1], sio.Stored) else p[1]) // sio.WT_N} "
+                  f"frames (jacquard)")
+            continue
         if is_factory(p):                     # kept as stored: its own rate and length
             r, n, hz = p[5], len(p[1]), f"{p[5]} Hz (kept)"
         else:
             r = p[6] or chose
             n = length_at(p, r)
             hz = f"{r} Hz" + (" (auto)" if auto and not p[6] else "")
-        line = f"  user {k + 1:2} {sio.clean_name(p[0]):11}  {hz:15} {n / r:6.2f} s  {sio.sample_bytes(n) / 1024:6.1f} KB"
+        line = f"  user {k + 1:2} {sio.clean_name(p[0]):11}  {hz:15} {n / r:6.2f} s  {sio.sample_bytes(n, len(p[7] or ()) if len(p) > 7 else 0) / 1024:6.1f} KB"
         if not is_factory(p) and p[5]:
             line += f"  {p[5]} bar{'s' if p[5] > 1 else ''} = {p[5] * 240.0 * r / n:.1f} BPM at its own speed"
         print(line)
@@ -571,10 +592,12 @@ def main():
     n, size, used, smp = info(link)
     hdr = read_bank(link, 0, sio.ENT0 + n * sio.ENT) if n else b""   # (each entry's flags: the factory set's)
     fset = [k for k in range(n) if hdr[sio.ENT0 + k * sio.ENT + 33] & sio.E_FACTORY]
-    own = [s for k, s in enumerate(smp) if k not in fset]
-    print(f"user bank: {len(own)} samples" + (f" and LOOM-8's sounds ({len(fset)})" if fset else "") +
-          f", {used} of {size} KB" +
+    wts = [k for k in range(n) if hdr[sio.ENT0 + k * sio.ENT + 33] & sio.E_WT]
+    own = [s for k, s in enumerate(smp) if k not in fset and k not in wts]
+    print(f"user bank: {len(own)} samples" + (f", {len(wts)} wavetables" if wts else "") +
+          (f" and LOOM-8's sounds ({len(fset)})" if fset else "") + f", {used} of {size} KB" +
           "".join(f"\n  user {k + 1:2}: {nm:11}  {rt} Hz  {ns / max(1, rt):.2f} s" for k, (nm, rt, ns) in enumerate(own)) +
+          "".join(f"\n  table U{k + 1}: {smp[i][0]:11}  {smp[i][2] // sio.WT_N} frames (jacquard)" for k, i in enumerate(wts)) +
           (f"\n  LOOM-8's: {', '.join(smp[k][0] for k in fset)}" if fset else ""))
 
 

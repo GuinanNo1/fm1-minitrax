@@ -1,0 +1,51 @@
+# MiniTraxFM 0.8: SEL held + an empty scene's key keeps what plays now there as a new scene; the playing one goes on.
+# SEL + a scene in use still switches at once and changes nothing in it
+wait 200
+goto Steps
+mtclear
+mtstep 1 1 1 4 100 0 60
+mtstep 1 2 1 4 100 0 62
+mtscene 1 1 1 1 1 1 1 1 1
+mtscene 2 2 1 1 1 1 1 1 1
+mtstart 1
+wait 100
+tap HOME
+wait 50
+expect page Scenes
+tap PLAY
+wait 300
+expect scene 1
+expect used 3
+expect dirty 0
+press SEL
+wait 30
+tapkey w4
+wait 100
+shot scene_new
+release SEL
+wait 50
+expect dirty 1
+expect used 19
+expect scene 1
+expect page Scenes
+# the same keys again: the new scene, at once
+press SEL
+wait 30
+tapkey w4
+release SEL
+wait 50
+expect scene 5
+expect used 19
+# without SEL an empty key still makes none while playing
+tapkey w6
+wait 50
+expect used 19
+# another page's white keys: SEL makes none
+tap HOME
+expect page Projects
+press SEL
+wait 30
+tapkey w6
+release SEL
+wait 50
+expect used 19

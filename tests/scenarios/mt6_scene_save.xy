@@ -1,0 +1,177 @@
+# MiniTraxFM 0.8: SAVE held + a scene's key asks about that scene, before or after SAVE's own question comes; a new press of
+# SAVE replaces it, OCT- deletes it and takes it out of the chain, anything else goes back; SEL + REC undoes
+wait 200
+goto Steps
+mtclear
+mtstep 1 1 1 4 100 0 60
+mtstep 1 2 1 4 100 0 62
+mtscene 1 1 1 1 1 1 1 1 1
+mtscene 2 2 1 1 1 1 1 1 1
+mtscene 3 1 1 1 1 1 1 1 1
+mtscene 5 1 1 1 1 1 1 1 1
+mtstart 1
+bpm 220
+wait 100
+song 1:1 2:1 3:1
+goto Scenes
+wait 50
+press SAVE
+wait 1000
+release SAVE
+tap SAVE
+wait 1700
+expect page Scenes
+expect dirty 0
+# before SAVE's own question: the scene's, and SAVE let go changes nothing
+press SAVE
+wait 30
+tapkey w1
+wait 50
+expect sv 5
+wait 1200
+expect sv 5
+shot ask
+release SAVE
+wait 50
+expect sv 5
+expect dirty 0
+# any other key goes back and does nothing else
+tapkey w2
+wait 50
+expect sv 0
+expect scene 1
+press SAVE
+wait 30
+tapkey w1
+release SAVE
+tap PLAY
+wait 50
+expect sv 0
+expect playing 0
+press SAVE
+wait 30
+tapkey w1
+release SAVE
+turn K1 2
+wait 50
+expect sv 0
+expect tempo 220
+expect dirty 0
+# after it: turned into the scene's; another scene's key moves it
+press SAVE
+wait 1000
+expect sv 1
+tapkey w1
+wait 50
+expect sv 5
+tapkey w4
+wait 50
+expect sv 5
+release SAVE
+wait 50
+tap OCT-
+wait 60
+expect sv 7
+shot deleted
+expect used 7
+expect songlen 3
+expect dirty 1
+expect scene 1
+expect scenepg 0
+wait 1600
+expect sv 0
+# SAVE let go: the project's question stands, a scene's key goes back
+press SAVE
+wait 1000
+release SAVE
+tapkey w1
+wait 50
+expect sv 0
+expect used 7
+# an empty scene: nothing
+press SAVE
+wait 30
+tapkey w6
+wait 50
+expect sv 0
+release SAVE
+wait 50
+expect sv 0
+expect used 7
+# playing: a scene of the chain deleted, the chain goes on without it; undone, both are back
+tap PLAY
+wait 300
+press SAVE
+wait 30
+tapkey w1
+release SAVE
+wait 30
+shot chained
+tap OCT-
+wait 50
+expect used 5
+expect songlen 2
+expect slotsc2 3
+expect scene 1
+wait 1000
+expect scene 3
+wait 1000
+expect scene 1
+press SEL
+wait 30
+tap REC
+release SEL
+wait 50
+expect used 7
+expect songlen 3
+expect slotsc2 2
+wait 950
+expect scene 2
+# the one playing can't be deleted: the question stays; it can be replaced
+press SAVE
+wait 30
+tapkey w1
+release SAVE
+wait 30
+shot playing
+tap OCT-
+wait 30
+expect sv 5
+expect used 7
+tap SAVE
+wait 30
+expect sv 6
+shot replaced
+expect used 7
+expect playing 1
+tap PLAY
+wait 1700
+# stopped, all but one go; the last one stays
+goto Scenes
+press SAVE
+wait 30
+tapkey w1
+release SAVE
+tap OCT-
+wait 100
+press SAVE
+wait 30
+tapkey w2
+release SAVE
+tap OCT-
+wait 100
+expect used 1
+expect scene 1
+press SAVE
+wait 30
+tapkey w0
+release SAVE
+wait 30
+shot only
+tap OCT-
+wait 50
+expect used 1
+expect sv 5
+# off Scenes a key with SAVE held asks nothing about a scene
+tap PLAY
+expect sv 0

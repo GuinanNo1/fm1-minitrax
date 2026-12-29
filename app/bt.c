@@ -6,6 +6,9 @@
  * LOOM-8 switches Bluetooth MIDI off again (once the radio is up) when it was off, and connects the last audio
  * device again when audio was on. Included by pages.c, after its string helpers. */
 
+/* MiniTraxFM leaves Bluetooth audio out (Ian, 27 Dec 2026): its 32 KB of RAM are the kits' for eight sample tracks (engine.c
+ * NDL) and room to spare. Bluetooth MIDI stays. To have it again: 1 here, and app/fm1.toml's bt_audio lines */
+#define BT_AUDIO 0
 #define BT_AUDIO_ON 64u                              /* proj.rsv[2]: Bluetooth audio on (the last device at power-on) */
 #define BT_MIDI_OFF 128u                             /* proj.rsv[2]: Bluetooth MIDI off (no advertising, no links) */
 #define BT_ROWS 8                                    /* the devices a list shows (remembered first, for audio) */
@@ -137,7 +140,7 @@ static void bt_audio_text(char *t)
     if (st == PLAT_BTA_STREAMING && BTA(known)(bt.cur, t))
         return;
     if (bt.want && bt.boot) {                        /* (power-on: the radio still starting) */
-        s_cat(t, "connecting");
+        bpe_cat(t, S_CONNECTING);
         return;
     }
     s_cat(t, !bt.want && st != PLAT_BTA_OFF && !bt_linking(st) ? "off" : bt_state_word(st));
@@ -149,7 +152,7 @@ static void bt_adev_text(char *t)
     *t = 0;
     if (st == PLAT_BTA_STREAMING && BTA(known)(bt.cur, t))
         return;
-    s_cat(t, bt_linking(st) || (bt.want && bt.boot) ? "connecting" : "choose");
+    bpe_cat(t, bt_linking(st) || (bt.want && bt.boot) ? S_CONNECTING : S_CHOOSE);
 }
 /* the Bluetooth MIDI device: connected, connecting, or idle (Setup "none", GLO's list "choose"); a computer's link
  * leaves no room for one */
@@ -157,8 +160,11 @@ static void bt_dev_text(char *t, const char *idle, const char *off)
 {
     int d = plat_ble_device();
     *t = 0;
-    s_cat(t, !bt.midi ? off : d == BLE_DEV_READY ? btdev_name() : d == BLE_DEV_CONNECTING || d == BLE_DEV_SEARCHING ? "connecting"
-             : plat_ble_linked() ? "computer connected" : idle);
+    if (!bt.midi) s_cat(t, off);
+    else if (d == BLE_DEV_READY) s_cat(t, btdev_name());
+    else if (d == BLE_DEV_CONNECTING || d == BLE_DEV_SEARCHING) bpe_cat(t, S_CONNECTING);
+    else if (plat_ble_linked()) bpe_cat(t, S_COMPUTER_CONNECTED);
+    else s_cat(t, idle);
 }
 static void bt_keep(int on)                          /* the settings, into the project (saved as any change) */
 {

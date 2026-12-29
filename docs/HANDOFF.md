@@ -16,9 +16,9 @@ Each printed FM-1 control opens the matching Circuit Tracks view.
 | --- | --- | --- | --- |
 | ALGORITHM | picks the track, 1–8 (track selection is by ALGORITHM only) | track buttons | **done** |
 | SEQ | piano roll (synths) or step grid (drums). SELECT turns to page 2, Pattern settings | Note view, Velocity, Gate, Probability, Micro step, Pattern settings | **done** |
-| GLO | Mixer. Page 1: levels for SYN1, SYN2, MIDI1, MIDI2 on KNOB 1–4. Page 2: Drum 1–4 levels. Pages 3–4: pans. Black keys 1–8 mute | Mixer view | next |
-| FX | Pages 1–2: reverb sends for the 8 tracks. Pages 3–4: delay sends. Page 5: reverb and delay presets | FX view | next |
-| HOME | patterns and scenes (8 tracks × 8 patterns), chaining, mutes | Patterns, Scenes | to do |
+| GLO | Mixer. Page 1: levels for SYN1, SYN2, MIDI1, MIDI2 on KNOB 1–4. Page 2: Drum 1–4 levels. Pages 3–4: pans. Black keys 1–8 mute | Mixer view | **done** |
+| FX | Pages 1–2: reverb sends for the 8 tracks. Pages 3–4: delay sends. PRESET: the Circuit's reverbs and delays. Pages 5–8: the two effects, the track's own two | FX view | **done**, to be tried |
+| HOME | Page 1, Scenes: white keys launch, two held chain (written as the song), black keys mute. Page 2, Patterns: 8 tracks × 8 patterns, white keys 1–8 the track's, two held a chain (`pattern.h` `CH_MK`, in `scene_t.pat`). Page 3: Song | Patterns, Scenes | **done**, to be tried |
 | EDIT + PRESETS | the sound: PRESETS picks the patch or sample, the knobs are macros 1–4 (page 2: 5–8) | Preset, Macros | to do |
 | ARP | **Scales** (user's choice) | Scales | to do |
 | ENV, LFO | deeper synth editing | (Components) | to do |
@@ -57,7 +57,7 @@ Candidates, roughly biggest first. Check each before removing it.
 
 - **Host simulator:** `cd ~/fm1-minitrax && ./build.sh --host`, giving `app/build/host/minitrax_host SCRIPT.xy OUTDIR` (commands: `tap/press/release BTN`, `turn ENC n`, `key n down/up`, `tapkey n`, `wait ms`, `shot name.png`).
 - **A real pack in the simulator:** `python3 tools/ct2mtx/ct2mtx.py "<pack>.circuittrackspack" -o /tmp/ui/x.mtx --keep` writes an `.xy` alongside. Its lines 2–582 load the first project; append UI commands and a `shot`. `/tmp/ui/mk.sh` did this, but it lives in /tmp and may be gone.
-- **Test packs:** in the user's `~/Documents/Claude` (staged at `/mnt/user-data/uploads/Claude/CircuitGM-testdata/tracks/`). Converted outputs are in `~/Documents/Claude/MiniTraxFM/`.
+- **Test packs:** Ian's own, on Ian's computer: never in the repository.
 - **Sequencer tests:** `tests/host/seq_test.c` (68 pass). Scenario smoke test: `tests/scenarios/mt_layout.xy`. 35 of LOOM's 77 scenarios still fail on the old layout; rewrite or delete them during the strip.
 - **Web emulator, locally:** `./build.sh --web` (clang + wasi-sdk-24 through `~/bin/emcc`). CI builds and deploys it anyway.
 
@@ -80,3 +80,165 @@ Candidates, roughly biggest first. Check each before removing it.
 - **Drum row names** should show the pack's sample names when the bank is loaded; this hasn't been checked on the emulator yet.
 - **The `FM-1_13` device identity** is a placeholder.
 - **Docs:** update the MANUAL as each stage lands.
+
+## The morning build (27 Dec 2026)
+
+- **A song over USB** has its own screens: `app/songload.c`. The restore belongs to fm1-base, so its hooks are a patch,
+  `base-patches/restore-screens.patch`, which `build.sh` puts on `base/` once. The frames, the file and the error codes
+  are as before.
+- **Scenes come back as they were** (`seq.c` `bar_end`, `ui.c` `scene_edited`): changes are only heard until STORE SCENE,
+  or a new scene, keeps them. `SCENES_RETURN 0` in `ui.c` keeps every change in the scene again. A project with one
+  scene always keeps them.
+- **Tied notes**: `step_ties` in `pattern.h`; `ct2mtx.py` writes them with `mttie`. An older firmware strikes them again.
+- **Six notes a step**: not done. Two more bytes a step is 10 KB of RAM (80 pages of 64 steps), and the standard build
+  has 4.8 KB free, the SD build 7.2 KB. It needs memory taken from elsewhere, or the extra notes kept only for the steps
+  that have them (a lane, as a kit's own velocities are).
+
+## One pack at a time (27 Dec 2026)
+
+- Ian's model: one **MiniTrax pack** (three projects and their samples, one `.mtx`) is on the FM-1 at a time, as a pack
+  is on the Circuit Tracks. The converter page helps pick which three projects of a Circuit pack go in. The `.mtx`
+  format, the restore and the firmware stay as they are for this.
+- **Later, SD version: swapping between packs** on the card or USB drive. An idea of Ian's; not designed, nothing built.
+- **Dropped: choosing the project slot on the FM-1**, with one song in a `.mtx`. All three projects share one 200 KB
+  sample bank, so a song can't be added without rebuilding the bank round the other two; the firmware hasn't the memory
+  to do that, and a page would have had to read the FM-1 back and merge.
+- **EDIT on a converted synth** opens Macros 5-8 every time it is pressed (`pages.c` `grp_open`), with 1-4 to the left and
+  Voice to the right: Ian's quick way to filter and resonance live. Other tracks' EDIT is unchanged.
+
+## Packs of eight songs (27 Dec 2026, standard 0.2)
+
+- **`.mtxpack`** is the `.mtx` container (MTXB, objects, `LSMP`) with backup version 3: today's 24 objects in the same
+  order, then slots 4 to 8 (7 objects each, 59 in all). Versions 1 and 2 still load; slots 4 to 8 then end empty. A
+  three-slot FM-1 refuses version 3 before anything changes.
+- **The flash** (`app/app.h`, above `NPLACE`): the pool 30 sectors at 0x97000 (20 before), the resources moved to 0xB5000,
+  and the sample bank's third window at 0xB9000 (32 KB; `dsp/sample.h` `SMP_REG2`): 232 KB, still 32 samples. A bank made
+  for 200 KB plays as it is.
+- **A pack's limit**: 26 sectors for songs and user presets (a song takes 2, the biggest 3). The other four are for
+  saving, which writes the new copy first. The FM-1 itself refuses only past 30 (error 14); past 26 a big song may not save.
+- **A big pack over a big pack** has no room to be staged beside the old one, so fm1-base's late restore writes it in place:
+  a cable pulled then means sending it again. Smaller ones are all or nothing, as before.
+- **Object numbers**: `OBJ_PROJ`, `OBJ_PLACE` and `OBJ_PART`; places 4 to 8 come after the presets. The radio's pairing
+  (`OBJ_BLE`) moved, so a paired device has to be paired once more.
+- The SD build keeps three places in the flash, backup version 2 and the 200 KB bank.
+
+## The start-up screen (27 Dec 2026, standard 0.3, SD 0.2)
+
+Ian saw LOOM-8's splash still there. `app_splash` (app/app.c) now draws the Tracks' four rows of eight pads in the eight
+tracks' inks, MiniTraxFM, the version ("SD" before it on the SD build) and "built on LOOM-8 by Charles Vestal": keep that
+credit. `GET_SOUNDS` (app/app.h) sent people to LOOM-8's own installer, which would replace MiniTraxFM; it now says to use
+the installer. Left on purpose: the name the firmware answers over USB (`SB_INFO`, "LOOM-8 0.3"), which the song loader
+and the converter page look for (`IS_LOOM`), and which is never shown on the FM-1; and firmware.json's author, repo and
+description, still LOOM-8's, to be written before a public release.
+
+The 8-song packs (0.2) load and play on Ian's FM-1.
+
+## Eight sample tracks, no Bluetooth headphones (27 Dec 2026, a test: standard 0.4, SD 0.3)
+
+- **Ian's order**: Bluetooth headphones go first. `bt_audio = false` in `app/fm1.toml` and `BT_AUDIO 0` in `app/bt.c` (the
+  menu rows); Bluetooth MIDI stays. That is 32 KB of RAM, so the effects' memory stays at 78 blocks. Trimming it to 68
+  (20 KB; converted songs take 37 at most) is Ian's too, and kept in reserve.
+- **A Circuit Rhythm's song** has a sample kit on each of tracks 1 to 8. No format change: `mt_rhythm()` (`app/app.h`) is
+  "track 1 is a kit". Such a project names its tracks TRK1 to TRK8 and keeps synth engines off tracks 1 to 4. Host
+  command `mtrhythm`, after `mtclear`, sets the eight kits up.
+- **Kit units** (`engine.c` `NDL`): eight in the standard build, five in NOINIT's spare room and three in the pool. The SD
+  build keeps four: its card streams (`CS_NKIT`) are at 28 of 32.
+- A scene's mutes of single keys inside a kit are kept for the first four kits only (`NKITM`), as before.
+- **RAM free**: standard 28.9 KB (1.5 KB to stay free), SD 39.6 KB. Six notes a step needs 10 KB.
+- **Speed**: proven on Ian's FM-1 (27 Dec 2026: Voodoo People and Teardrop on eight tracks, no dropouts or timing
+  problems), so this is the base for the next standard builds. In the simulator an eight-kit song takes less work than the Tracks songs that play
+  well there, but the kits all run on the first core.
+
+## The logo as the start-up screen (27 Dec 2026, standard 0.5, SD 0.4)
+
+`app_splash` now draws Ian's MiniTrax logo in place of the pads above: "mini" and "trax" round a small Circuit with
+staggered knobs, on the near-black background, with the version and the LOOM-8 credit in one small line under it. Ian
+approved it from pictures ("Keep it on a black background"; glad of the credit). The Circuit is drawn at whole pixels; the
+letters are 4-bit pictures in `app/logo.h`. The logo's files are kept with the project, not in the repository. It costs
+about 2 KB of flash and no RAM. Ian's choice of page changes comes in a later build.
+
+Also in 0.5: LFO's second page can be reached again. `PAGE_BTN` (app/pages.c) gave FX six pages from `P_CHARACTER`, which took
+`P_LFO` in, so LFO was labelled FX and SELECT went on to the sends; it is five now. Test: `lfopages.xy`.
+
+## Pages for performance, stage 1 (29 Dec 2026, standard 0.6, SD 0.5)
+
+Ian's plan (agreed page by page): large type, no clutter, a button's first press its most used page, pressed again the
+next, round. This build has the new order and the pages HOME (Scenes, Projects, Scene chain), EDIT (Track, Track mix) and
+ARP (Mixer). `app/perf.c` draws them (included twice by pages.c: first its state, `PERF_STATE`), `app/perf_ui.c` is what
+their keys, knobs, SELECT, SEL and OCT do; the times (a value full screen, the highlight) stand together at perf.c's top.
+
+- `page_group` is a table, `grp_pages` each button's list; the step lock editor keeps the old lists (`lock_pages`).
+- SEL is the shift key (`home_held` tests it): SEL+REC undo, SEL+GLO redo, SEL+PLAY all notes off, SEL+knob clears its
+  recorded movement or else resets it, SEL+a scene's or project's key at once, SEL+black on the Mixer solo.
+- The keys play on Track, and on SEQ's pages while SEQ is held or recording (free play is gone). Elsewhere white keys are
+  scenes and black keys mute (`keys_scenes`); `key_plays` follows it.
+- Track's knobs are other pages' (`perf_alias`): what they do, say, record and send is still written once.
+- Sequencer: a scene chain made while playing waits for the scene's end (`song_wait`); a project chain stops the
+  sequencer as the project's cycle ends (`leave`, `leave_bars`, `left`), and the UI loads and starts the next. A project of one
+  scene plays 8 times its longest pattern first (`PERF_ONE_SCENE`).
+- Swing: one %, on every pattern; patterns straight in a project whose others swing stay straight (`sw_straight`, kept in
+  RAM: worked out as a project loads).
+- Projects is on the standard build only. The converter keeps every scene under its Tracks number (1.3).
+
+To come after stage 2 (below): the
+extras pages (SEL still opens the 0.5 lists), the Mod env page, GLO's MIDI tracks page, the other pages in large type.
+Tests: `mt6_scenes.xy`, `mt6_projects.xy`; `goto PAGE` in a scenario opens a page whichever buttons lead there.
+
+## Stage 2: Master FX on the keys, saving on purpose (29 Dec 2026, standard 0.7, SD 0.6)
+
+- **Master FX** (`P_MFX`, FX's first page): sixteen effects, `mfx_set` in project.c, an effect a white key. The one heard runs
+  in the master's one slot (`engine_mfx`), over the project's own slot, which comes back after. `mfx_over` keeps what sets
+  that slot meanwhile (a project loaded, a CC) in proj only; a MOD lane on it is not held off. LOOM-8's Master FX page
+  (`P_MASTER2`) has no button now. The sixteen it starts with (`mfx_defaults`) are ours, not chosen by Ian yet.
+- **Saving**: no autosave. SAVE held asks (`SV_ASK`), SAVE again saves; tapped, it only says so. SAVE + white key is gone; SAVE
+  AS PRESET and SAVE TO are in the lists.
+- **The FM-1's own settings** and the slot last open are in the presets object's tail (`TAIL_*`, project.c), with the sixteen
+  Master FX. `settings_keep` writes the settings when stopped and quiet. A pack replaces that object: the settings are
+  written again from RAM, the Master FX start over unless the pack has its own (the converter writes none yet).
+  Going back to 0.6 or older: the user kits (K1-K8) are not read from the longer object; the projects are.
+- Tests: `mt6_mfx.xy`, `mt6_save.xy`.
+
+Standard 0.8, SD 0.7 (Ian, on trying 0.7): the logo 0.5 s longer (`SPLASH_MORE_MS`, app.c), and every start opens HOME's first
+page, Scenes; it was SEQ for a project without a scene chain. Tests written for a start on SEQ begin with `goto Notes`.
+
+SEL + an empty key on Scenes makes a scene there from what plays now (`scene_make`, ui.c; Ian, as Shift on the Tracks); the
+scene playing goes on. SEL + a scene in use still switches at once and never overwrites it (Ian prefers this to the Tracks).
+Test: `mt6_scene_new.xy`.
+
+The Circuit engine's bit reducer no longer runs far past full level (`make_shape`, dsp/circuit.c; Ian: Synth 1 in Move Demo much
+too loud): the drive's follows the law found in Ian's recording of it. From the converter thread, checked in the emulator only.
+
+SAVE held + a scene's key on Scenes (Ian, 0.8): `sv_scene_key`, `sv_scene_btn` in perf_ui.c, `draw_save_scene` in perf.c. It wins
+over SAVE's own question whenever it comes while SAVE is down; only a new press answers. Deleting a scene (the list's CLEAR SCENE
+too) takes its slots out of the chain (`scene_unchain`); before, the chain went on playing it. After an undo the chain goes on from
+the scene playing. Tests: `mt6_scene_save.xy`, `mt6_scene_replace.xy`.
+
+## Stage 3: the remaining pages (29 Dec 2026, standard 0.9, SD 0.8)
+
+- **Large type everywhere** but Scene chain and the lock editor's pages: `big_page`, `app/pics.c` (the pictures), `app/ctpages.c` (the
+  Circuit engine's Mod env and its two LFOs, the patch's own bytes; LOOM's LFO is not on tracks 1 and 2 any more: the converter
+  always left it off). A knob's value takes the largest face it fits, words go over two lines (`pt_val`).
+- **Lists**: `lst.sub` says which. `SM_X` is a button's extras (its last press: `grp_extras`, `extras_open`), `SM_SETTINGS` GLO's first page,
+  always open (`pages_tick`), `SM_CHAIN` and `SM_PAGE + page` under the extras. SEL opens a list only for a step held and the MOD
+  page. After an action the extras stay open. SEL on a setting is `list_next`. Gone from the lists: RANDOMIZE T2 TO T8, PLAY CHAIN
+  (PLAY on the chain), ALL NOTES OFF (SEL + PLAY), GLO's project list (Projects), the effects' lists (PRESETS).
+- **SCALE** (HOME's extras) uses the brain track's `TP_E1` as "the keys follow the scale"; `key_note` snaps.
+- **The FM-1's settings** `g_set` (synth.h): MIDI channels in and out per track, tracks without sound, the ports, NEXT PROJECT, 1 SCENE.
+  In the presets object's tail, 32 bytes longer (`TAIL_G`); 0.7's and 0.8's are read. Going back to 0.8 it is not read: the settings
+  and Master FX start over there. `TP_CHAN` is no longer read.
+- **Moving on** (`proj_on`, perf_ui.c): `pj.go`, and the sequencer's `leave == 2`, the end of the scene playing.
+- **Black keys on a sampled track's** ENV and EDIT pages: `kit_blacks`, `kit_leds`.
+- **The screen mirror** is on (`mirror` in app/fm1.toml; `MR_SEGW`, `MR_PUMP_MS` in app.h make it smaller and quicker to give way).
+- **A crash fixed** (0.8 has it): a delay in the master's slot straight after a one-block effect (chorus, juno, tape) kept that
+  block when no longer run was free or while it faded, a line of no length: a division by zero. `DLY_LEAST`, engine.c.
+- Tests: `mt9_moveon.xy`, `mt9_lists.xy`, `mt9_midi.xy`, `mt9_mfx_delay.xy`. In a scenario `sub HOME` (SEQ, EDIT, CHAIN, BT, USB, MIDI, SCREEN, PLAYING) opens a list.
+
+Planned, not built: a test build with the Circuit engine on all four synth tracks (`CT_NTRK` 2 to 4), to see if speed and memory
+allow it.
+
+**Standard 0.9.1, SD 0.8.1 replace 0.9 and 0.8 (c4eebb7), which must not be installed**: there `circuit_patch` read the kept bytes of a Circuit
+patch through the locks, which have no place for them, so synth 1 and 2 played another patch, 20 to 60 dB down. Found by the web page's
+thread; every page test had passed. Since then: `mt9_circuit_level.xy` measures a note on both synths, and `tests/level_compare.py` plays
+converted projects a track at a time in an older simulator and the new one: **run it before every hand-over**. With
+`CC` set to a wrapper adding `-fsanitize=address,bounds`, `build.sh --host` makes a simulator that stops at memory faults (it found one, in
+the Scene chain page's "looping into slot").

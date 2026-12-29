@@ -57,6 +57,30 @@
   .smp .opts { grid-column: 2; display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; font-size: 14px; }
   .smp .opts label { display: inline-flex; gap: 6px; align-items: center; }
   .smp .acts { display: inline-flex; gap: 2px; margin-left: auto; }
+  .smp .up, .smp .dn { min-width: 24px; min-height: 24px; }
+  .smp .ced { min-width: 8.2em; min-height: 24px; padding-inline: 0; text-align: left; }
+  .cuts { grid-column: 1 / -1; border: 1px solid var(--rule); border-radius: 8px; padding: 12px; margin-top: 6px; min-width: 0; }
+  .cutwave { position: relative; height: 120px; margin: 0 0 12px; cursor: copy; user-select: none; -webkit-user-select: none; }
+  .smp .cutwave canvas { height: 120px; }
+  .cutlit { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--accent) 14%, transparent); pointer-events: none; }
+  .cut { position: absolute; top: 0; bottom: 0; width: 24px; margin-left: -12px; border-radius: 4px; cursor: ew-resize; touch-action: none; }
+  .cut::before { content: ""; position: absolute; top: 0; bottom: 0; left: 11px; border-left: 2px solid var(--ink); }
+  .cut::after { content: ""; position: absolute; top: 0; left: 8px; width: 0; height: 4px; border: 4px solid var(--ink); border-radius: 2px; }
+  .cut.first { cursor: pointer; }
+  .cut.first::after { content: none; }
+  .cut.sel { z-index: 1; }
+  .cut.sel::before, .cut.sel::after { border-color: var(--accent); }
+  .cut.sel::before { left: 10px; border-left-width: 4px; }
+  .cuts.off .cutwave, .cuts.off .cut { cursor: default; }
+  .cuts.off .cutwave { opacity: .35; }
+  .cutbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 8px; font-size: 14px; }
+  .cutbar button { padding: 5px 14px; }
+  .cplay { min-width: 8.6em; }
+  .cuts p { margin: 0; }
+  .cuts p + .small { margin-top: 6px; }
+  .cuts .cutmsg { min-height: 1.6em; font-size: 14px; color: var(--muted); }
+  @media (max-width: 374px) { .cuts .cutmsg { min-height: 3.2em; } }
+  .cutmsg [role=alert] { color: var(--bad); font-weight: 600; }
   .empty { color: var(--muted); padding: 16px 0; border-bottom: 1px solid var(--rule); }
   .full { height: 6px; background: var(--rule); border-radius: 3px; margin: 18px 0 6px; overflow: hidden; }
   .full > div { height: 100%; background: var(--accent); }
@@ -66,6 +90,17 @@
   progress { width: 100%; height: 6px; accent-color: var(--accent); }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   input[type=file] { display: none; }
+  h2 { font: 700 1.3rem 'Barlow Semi Condensed', sans-serif; margin: 2rem 0 .5rem; }
+  #kit { border-top: 1px solid var(--rule); margin: 0 0 12px; }
+  .key { display: grid; grid-template-columns: 4.2em minmax(0, 1fr); gap: 2px 12px; align-items: center; padding: 8px 0;
+         border-bottom: 1px solid var(--rule); }
+  .key.over { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+  .key .num { font: 700 1.05rem "Barlow Semi Condensed", sans-serif; color: var(--muted); }
+  .key.changed .num { color: var(--accent); }
+  .key .top { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
+  .key select { max-width: 100%; }
+  .key .facts { color: var(--muted); font-size: 14px; }
+  .key .facts.bad { color: var(--bad); font-weight: 600; }
 </style>
 </head>
 <body>
@@ -74,6 +109,8 @@
   <p>Your own samples on the FM-1, up to 32 of them. On a track they come after LOOM-8's own: turn the sample
     engine's sample knob (or a drum key's, on the sample model) past the factory ones to user 1, user 2 and so on.</p>
   <p class="small">Connect the FM-1 by USB with LOOM-8 running, and use Chrome or Edge. WAV, AIFF, MP3 and FLAC files work.</p>
+  <p class="small">Running LOOM-8 SD? Its samples are files on the card. Add them on the
+    <a href="card/">card samples page</a> instead.</p>
 
   <div class="bar">
     <button id="connect">Connect</button>
@@ -84,15 +121,24 @@
   <div id="list" aria-label="Samples on the FM-1"><div class="empty">Connect to see the samples on the FM-1.</div></div>
   <div class="bar">
     <button class="quiet" id="add">Add samples</button>
-    <span class="small">or drop files here. Drop one on a sample to replace it.</span>
+    <span class="small">or drop files here. Drop one on a sample to replace it. A LOOM-8 backup (.loom8) adds the
+      samples it holds.</span>
+  </div>
+  <div class="bar">
+    <button class="quiet" id="addwt">Add wavetables</button>
+    <input id="wtfiles" type="file" accept=".wav" multiple hidden>
+    <span class="small">for jacquard: WAV files, each a <b>wavetable</b> (frames of 2048 samples back to back, as Serum
+      and Vital save them; a <code>clm</code> chunk may give another size) or a <b>single cycle</b>. 16 frames are kept,
+      spread across the table, each 128 samples (1 KB a frame: 2 KB a table). On the FM-1 they are jacquard's tables
+      U1, U2… after its own nine, and each takes one of the 32 places your samples use.</span>
   </div>
   <div class="bar">
     <button class="quiet" id="factory">Add LOOM-8's sounds</button>
-    <span class="small" id="factorynote">the kits' drums, the instruments, the sweep and the vinyl (86 KB).</span>
+    <span class="small" id="factorynote">the kits' drums, the instruments, the sweep and the vinyl (109 KB).</span>
   </div>
   <div class="bar">
     <button class="quiet" id="breaks">Add the breaks</button>
-    <span class="small" id="breaksnote">classic, heat, choke and ecstasy: the slice engine's four breaks (92 KB).</span>
+    <span class="small" id="breaksnote">classic, heat, choke and ecstasy: the slice engine's four breaks (86 KB).</span>
   </div>
   <div class="bar">
     <label class="q" title="The rate new samples are stored at: higher is brighter and takes more room">Quality
@@ -112,18 +158,38 @@
     <button class="quiet" id="discard" hidden>Discard changes</button>
   </div>
   <progress id="progress" max="100" value="0" hidden aria-label="Progress"></progress>
-  <input type="file" id="files" multiple accept="audio/*,.wav,.aif,.aiff,.mp3,.flac,.m4a,.ogg" aria-label="Samples to add" tabindex="-1">
+  <input type="file" id="files" multiple accept="audio/*,.wav,.aif,.aiff,.mp3,.flac,.m4a,.ogg,.loom8" aria-label="Samples to add" tabindex="-1">
 
-  <h2 style="font: 700 1.3rem 'Barlow Semi Condensed', sans-serif; margin: 2rem 0 .5rem">The breaks</h2>
+  <h2 id="kith">Make a kit</h2>
+  <p class="small">Build a drum kit for a kit track: give each black key a drum model, one of the samples above, or a new
+    file. Then name it and save it to one of the FM-1's user kits, K1 to K8. On the FM-1, load it on a kit track: press
+    <b>EDIT</b>, press <b>SEL</b> and choose it on the KIT row. The rest of the kit (each key's tuning, envelope, filter
+    and level) comes from the kit you start from, and you shape it on the FM-1.</p>
+  <div class="bar">
+    <label class="q">Start from <select id="kitfrom" disabled></select></label>
+    <label class="q">Name <input type="text" id="kitname" maxlength="11" spellcheck="false" disabled></label>
+  </div>
+  <div id="kit"><div class="empty">Connect to make a kit.</div></div>
+  <div class="bar">
+    <label class="q">Save to <select id="kitslot" disabled></select></label>
+    <button id="kitsend" disabled>Save the kit</button>
+  </div>
+  <input type="file" id="kitfile" accept="audio/*,.wav,.aif,.aiff,.mp3,.flac,.m4a,.ogg" aria-label="A sample for the key" tabindex="-1">
+
+  <h2>The breaks</h2>
   <p class="small">Since LOOM-8 0.7 its four breaks are no longer built into the firmware, to make room for new sounds.
     "Add the breaks" puts them in your bank, then "Send to the FM-1". The slice engine's presets and your projects find
     them there by name, whatever their place in the list. Without them, those presets are silent and the screen says
     "install the breaks". The breaks are free loops posted by u/FCTRYBEATS, with permission to use them in any project.</p>
-  <h2 style="font: 700 1.3rem 'Barlow Semi Condensed', sans-serif; margin: 2rem 0 .5rem">How samples play</h2>
+  <h2>How samples play</h2>
   <p class="small"><b>Root</b> is the note that plays a sample at its own pitch on a synth track (a note in the file's
     name sets it: "piano_C4.wav"). <b>Loop</b> says the file is a loop of that many bars, for the slice engine: it then
     plays at the song's tempo, slice 1 on the lowest key. A loop stored in a WAV file is kept for the sample
     engine's loop mode.</p>
+  <p class="small">Press Edit slices on a sample to set where the slice engine cuts it, then Send, and turn the slice
+    engine's slices to custom. A sample without points plays 8 even slices there. LOOM-8 0.20.3 and earlier ignore the
+    points and cut evenly, and sending the samples again with an older copy of this page or of loom_samples.py loses
+    them.</p>
   <p class="small">Sending replaces the whole bank: the samples already there are kept exactly as they are. The FM-1's
     sound stops for a moment while it writes. Removing or moving a sample renumbers the ones after it, so a track
     that used one plays its new neighbour instead. The bank holds about 18 seconds at 22 kHz, 35 at 11 kHz.</p>
@@ -135,10 +201,15 @@
 /*LIB*/
 const $ = (id) => document.getElementById(id);
 const KB = (b) => `${(b / 1024).toFixed(0)} KB`;
-let link = null, busy = false, readOk = false;
+// readOk: the list is the FM-1's, from a whole read (else nothing can be edited or sent); unsure: a Send failed, so
+// the FM-1's samples may be gone (a Send erases the bank's header first) and the list may be the only copy of them
+let link = null, busy = false, readOk = false, unsure = false;
 // the samples in order: kept ({name, n, root, loop, bars, rate, ckb, adpcm, pic}) or new ({name, x, sr, loop, root,
-// rootSet, bars, rate: null, file, isNew, pic}); devImg: the bank as read (null: empty)
-let items = [], devImg = null, replaceAt = -1, plan = null;
+// rootSet, bars, rate: null, file, isNew, pic}), each with its own slice points or none (cuts: loom_samples.js);
+// devImg: the bank as read (null: empty)
+// gen: the list's number, another whenever it's replaced by what is read (forget); adding: the one something is being
+// added to (files, a fetch: one at a time); replaceIt: the sample the file being picked replaces
+let items = [], devImg = null, replaceIt = null, plan = null, gen = 0, adding = -1;
 // the factory set's entries in the bank (0.8: kept apart from the list, sent after it), and the set itself (factory.bin)
 let fset = [], factory = null, roomNote = "";
 const cache = new Map();
@@ -162,10 +233,11 @@ function replan() {
   try {
     const { img, chose } = build([...items, ...fset], rateChoice(), cache);
     plan = { img, chose, used: img.length - BANK_HDR };
-  } catch (e) { plan = { err: e.message }; }
+  } catch (e) { plan = { err: e.message, cuts: e instanceof CutsError ? e.sample : null }; }
 }
 function changed() {
   if (!plan || plan.err) return false;
+  if (unsure) return true;
   if (!plan.img || !devImg) return !plan.img !== !devImg;
   if (plan.img.length !== devImg.length) return true;
   for (let i = 0; i < plan.img.length; i++) if (plan.img[i] !== devImg[i]) return true;
@@ -173,6 +245,33 @@ function changed() {
 }
 function rateOf(it) { return it.adpcm || it.s ? it.rate : it.rate || (plan && plan.chose) || rateChoice() || 22050; }
 function lengthOf(it) { return it.adpcm ? it.n : it.s ? it.s.length : lengthAt(it.x.length, it.sr, rateOf(it)); }
+// a sample's size in the bank, as the bank's own rules count it
+function sizeOf(it) { const b = sampleBytes(lengthOf(it), it.cuts ? it.cuts.length : 0); return `${(b / 1024).toFixed(b < 10240 ? 1 : 0)} KB`; }
+const kHz = (r) => `${(r / 1000).toFixed(1).replace(/\.0$/, "")} kHz`;   // (22.1 kHz, 11 kHz)
+// the quality menu of a sample: a new one at any rate (or the bank's, "auto"); a kept one as it is or lower (it is
+// decoded and resampled: the page has no better copy), never so low its slices get too short
+function qualityOptions(it) {
+  if (it.x) return `<option value="auto"${it.rate ? "" : " selected"}>Auto</option>` +
+    RATES.slice().reverse().map((r) => `<option value="${r}"${r === it.rate ? " selected" : ""}>${kHz(r)}</option>`).join("");
+  const o = it.orig || it, n = o.adpcm ? o.n : o.s.length;
+  return [o.rate, ...RATES.slice().reverse().filter((r) => r < o.rate)].map((r) => {
+    const ok = r === o.rate || cutsValid(o.cuts, resampledLength(n, o.rate, r));
+    return `<option value="${r}"${r === it.rate ? " selected" : ""}${ok ? "" : " disabled"}>${kHz(r)}${r === o.rate ? " (as it is)" : ""}</option>`;
+  }).join("");
+}
+function setQuality(it, v) {
+  if (it.x) { it.rate = v === "auto" ? null : Number(v); return; }
+  const r = Number(v), o = it.orig || (it.orig = { adpcm: it.adpcm, n: it.n, ckb: it.ckb, s: it.s, rate: it.rate, loop: it.loop });
+  Object.assign(it, o, { pic: null });               // (back as it is, then lower from there)
+  if (r === o.rate) { delete it.orig; return; }
+  const q = atRateKept(it, r);
+  Object.assign(it, { adpcm: undefined, n: undefined, ckb: undefined, s: q.s, rate: r, loop: q.loop });
+}
+// where an item is: "user 3" (a sample: the sample knob counts them) or "table U2" (a wavetable: jacquard's)
+function placeOf(i) {
+  const wt = isWt(items[i]), k = items.slice(0, i + 1).filter((x) => isWt(x) === wt).length;
+  return wt ? `table U${k}` : `user ${k}`;
+}
 
 // ---- the list ----------------------------------------------------------------------
 function noteOptions(sel) {
@@ -187,23 +286,29 @@ function barsOptions(sel) {
 }
 
 function render(focus = null) {
+  clearTimeout(cutTimer);                            // (planned here) and a drag, or a slice playing, ends with its panel
+  cutDrag = null;
+  cutStop();
+  if (cutIt && !items.includes(cutIt)) cutIt = null;
+  const held = document.activeElement?.closest(".cuts") && document.activeElement.dataset.at;
   replan();
   const list = $("list");
   list.textContent = "";
   if (!readOk)
-    list.innerHTML = `<div class="empty">${link ? "Reading…" : "Connect to see the samples on the FM-1."}</div>`;
+    list.innerHTML = `<div class="empty">${busy && link ? "Reading…" : `${$("connect").textContent} to see the samples on the FM-1.`}</div>`;
   else if (!items.length)
     list.innerHTML = '<div class="empty">No samples of your own yet. Add some below.</div>';
   items.forEach((it, i) => {
+    if (isWt(it)) { list.appendChild(wtRow(it, i)); return; }
     const r = document.createElement("div"), n = lengthOf(it), rate = rateOf(it), id = `s${i}`;
     r.className = it.isNew || it.s ? "smp new" : "smp";
     r.setAttribute("role", "group");
-    r.setAttribute("aria-label", `user ${i + 1}, ${it.name}`);
+    r.setAttribute("aria-label", `${placeOf(i)}, ${it.name}`);
     const bpm = it.bars ? ` · ${(it.bars * 240 * rate / n).toFixed(1)} BPM at its own speed` : "";
-    r.innerHTML = `<div class="num">user ${i + 1}</div>
+    r.innerHTML = `<div class="num">${placeOf(i)}</div>
       <div class="top">
         <input type="text" id="${id}n" maxlength="11" value="" aria-label="user ${i + 1}: name" spellcheck="false">
-        <span class="facts">${(n / rate).toFixed(2)} s · ${(rate / 1000).toFixed(rate % 1000 ? 1 : 0)} kHz${it.isNew ? " · new" : it.s ? " · made smaller" : ""}${bpm}</span>
+        <span class="facts">${(n / rate).toFixed(2)} s · ${kHz(rate)} · ${sizeOf(it)}${it.isNew ? " · new" : it.s ? " · made smaller" : ""}${bpm}</span>
         <span class="acts">
           <button class="link up" aria-label="Move user ${i + 1} up"${i ? "" : " disabled"}>↑</button>
           <button class="link dn" aria-label="Move user ${i + 1} down"${i < items.length - 1 ? "" : " disabled"}>↓</button>
@@ -214,17 +319,23 @@ function render(focus = null) {
       <canvas width="900" height="72" aria-hidden="true"></canvas>
       <div class="opts">
         <label>Root <select class="root" aria-label="user ${i + 1}: root note">${noteOptions(it.root)}</select></label>
+        <label title="The rate this sample is stored at: higher is brighter and takes more room">Quality <select class="q" aria-label="user ${i + 1}: quality">${qualityOptions(it)}</select></label>
         <label>Loop <select class="bars" aria-label="user ${i + 1}: a loop of how many bars">${barsOptions(it.bars)}</select></label>
+        <button class="link ced" aria-expanded="${it === cutIt}"${it === cutIt ? ` aria-controls="cuts${i}"` : ""}></button>
       </div>`;
+    const ced = r.querySelector(".ced");
+    cutName(ced, it);
+    ced.onclick = () => { cutIt = cutIt === it ? null : it; cutSel = 0; render({ row: i, sel: ".ced" }); };
     const nm = r.querySelector("input");
     nm.value = it.name;
     nm.onchange = () => { it.name = cleanName(nm.value); render({ sel: `#${id}n` }); };
     if (it.file) r.title = it.file;
     r.querySelector(".up").onclick = () => { [items[i - 1], items[i]] = [items[i], items[i - 1]]; render({ row: i - 1, sel: ".up" }); say(`Moved to user ${i}.`); };
     r.querySelector(".dn").onclick = () => { [items[i + 1], items[i]] = [items[i], items[i + 1]]; render({ row: i + 1, sel: ".dn" }); say(`Moved to user ${i + 2}.`); };
-    r.querySelector(".rep").onclick = () => { replaceAt = i; $("files").multiple = false; $("files").click(); };
+    r.querySelector(".rep").onclick = () => { replaceIt = it; $("files").multiple = false; $("files").click(); };
     r.querySelector(".del").onclick = () => { items.splice(i, 1); render({ row: i, sel: ".del" }); say(`user ${i + 1} removed.`); };
     r.querySelector(".root").onchange = (ev) => { it.root = Number(ev.target.value); it.rootSet = true; render(); };
+    r.querySelector(".q").onchange = (ev) => { setQuality(it, ev.target.value); render({ row: i, sel: ".q" }); };
     r.querySelector(".bars").onchange = (ev) => {
       it.bars = Number(ev.target.value);
       if (it.isNew && !it.rootSet) it.root = it.bars ? LOOP_ROOT : noteFromName(it.file || it.name);
@@ -233,44 +344,125 @@ function render(focus = null) {
     for (const b of r.querySelectorAll("button, select, input")) if (busy) b.disabled = true;
     r.ondragover = (ev) => { ev.preventDefault(); ev.stopPropagation(); r.classList.add("over"); };
     r.ondragleave = () => r.classList.remove("over");
-    r.ondrop = (ev) => { ev.preventDefault(); ev.stopPropagation(); r.classList.remove("over"); addFiles([...ev.dataTransfer.files], i); };
+    r.ondrop = (ev) => { ev.preventDefault(); ev.stopPropagation(); r.classList.remove("over"); addFiles([...ev.dataTransfer.files], it); };
     list.appendChild(r);
     wave(r.querySelector("canvas"), picOf(it), it.isNew ? "--accent" : "--wave");
+    if (it === cutIt) r.appendChild(cutPanel(it, i));
   });
-  const ok = plan && !plan.err;
-  $("fill").style.width = ok ? `${Math.min(100, plan.used / BANK_MAX_DATA * 100)}%` : "100%";
-  $("room").className = ok ? "" : "bad";
-  $("room").textContent = !readOk ? "" : !ok ? `Too much for the FM-1: ${plan.err.replace(/^too long: /, "")}. Remove a sample, shorten one, ` +
-      (fset.length ? "pick a lower quality, or leave out LOOM-8's sounds (86 KB) below." : "or pick a lower quality.")
-    : `${items.length} sample${items.length === 1 ? "" : "s"}, ${KB(plan.used)} of ${KB(BANK_MAX_DATA)}` +
-      (plan.chose && items.some((it) => !it.adpcm && !it.rate) ? `; new samples at ${(plan.chose / 1000).toFixed(plan.chose % 1000 ? 1 : 0)} kHz.` : ".");
-  const ch = readOk && changed();
-  $("send").disabled = busy || !ch;
-  $("discard").hidden = !ch && !(readOk && plan && plan.err);
-  $("discard").disabled = busy;
-  $("add").disabled = busy || !readOk || items.length >= BANK_N;
-  const fmiss = factory ? factoryMissing(fset, factory).length : (fset.length < NFENT ? NFENT - fset.length : 0);
-  // one button: Add while any of LOOM-8's sounds is missing, else Leave out (their room for your own samples)
-  $("factory").textContent = readOk && !fmiss ? "Leave out LOOM-8's sounds" : "Add LOOM-8's sounds";
-  $("factory").disabled = busy || !readOk;
-  $("factorynote").textContent = roomNote || (readOk && !fmiss ? "LOOM-8's sounds are in the bank (86 KB). Leave them " +
-    "out for more room of your own: the kits and presets that use them go silent." :
-    readOk ? `${fmiss === NFENT ? "LOOM-8's sounds are" : `${fmiss} of LOOM-8's sounds are`} not in the bank: the kits ` +
-    "and presets that use them are silent. Add them, then Send." :
-    "the kits' drums, the instruments, the sweep and the vinyl (86 KB).");
-  $("breaks").disabled = busy || !readOk || !breaksMissing().length;
-  $("breaksnote").textContent = readOk && !breaksMissing().length ? "The breaks are in the bank." :
-    "classic, heat, choke and ecstasy: the slice engine's four breaks (92 KB).";
-  $("rate").disabled = busy;
-  $("connect").disabled = busy;
+  foot();
+  kitRender();
   if (focus) {                                       // the focused control went with its row: the same one there
     const rows = list.querySelectorAll(".smp");
     const row = rows[Math.min(focus.row ?? 0, rows.length - 1)];
     const el = focus.row === undefined ? list.querySelector(focus.sel) : row && row.querySelector(focus.sel);
     (el && !el.disabled ? el : $("add")).focus();
+  } else if (held) {                                 // (or in the slice editor)
+    const el = list.querySelector(`[data-at="${held}"]`);
+    if (el) el.focus({ preventScroll: true });
   }
 }
+// a Send failed and the samples may be only on this page: the browser asks before it's left
+function leaving(ev) { ev.preventDefault(); ev.returnValue = ""; }
+function warnLeaving() {
+  if (unsure && items.length) addEventListener("beforeunload", leaving);
+  else removeEventListener("beforeunload", leaving);
+}
+// below the list: the room the bank takes, and what can be pressed
+function foot() {
+  const ok = plan && !plan.err;
+  $("fill").style.width = ok ? `${Math.min(100, plan.used / BANK_MAX_DATA * 100)}%` : "100%";
+  $("room").className = ok ? "" : "bad";
+  $("room").textContent = !readOk ? "" : !ok && plan.cuts ? `${plan.cuts} has a slice that is too short. Pick a higher ` +
+      "quality, or open Edit slices and remove a point next to the short slice."
+    : !ok ? `Too much for the FM-1: ${plan.err.replace(/^too long: /, "")}. Remove a sample, shorten one, ` +
+      (fset.length ? "pick a lower quality, or leave out LOOM-8's sounds (109 KB) below." : "or pick a lower quality.")
+    : `${items.filter((x) => !isWt(x)).length} sample${items.filter((x) => !isWt(x)).length === 1 ? "" : "s"}` +
+      (items.some(isWt) ? `, ${items.filter(isWt).length} wavetable${items.filter(isWt).length === 1 ? "" : "s"}` : "") +
+      `, ${KB(plan.used)} of ${KB(BANK_MAX_DATA)}` +
+      (fset.length ? " (LOOM-8's own sounds take 109 KB of it)" : "") +   // (a tester took a full bank for a bad install)
+      (plan.chose && items.some((it) => !it.adpcm && !it.rate) ? `; new samples at ${(plan.chose / 1000).toFixed(plan.chose % 1000 ? 1 : 0)} kHz.` : ".");
+  const ch = readOk && changed();
+  $("send").disabled = busy || !ch;
+  $("discard").hidden = unsure || !ch && !(readOk && plan && plan.err);
+  $("discard").disabled = busy;
+  $("add").disabled = busy || !readOk || items.length >= BANK_N;
+  $("addwt").disabled = busy || !readOk || items.length >= BANK_N;
+  const fmiss = factory ? factoryMissing(fset, factory).length : (fset.length < NFENT ? NFENT - fset.length : 0);
+  // one button: Add while any of LOOM-8's sounds is missing, else Leave out (their room for your own samples)
+  $("factory").textContent = readOk && !fmiss ? "Leave out LOOM-8's sounds" : "Add LOOM-8's sounds";
+  $("factory").disabled = busy || !readOk;
+  $("factorynote").textContent = roomNote || (readOk && !fmiss ? "LOOM-8's sounds are in the bank (109 KB). Leave them " +
+    "out for more room of your own: the kits and presets that use them go silent." :
+    readOk ? `${fmiss === NFENT ? "LOOM-8's sounds are" : `${fmiss} of LOOM-8's sounds are`} not in the bank: the kits ` +
+    "and presets that use them are silent. Add them, then Send." :
+    "the kits' drums, the instruments, the sweep and the vinyl (109 KB).");
+  $("breaks").disabled = busy || !readOk || !breaksMissing().length;
+  $("breaksnote").textContent = readOk && !breaksMissing().length ? "The breaks are in the bank." :
+    "classic, heat, choke and ecstasy: the slice engine's four breaks (86 KB).";
+  $("rate").disabled = busy;
+  warnLeaving();
+  $("connect").disabled = busy || (unsure && items.length + fset.length > 0);   // (a read would lose them)
+}
 
+// a wavetable's row: its place (jacquard's U1..), name, frames, its frames drawn side by side; move, remove
+function wtRow(it, i) {
+  const r = document.createElement("div"), id = `s${i}`, nf = it.adpcm.length / WT_N;
+  r.className = it.isNew ? "smp new" : "smp";
+  r.setAttribute("role", "group");
+  r.setAttribute("aria-label", `${placeOf(i)}, ${it.name}, a wavetable`);
+  r.innerHTML = `<div class="num">${placeOf(i)}</div>
+    <div class="top">
+      <input type="text" id="${id}n" maxlength="11" value="" aria-label="${placeOf(i)}: name" spellcheck="false">
+      <span class="facts">wavetable · ${nf} frames · ${KB(it.adpcm.length)}${it.isNew ? " · new" : ""}</span>
+      <span class="acts">
+        <button class="link up" aria-label="Move ${placeOf(i)} up"${i ? "" : " disabled"}>↑</button>
+        <button class="link dn" aria-label="Move ${placeOf(i)} down"${i < items.length - 1 ? "" : " disabled"}>↓</button>
+        <button class="link del" aria-label="Remove ${placeOf(i)}">Remove</button>
+      </span>
+    </div>
+    <canvas width="900" height="72" aria-hidden="true"></canvas>`;
+  const nm = r.querySelector("input");
+  nm.value = it.name;
+  nm.onchange = () => { it.name = cleanName(nm.value); render({ sel: `#${id}n` }); };
+  r.querySelector(".up").onclick = () => { [items[i - 1], items[i]] = [items[i], items[i - 1]]; render({ row: i - 1, sel: ".up" }); };
+  r.querySelector(".dn").onclick = () => { [items[i + 1], items[i]] = [items[i], items[i + 1]]; render({ row: i + 1, sel: ".dn" }); };
+  r.querySelector(".del").onclick = () => { items.splice(i, 1); render({ row: i, sel: ".del" }); say(`${it.name} removed.`); };
+  for (const b of r.querySelectorAll("button, input")) if (busy) b.disabled = true;
+  const pic = new Int16Array(it.adpcm.length);
+  for (let k = 0; k < pic.length; k++) pic[k] = ((it.adpcm[k] << 24) >> 24) * 256;
+  setTimeout(() => wave(r.querySelector("canvas"), pic, it.isNew ? "--accent" : "--wave"));
+  return r;
+}
+// something added to the list after a wait (files read, a fetch), one at a time: fn(gone) asks gone() after every wait
+// and stops if so: a read or a send has begun, or the list is another one by now (which it says, once it can)
+async function addLater(fn) {
+  if (busy || !readOk) return;
+  if (adding === gen) { fail("Wait until the last ones are added, then try again."); return; }
+  const g = adding = gen;
+  const gone = () => {
+    if (!busy && readOk && gen === g) return false;
+    if (!busy && readOk) fail("The samples were read from the FM-1 again, so nothing was added. Try again.");
+    return true;
+  };
+  try { await fn(gone); } finally { if (adding === g) adding = -1; }
+}
+const addWavetables = (list) => list.length && addLater(async (gone) => {
+  const room = BANK_N - items.length, bad = [], made = [];
+  say("Reading the wavetables…");
+  for (const f of list.slice(0, room)) {
+    try {
+      const raw = wavetableOf(new Uint8Array(await f.arrayBuffer()), 16);
+      made.push({ name: cleanName(f.name.replace(/\.[^.]*$/, "").replace(/^\d+[_ ]/, "")), n: raw.length, root: 60,
+                  loop: null, bars: 0, rate: 22050, flags: E_WT, ckb: new Uint8Array(0), adpcm: raw, isNew: true, file: f.name });
+    } catch (e) { bad.push(`${f.name} (${e.message})`); }
+    if (gone()) return;
+  }
+  items.push(...made);
+  const got = made.length;
+  render();
+  say(`${got} wavetable${got === 1 ? "" : "s"} added: send them to the FM-1.` + (bad.length ? ` Not read: ${bad.join(", ")}.` : "") +
+      (list.length > room ? ` No room for ${list.length - room} more: the bank holds ${BANK_N}.` : ""));
+});
 function picOf(it) {
   if (it.pic) return it.pic;
   if (it.adpcm) return (it.pic = imaDecode(it.adpcm, it.n));
@@ -293,6 +485,215 @@ function wave(cv, s, colour) {                      // the peak in each pixel co
   }
 }
 
+// ---- the slice editor: one sample's points at a time (cutIt), and the slice chosen (cutSel). The rules are
+// loom_samples.js's (addCut, moveCut ...): this draws the points and passes on what is done to them. The points change
+// at once, the bank's plan a moment after the last change (cutsChanged). render() makes the panel anew: what a panel
+// before it still hears (the end of a drag) does nothing
+let cutIt = null, cutSel = 0, cutTimer = 0, cutDrag = null, cutCtx = null, cutSrc = null;
+// the length the rules go by: as it is stored, a new sample's at the lowest rate it could be
+const cutLen = (it) => (it.x ? Math.min(...(it.rate ? [it.rate] : RATES).map((r) => resampledLength(it.x.length, it.sr, r))) : lengthOf(it));
+const cutSecs = (it) => (it.x ? it.x.length / it.sr : lengthOf(it) / it.rate);
+function cutName(b, it) {                            // Edit slices' words, and its name
+  b.textContent = `Edit slices${it.cuts ? ` (${it.cuts.length})` : ""}`;
+  b.setAttribute("aria-label", `${b.textContent}, ${placeOf(items.indexOf(it))}`);
+}
+function cutStop() { if (cutSrc) { cutSrc.stop(); cutSrc = null; } }
+async function cutPlay(it) {                         // the slice chosen: a new sample's own audio, or as it is stored
+  cutStop();
+  const x = it.x || picOf(it), sr = it.x ? it.sr : it.rate, full = it.x ? 1 : 32768, c = it.cuts || [0];
+  const from = cutAt(c[cutSel], x.length), to = cutSel + 1 < c.length ? cutAt(c[cutSel + 1], x.length) : x.length;
+  const rate = Math.max(8000, Math.min(96000, sr));  // (every browser's buffers take these: another rate is played as fast)
+  if (!cutCtx || cutCtx.state === "closed") cutCtx = new AudioContext();
+  const buf = cutCtx.createBuffer(1, to - from, rate);
+  buf.copyToChannel(Float32Array.from(x.subarray(from, to), (v) => v / full), 0);
+  const src = cutCtx.createBufferSource();
+  src.buffer = buf;
+  src.playbackRate.value = sr / rate;
+  src.connect(cutCtx.destination);
+  src.start();
+  cutSrc = src;
+  try {                                              // (it throws if the sound can't start, or hasn't in 2 s)
+    await Promise.race([cutCtx.resume(), new Promise((_, no) => setTimeout(no, 2000))]);
+  } catch (e) {
+    if (cutSrc !== src) return;                      // (stopped, or another one plays)
+    cutStop();                                       // (nor does it start later)
+    throw e;
+  }
+}
+function cutsChanged() {                             // the bank planned once the points rest, never in a drag
+  cutStop();
+  cutName($("list").querySelector('.ced[aria-expanded="true"]'), cutIt);
+  clearTimeout(cutTimer);
+  if (!cutDrag) cutTimer = setTimeout(() => { replan(); foot(); }, 250);
+}
+function cutPanel(it, i) {
+  const p = document.createElement("div"), secs = cutSecs(it), n = cutLen(it), pic = picOf(it);
+  const points = () => it.cuts || [0];
+  cutSel = Math.min(cutSel, points().length - 1);
+  p.className = busy ? "cuts off" : "cuts";
+  p.id = `cuts${i}`;
+  p.setAttribute("role", "group");
+  p.setAttribute("aria-label", `Slices of ${placeOf(i)}`);
+  p.innerHTML = `<div class="cutwave" role="group" aria-label="Where the slices start" aria-describedby="cuthelp">
+      <canvas width="${Math.min(1400, pic.length)}" height="240" aria-hidden="true"></canvas><div class="cutlit"></div>
+    </div>
+    <div class="cutbar">
+      <button class="quiet cplay" data-at="play"></button>
+      <button class="quiet cadd" data-at="add">Add point</button>
+      <button class="quiet cdel" data-at="del">Remove point</button>
+      <button class="quiet cclr" data-at="clr">Clear</button>
+    </div>
+    <div class="cutbar" role="group" aria-label="Start from even slices"><span>Start from</span>
+      ${[4, 8, 16, 32].map((k) => `<button class="quiet ceven" data-n="${k}" data-at="even${k}" aria-label="${k} even slices">${k}</button>`).join("")}
+    </div>
+    <p class="cutmsg"><span role="status"></span><span role="alert"></span></p>
+    <p class="small" id="cuthelp">Click the waveform to add a point, and drag a point to move it. On the keyboard, the up and
+      down arrows choose a slice, and the left and right arrows move its point. Hold Shift to move it further, or press
+      Delete to remove it.</p>
+    <p class="small">To play these slices on the FM-1, set the slice engine's <b>slices</b> to <b>custom</b>.</p>`;
+  const w = p.querySelector(".cutwave"), q = (sel) => p.querySelector(sel);
+  const msg = (role, t) => { for (const s of p.querySelectorAll(".cutmsg span")) s.textContent = s.getAttribute("role") === role ? t : ""; };
+  const tell = () => msg("status", !it.cuts ? "The sample has no points." :
+    `The sample has ${it.cuts.length} slices.${it.cuts.length === CUT_MAX ? " That is the limit." : ""}`);
+  const off = () => busy || cutDrag;                 // (nothing else may change the points in a drag)
+  const end = (k) => (k + 1 < points().length ? points()[k + 1] : 65536);
+  const halves = () => addCut(it.cuts, (points()[cutSel] + end(cutSel)) / 2, n);
+  const place = () => {                              // everything as the points and the choice are
+    const c = points();
+    w.querySelectorAll(".cut").forEach((h, k) => {
+      const ms = (f) => Math.round(f / 65.536 * secs);
+      h.style.left = `${c[k] / 655.36}%`;
+      h.classList.toggle("sel", k === cutSel);
+      h.tabIndex = k === cutSel ? 0 : -1;            // (one place in the Tab order: Tab goes on to Play, the choice kept)
+      const [lo, hi] = k ? cutRange(c, k, n) : [0, 0];
+      h.setAttribute("aria-valuemin", ms(lo));
+      h.setAttribute("aria-valuemax", ms(hi));
+      h.setAttribute("aria-valuenow", ms(c[k]));
+      h.setAttribute("aria-valuetext", `${(c[k] / 65536 * secs).toFixed(3)} seconds`);
+    });
+    q(".cutlit").style.left = `${c[cutSel] / 655.36}%`;
+    q(".cutlit").style.width = `${(end(cutSel) - c[cutSel]) / 655.36}%`;
+    q(".cplay").textContent = `Play slice ${cutSel + 1}`;
+    q(".cplay").disabled = busy;
+    q(".cadd").disabled = busy || !halves();
+    q(".cdel").disabled = busy || !cutSel;
+    q(".cclr").disabled = busy || !it.cuts;
+    for (const b of p.querySelectorAll(".ceven")) b.disabled = busy || !evenCuts(Number(b.dataset.n), n);
+  };
+  const choose = (k) => {                            // and the focus on it
+    if (cutSel !== k) { cutSel = k; place(); }
+    w.querySelectorAll(".cut")[k].focus({ preventScroll: true });
+  };
+  const draw = () => {                               // as many handles as points
+    w.querySelectorAll(".cut").forEach((h) => h.remove());
+    points().forEach((_, k) => {
+      const h = document.createElement("div");
+      h.className = k ? "cut" : "cut first";
+      h.dataset.at = `cut${k}`;
+      h.setAttribute("role", "slider");
+      h.setAttribute("aria-label", `Slice ${k + 1} start`);
+      if (!k) h.setAttribute("aria-readonly", "true");
+      if (busy) h.setAttribute("aria-disabled", "true");
+      h.onfocus = () => { if (cutSel !== k) { cutSel = k; place(); } };
+      w.appendChild(h);
+    });
+    place();
+  };
+  const set = (c, sel, focus = true) => {            // other points (c), slice sel chosen
+    it.cuts = c;
+    cutSel = sel;
+    draw();
+    tell();
+    cutsChanged();
+    if (focus) choose(sel);
+  };
+  const move = (k, f) => {
+    const c = moveCut(it.cuts, k, f, n);
+    if (c[k] === it.cuts[k]) return;
+    it.cuts = c;
+    place();
+    cutsChanged();
+  };
+  const drop = (k) => { if (!off() && k > 0) set(removeCut(it.cuts, k), k - 1); };
+  // the pointer: within 12 px of a point (its handle) it is that point's, the nearest one's, or the chosen one's of
+  // several at one place; elsewhere a click adds one. press: where that click began
+  let press = null;
+  const across = (ev) => { const r = w.getBoundingClientRect(); return [ev.clientX - r.left, r.width]; };
+  const fracAt = (ev) => { const [x, wide] = across(ev); return x / wide * 65536; };
+  const near = (ev) => {
+    const [x, wide] = across(ev), d = points().map((f) => Math.abs(f / 65536 * wide - x)), k = d.indexOf(Math.min(...d));
+    return d[cutSel] <= 4 ? cutSel : d[k] <= 12 ? k : -1;
+  };
+  w.onmousedown = (ev) => ev.preventDefault();       // (the focus stays where the press put it)
+  w.onpointercancel = () => { press = null; };       // (no click comes: a scroll, or a long press)
+  w.onpointerdown = (ev) => {
+    press = null;
+    if (off() || !ev.isPrimary || ev.button || ev.ctrlKey) return;
+    const k = near(ev), x0 = ev.clientX;
+    if (k < 0) {
+      press = x0;                                    // (nor does one when it is let go outside)
+      addEventListener("pointerup", (e) => { if (!w.contains(e.target)) press = null; }, { once: true });
+      return;
+    }
+    choose(k);
+    const h = w.querySelectorAll(".cut")[k];
+    if (!k || !h.isConnected) return;                // (the focus left a name just changed: render() made another panel)
+    const by = it.cuts[k] - fracAt(ev), me = cutDrag = {};   // (it doesn't jump to the pointer)
+    let moving = false;
+    h.onpointermove = (e) => {
+      if (cutDrag !== me || busy || e.pointerId !== ev.pointerId) return;
+      if (!(e.buttons & 1)) { h.onlostpointercapture(e); return; }
+      moving = moving || Math.abs(e.clientX - x0) > 2;   // (a press that shakes is no move)
+      if (moving) move(k, fracAt(e) + by);
+    };
+    h.onlostpointercapture = (e) => {                // (after it is let go, or canceled)
+      if (cutDrag !== me || e.pointerId !== ev.pointerId) return;
+      cutDrag = h.onpointermove = null;
+      if (moving) cutsChanged();
+    };
+    h.setPointerCapture(ev.pointerId);
+  };
+  w.onclick = (ev) => {
+    const from = press, h = ev.target.closest(".cut");
+    press = null;
+    if (off()) return;
+    if (from === null) {                             // (a press on a point; a screen reader's has no place)
+      if (!ev.detail && h) choose([...w.querySelectorAll(".cut")].indexOf(h));
+      return;
+    }
+    if (Math.abs(ev.clientX - from) > 4) return;
+    const f = fracAt(ev), c = addCut(it.cuts, f, n);
+    if (c) set(c, c.indexOf(Math.round(f)));
+    else msg("alert", points().length >= CUT_MAX ? `A sample has at most ${CUT_MAX} slices.` : "There is no room for a point there.");
+  };
+  w.onkeydown = (ev) => {
+    const k = [...w.querySelectorAll(".cut")].indexOf(ev.target), last = points().length - 1;
+    if (k < 0 || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+    const ms = Math.max(1, 65.536 / secs) * (ev.shiftKey ? 10 : 1);
+    const step = { ArrowLeft: -ms, ArrowRight: ms }[ev.key], go = { ArrowUp: -1, ArrowDown: 1 }[ev.key];
+    const far = { Home: 0, End: 65536 }[ev.key], del = ev.key === "Delete" || ev.key === "Backspace";
+    if (!step && !go && far === undefined && !del) return;
+    ev.preventDefault();
+    if (off()) return;
+    if (go) choose(Math.max(0, Math.min(last, k + go)));
+    else if (del) { if (!ev.repeat) drop(k); }       // (held down, it removes one)
+    else if (k) move(k, step ? it.cuts[k] + step : far);
+  };
+  q(".cplay").onclick = async () => {
+    if (busy) return;
+    if (q("[role=alert]").textContent) msg("alert", "");
+    try { await cutPlay(it); } catch (_) { msg("alert", "The sound couldn't start. Try again."); }
+  };
+  q(".cadd").onclick = () => { const c = !off() && halves(); if (c) set(c, cutSel + 1); };
+  q(".cdel").onclick = () => drop(cutSel);
+  q(".cclr").onclick = () => { if (!off()) set(null, 0); };
+  for (const b of p.querySelectorAll(".ceven"))
+    b.onclick = () => { const c = !off() && evenCuts(Number(b.dataset.n), n); if (c) set(c, 0, false); };
+  draw();
+  wave(q("canvas"), pic, "--wave");                 // (never the accent: that is the slice chosen)
+  return p;
+}
+
 // ---- files -> samples ------------------------------------------------------------------
 async function decode(file) {
   const buf = new Uint8Array(await file.arrayBuffer());
@@ -303,10 +704,49 @@ async function decode(file) {
   for (let i = 0; i < n; i++) { let acc = 0; for (const ch of chs) acc += ch[i]; x[i] = acc / chs.length; }
   return { rate: ab.sampleRate, x, loop: null };
 }
-async function addFiles(list, at = -1) {
-  if (busy || !readOk || !list.length) return;
-  const room = BANK_N - items.length + (at >= 0 ? 1 : 0);
-  const take = at >= 0 ? list.slice(0, 1) : list.slice(0, room), got = [], bad = [];
+// a backup's samples (a .loom8: the backup page's file) added to the list as they were saved, LOOM-8's own sounds
+// left out (the FM-1's set stays); one already in the list (its name and length) not again. A backup's bank from
+// before 0.19 can be larger than the bank now: the user removes samples until they fit (the room line)
+async function addBackups(list, gone) {
+  let added = 0, dup = 0, full = 0;
+  const bad = [];
+  for (const f of list) {
+    let bank, err = null;
+    try { bank = backupBank(new Uint8Array(await f.arrayBuffer())); } catch (e) { err = e; }
+    if (gone()) return false;
+    if (err) { bad.push(`${f.name} ${err.message}`); continue; }
+    const own = bank ? keptOf(bank).filter((it) => !isFactory(it)) : [];
+    if (!own.length) { bad.push(`${f.name} holds none of your samples`); continue; }
+    for (const it of own) {
+      if (items.some((x) => x.name === it.name && x.adpcm && x.n === it.n)) { dup++; continue; }
+      if (items.length >= BANK_N) { full++; continue; }
+      items.push({ ...it, isNew: true, rootSet: true, file: f.name });
+      added++;
+    }
+  }
+  replan();
+  const parts = [];
+  if (added) parts.push(`${added} sample${added > 1 ? "s" : ""} from the backup added`);
+  if (dup) parts.push(`${dup} already in the list`);
+  if (full) parts.push(`${full} not added: the FM-1 holds ${BANK_N} samples`);
+  const tooMuch = plan && plan.err;
+  const t = (parts.length ? parts.join(", ") + "." : "") +
+    (tooMuch ? " They don't all fit: remove the ones you don't need, then press Send to the FM-1." :
+     added ? " Press Send to the FM-1 to put them there." : "");
+  if (bad.length) fail(`${bad.join(". ")}.${t ? " " + t : ""}`); else say(t);
+  render();
+  return true;
+}
+const addFiles = (files, old = null) => files.length && addLater(async (gone) => {   // old: the sample the first replaces
+  const backups = files.filter((f) => /\.loom8$/i.test(f.name));
+  let list = files;
+  if (backups.length) {
+    if (!await addBackups(backups, gone)) return;
+    list = list.filter((f) => !backups.includes(f));
+    if (!list.length) return;
+    old = null;
+  }
+  const take = old ? list.slice(0, 1) : list.slice(0, BANK_N - items.length), got = [], bad = [];
   say("Reading the files…");
   for (const f of take) {
     try {
@@ -316,14 +756,23 @@ async function addFiles(list, at = -1) {
       got.push({ name: cleanName(stem), x, sr: rate, loop, root: noteFromName(stem), rootSet: false, bars: 0, rate: null,
         file: f.name, isNew: true });
     } catch (_) { bad.push(f.name); }
+    if (gone()) return;
   }
-  if (at >= 0 && got.length) items[at] = got[0];
+  const at = old ? items.indexOf(old) : -1;          // (where it is now)
+  if (old && at < 0) {
+    fail("The sample to replace isn't in the list anymore, so nothing was replaced.");
+    return;
+  }
+  if (at >= 0 && got.length) {
+    if (items[at] === cutIt) { cutIt = got[0]; cutSel = 0; }   // (the slice editor stays open, on the new audio)
+    items[at] = got[0];
+  }
   else items.push(...got);
   if (bad.length) fail(`Couldn't read ${bad.join(", ")}. Use WAV, AIFF, MP3 or FLAC files.`);
   else if (list.length > take.length) fail(`The FM-1 holds ${BANK_N} samples: ${list.length - take.length} not added.`);
   else say(at >= 0 ? `user ${at + 1} replaced.` : got.length === 1 ? "1 sample added." : `${got.length} samples added.`);
   render();
-}
+});
 
 // ---- the break pack: in the firmware until 0.7, found in the bank by name (dsp/sample.c); the files next to this page
 // (tools/make_pages.py copies app/samples/), stored as the factory bank kept them (tools/gen_samples.py RECORDINGS)
@@ -339,25 +788,28 @@ async function getFactory() {
   factory = factoryOf(new Uint8Array(await r.arrayBuffer()));
   return factory;
 }
-async function addFactory() {
-  if (busy || !readOk) return;
-  let f;
-  try { f = await getFactory(); } catch (e) { fail(e.message); return; }
+const addFactory = () => addLater(async (gone) => {
+  let f = null, err = null;
+  try { f = await getFactory(); } catch (e) { err = e; }
+  if (gone()) return;
+  if (err) { fail(err.message); return; }
   if (!factoryMissing(fset, f).length) { say("LOOM-8's sounds are already in the bank."); return; }
   const kept = items.filter((it) => it.adpcm), fresh = items.filter((it) => !it.adpcm);
   if (fresh.length) { fail("Send or discard the new samples first, then add LOOM-8's sounds."); return; }
   const r = makeRoom([...kept, ...fset], f);
   if (!r) { fail("Your samples take too much room for LOOM-8's sounds, even at 11 kHz. Remove some first."); return; }
-  items = r.items.filter((it) => !isFactory(it));
+  const open = items.indexOf(cutIt);
+  items = r.items.filter((it) => !isFactory(it));    // (in their order; the slice editor stays with its own)
+  cutIt = open < 0 ? null : items[open];
   fset = r.items.filter(isFactory);
   roomNote = r.cap ? `To make room, ${r.changed.join(", ")} ${r.changed.length > 1 ? "are" : "is"} now at ` +
     `${r.cap / 1000 | 0} kHz (what is above ${r.cap / 2000 | 0} kHz goes). Send to apply, or Discard to keep them as they were.` : "";
   say(r.cap ? "LOOM-8's sounds added, your samples made smaller to fit: send them to the FM-1." :
     "LOOM-8's sounds added: send them to the FM-1.");
   render();
-}
+});
 
-// LOOM-8's sounds out of the bank: their 86 KB for the user's samples (the command line's --no-factory); the kits'
+// LOOM-8's sounds out of the bank: their 109 KB for the user's samples (the command line's --no-factory); the kits'
 // sample keys, Twill's and Denim's hats among them, and the sample presets go silent until they are added again
 function leaveOutFactory() {
   if (busy || !readOk || !fset.length) return;
@@ -373,48 +825,70 @@ async function factoryButton() {
   else leaveOutFactory();
 }
 
-async function addBreaks() {
-  if (busy || !readOk) return;
+const addBreaks = () => addLater(async (gone) => {
   const want = breaksMissing();
   if (!want.length) { say("The breaks are already in the bank."); return; }
   if (items.length + want.length > BANK_N) { fail(`The FM-1 holds ${BANK_N} samples: remove ${items.length + want.length - BANK_N} first.`); return; }
   say("Fetching the breaks…");
+  const got = [];
+  let err = null;
   try {
     for (const [name, bars] of want) {
       const r = await fetch(`breaks/${name}.wav`);
+      if (gone()) return;
       if (!r.ok) throw new Error(name);
       const { rate, x } = readWav(new Uint8Array(await r.arrayBuffer()));
-      items.push({ name, x, sr: rate, loop: null, root: 53, rootSet: true, bars, rate: 16000, file: `${name}.wav`, isNew: true });
+      if (gone()) return;
+      got.push({ name, x, sr: rate, loop: null, root: 53, rootSet: true, bars, rate: 16000, file: `${name}.wav`, isNew: true });
     }
-  } catch (e) { fail(`Couldn't fetch the breaks (${e.message}). Check the connection and try again.`); render(); return; }
+  } catch (e) { err = e; }
+  if (err && gone()) return;
+  items.push(...got);                                // (those that came, if one didn't)
+  if (err) { fail(`Couldn't fetch the breaks (${err.message}). Check the connection and try again.`); render(); return; }
   say(`${want.length === 4 ? "The four breaks" : want.map(([n]) => n).join(", ")} added: send them to the FM-1.`);
   render();
-}
+});
 
 // ---- the FM-1 ----------------------------------------------------------------------
 async function connect() {
   if (!navigator.requestMIDIAccess) throw new Error("This browser can't talk to MIDI devices. Use Chrome or Edge.");
-  const l = await findLink(await navigator.requestMIDIAccess({ sysex: true }));
-  if (!l) throw new Error("No FM-1 running LOOM-8 found. Connect it by USB, and close other apps that use its MIDI port.");
-  return l;
+  let midi;
+  try { midi = await navigator.requestMIDIAccess({ sysex: true }); }
+  catch (_) { throw new Error("MIDI with SysEx was not allowed. Allow MIDI in the site settings (the address bar), then try again."); }
+  const res = await seekLink(midi);
+  if (!res.link) throw new Error(notFound(res));
+  const info = await res.link.retry(1, [], 1500, 1).catch(() => null);   // (SB_INFO: its name, "LOOM-8 card 0.x" the card build's)
+  if (info) {
+    const end = info.indexOf(0), name = String.fromCharCode(...info.slice(0, end < 0 ? info.length : end));
+    if (/^LOOM-8 (card|SD)\b/.test(name)) {
+      res.link.close();
+      throw new Error("This FM-1 runs LOOM-8 SD, whose samples are files on the card. Add them on the " +
+                      "card samples page (the link at the top of this page).");
+    }
+  }
+  return res.link;
 }
-async function readAll() {
-  const bar = $("progress");
+function forget() {                                  // what the FM-1 holds isn't known until a whole read
+  gen++;
+  readOk = false;
   items = [];
   fset = [];
   devImg = null;
+  roomNote = "";
+}
+async function readAll() {                           // all of it, or it throws and nothing is taken over
+  const bar = $("progress");
+  forget();
   bar.hidden = false;
   try {
     const img = await readBank(link, (f) => { bar.value = f * 100; sayPct("Reading the samples", f); });
-    if (img) {
-      const kept = keptOf(img);
-      items = kept.filter((it) => !isFactory(it));
-      fset = kept.filter(isFactory);
-      devImg = build(kept).img;                    // (the same bytes: what Send compares with)
-    }
+    const kept = img ? keptOf(img) : [], same = img ? build(kept).img : null;   // (the same bytes: what Send compares with)
+    items = kept.filter((it) => !isFactory(it));
+    fset = kept.filter(isFactory);
+    devImg = same;
+    readOk = true;
+    unsure = false;
   } finally { bar.hidden = true; }
-  roomNote = "";
-  readOk = true;
 }
 
 async function run(fn) {
@@ -426,34 +900,227 @@ async function run(fn) {
 }
 async function readFromDevice() {
   say("Connecting…");
-  readOk = false;
-  if (!link) link = await connect();
+  link = null;                                       // (looking for it may take the old one's answers away)
+  link = await connect();                            // (it throws if there is none: the list stays, to edit and send)
+  forget();
   render();
   say("Reading the samples…");
   await readAll();
   $("connect").textContent = "Read again";
   say(`Read ${items.length} sample${items.length === 1 ? "" : "s"} from the FM-1.`);
-}
-$("connect").onclick = () => run(async () => { link = null; await readFromDevice(); });
+  try { kitErr = ""; await kitConnect(); } catch (e) { kitErr = e.message || String(e); kitRender(); }   // (the kit
+}                                                    // maker's own trouble stays in its box)
+$("connect").onclick = () => run(readFromDevice);
 $("discard").onclick = () => run(readFromDevice);
 
-$("send").onclick = () => run(async () => {
-  const bar = $("progress");
-  say(plan.img ? "Sending…" : "Erasing the samples…");
-  bar.hidden = false;
-  bar.value = 0;
-  try { await sendBank(link, plan.img, (f) => { bar.value = f * 100; sayPct("Sending", f); }); }
-  finally { bar.hidden = true; }
+$("send").onclick = () => {                          // (the slice points may have changed since the last plan)
+  replan();
+  foot();
+  if (!$("send").disabled) run(sendAll);
+};
+async function sendAll() {
+  const bar = $("progress"), img = plan.img;
+  try {
+    if (unsure || !link) {                           // (the cable may have been out: the list is kept)
+      say("Connecting…");
+      link = null;
+      link = await connect();
+    }
+    say(img ? "Sending…" : "Erasing the samples…");
+    bar.hidden = false;
+    bar.value = 0;
+    unsure = true;                                   // (until it is all there)
+    await sendBank(link, img, (f) => { bar.value = f * 100; sayPct("Sending", f); });
+    unsure = false;
+    warnLeaving();
+  } catch (e) {
+    if (!unsure) throw e;                            // (nothing was sent)
+    throw new Error(`${e.message} ${img ? "Your samples are still on this page, but may be gone from the FM-1. Keep " +
+      "this page open, check the cable" : "The samples may not all be erased. Check the cable"}, and press Send to the FM-1 again.`);
+  } finally { bar.hidden = true; }
   say("Reading back…");
-  await readAll();
+  const at = keys.map((st) => (st.kind === "user" ? ownSamples().indexOf(st.it) : -1));   // (the kit's keys: by place,
+  try { await readAll(); } catch (e) {
+    const back = img ? "read them back" : "check";
+    const why = /stopped answering/.test(e.message) ? `the FM-1 stopped answering before the page could ${back}` :
+      /damaged/.test(e.message) ? `the page couldn't ${back} because they arrived damaged` : `the page couldn't ${back}`;
+    throw new Error(`The samples were ${img ? "sent" : "erased"}, but ${why}. Check the cable, then press ${$("connect").textContent}.`);
+  }
+  keys.forEach((st, k) => { const it = at[k] >= 0 && ownSamples()[at[k]]; if (it) st.it = it; });   // which a send keeps)
   say(`Done: ${items.length} sample${items.length === 1 ? "" : "s"} on the FM-1` +
       (items.length ? `, user 1 to user ${items.length}` : "") + (fset.length ? `, and LOOM-8's sounds.` : "."));
-});
+}
+
+// ---- the kit maker (kit.js): a kit to start from, each black key's model or sample, saved to a user kit on the FM-1.
+// keys[k]: {kind: "model", m} | {kind: "fact", s} (a factory sample's number) | {kind: "user", it} (one of items) |
+// {kind: "lost", s} (a sample number the list no longer has); changed: the keys set here (the others keep the start's
+// knobs as they were)
+let K = null, kitBase = null, kitNames = [], keys = [], kitChanged = new Set(), kitFileKey = -1, kitErr = "";
+// the kit data, fetched as the page opens (never in a read: a slow network holds nothing up); its maker starts once
+// both it and a read are there
+fetch("kitdata.json").then((r) => { if (!r.ok) throw new Error(`the kit data didn't load (HTTP ${r.status}). Reload the page.`); return r.json(); })
+  .then((d) => { K = d; if (readOk && link && !busy) run(kitConnect); else kitRender(); })
+  .catch((e) => { kitErr = e.message || String(e); kitRender(); });
+const ownSamples = () => items.filter((x) => !isWt(x));
+function keysFrom(img) {                             // what each key of an image plays, in the page's terms
+  kitChanged = new Set();
+  keys = K.keys.map((_, k) => {
+    const v = keyOf(K, img, k);
+    if (v.model !== K.sample_model) return { kind: "model", m: v.model };
+    const s = v.k[0];
+    if (s < K.nfact) return { kind: "fact", s };
+    const it = ownSamples()[s - K.nfact];
+    return it ? { kind: "user", it } : { kind: "lost", s };
+  });
+}
+function kitStart(img, name) {
+  kitBase = img;
+  keysFrom(img);
+  $("kitname").value = name;
+  kitRender();
+}
+async function kitConnect() {                       // after a read (and the data): the user kits' names, a start
+  if (!K || !readOk || !link) return;
+  kitNames = await readKitNames(link);
+  const from = $("kitfrom"), keep = from.value;
+  from.textContent = "";
+  const grp = (label, opts) => {
+    const g = document.createElement("optgroup");
+    g.label = label;
+    for (const [v, t] of opts) g.appendChild(new Option(t, v));
+    from.appendChild(g);
+  };
+  grp("LOOM-8's kits", K.kits.map((kt, i) => [`f${i}`, kt.name]));
+  const used = kitNames.map((n, i) => [i, n]).filter(([, n]) => n);
+  if (used.length) grp("Your kits on the FM-1", used.map(([i, n]) => [`u${i}`, `K${i + 1} ${n}`]));
+  from.value = [...from.options].some((o) => o.value === keep) ? keep : "f0";
+  const slot = $("kitslot"), skeep = slot.value;
+  slot.textContent = "";
+  kitNames.forEach((n, i) => slot.appendChild(new Option(`K${i + 1}${n ? ` (replaces ${n})` : " (empty)"}`, i)));
+  const empty = kitNames.findIndex((n) => !n);
+  slot.value = skeep !== "" && skeep < kitNames.length ? skeep : String(empty < 0 ? 0 : empty);
+  if (!kitBase) kitStart(Uint8Array.from(K.kits[0].img), "My kit");
+  else kitRender();
+}
+async function kitFrom() {
+  const v = $("kitfrom").value;
+  if (v[0] === "f") { const kt = K.kits[Number(v.slice(1))]; kitStart(Uint8Array.from(kt.img), kt.name); say(`Starting from ${kt.name}.`); return; }
+  const slot = Number(v.slice(1)), img = await getKit(K, link, slot);
+  if (!img) { fail(`K${slot + 1} was saved by an older LOOM-8, so this page can't start from it. Load it on the FM-1 and save it again first.`); return; }
+  kitStart(img, kitNameOf(K, img));
+  say(`Starting from K${slot + 1}, ${kitNameOf(K, img)}.`);
+}
+function keyValue(st) {
+  return st.kind === "model" ? `m${st.m}` : st.kind === "fact" ? `f${st.s}` : st.kind === "user" ? `u${ownSamples().indexOf(st.it)}` : "lost";
+}
+function keyFacts(st) {                              // a note beside the choice: what it is, or why it won't play
+  if (st.kind === "fact" && !fset.length && !items.some((x) => x.name === K.samples[st.s]))
+    return ["not in the bank: add LOOM-8's sounds above", true];
+  if (st.kind === "lost") return [st.s >= K.nfact ? `user ${st.s + 1 - K.nfact} isn't in the list` : "its sample isn't in the list", true];
+  if (st.kind === "user" && !items.includes(st.it)) return ["removed from the list", true];
+  if (st.kind === "user" && st.it.isNew) return ["new: sent with the samples", false];
+  if (st.kind === "model") return [K.models[st.m].knobs.filter(Boolean).join(", "), false];
+  return ["", false];
+}
+function kitRender() {
+  const box = $("kit"), on = !!(K && kitBase && readOk && link);
+  for (const id of ["kitfrom", "kitname", "kitslot", "kitsend"]) $(id).disabled = !on || busy;
+  if (!on) {
+    const e = document.createElement("div");
+    e.className = "empty";
+    e.textContent = kitErr ? `The kit maker couldn't start: ${kitErr}` : readOk ? "Getting the kits…" : "Connect to make a kit.";
+    box.replaceChildren(e);
+    return;
+  }
+  for (const st of keys)                             // (a user sample removed: the key says so until it's set again)
+    if (st.kind === "user" && !items.includes(st.it)) { st.kind = "lost"; st.s = -1; }
+  const had = document.activeElement && document.activeElement.closest(".key") ? document.activeElement.dataset.k : null;
+  box.textContent = "";
+  const own = ownSamples();
+  K.keys.forEach((nm, k) => {
+    const st = keys[k], r = document.createElement("div");
+    r.className = kitChanged.has(k) ? "key changed" : "key";
+    r.innerHTML = `<div class="num">${k + 1}</div><div class="top"><select data-k="${k}" aria-label="Black key ${k + 1} (${nm})"></select>
+      <button class="link" data-k="${k}" aria-label="A new sample for black key ${k + 1}">new sample…</button>
+      <span class="facts"></span></div>`;
+    const sel = r.querySelector("select"), grp = (label, opts) => {
+      if (!opts.length) return;
+      const g = document.createElement("optgroup");
+      g.label = label;
+      for (const [v, t] of opts) g.appendChild(new Option(t, v));
+      sel.appendChild(g);
+    };
+    grp("Drum models", K.models.map((md, m) => [`m${m}`, md.name]).filter((_, m) => m !== K.sample_model));
+    grp("LOOM-8's sounds", K.samples.map((n, i) => [`f${i}`, n]));
+    grp("Your samples", own.map((x, i) => [`u${i}`, `user ${i + 1}: ${x.name}`]));
+    if (st.kind === "lost") sel.appendChild(new Option("(a sample that isn't there)", "lost"));
+    sel.value = keyValue(st);
+    sel.onchange = () => {
+      const v = sel.value, n = Number(v.slice(1));
+      keys[k] = v[0] === "m" ? { kind: "model", m: n } : v[0] === "f" ? { kind: "fact", s: n } : { kind: "user", it: own[n] };
+      kitChanged.add(k);
+      kitRender();
+    };
+    r.querySelector("button").onclick = () => { kitFileKey = k; $("kitfile").click(); };
+    const [t, bad] = keyFacts(st), f = r.querySelector(".facts");
+    f.textContent = t;
+    if (bad) f.classList.add("bad");
+    r.ondragover = (ev) => { if (readOk && !busy) { ev.preventDefault(); ev.stopPropagation(); r.classList.add("over"); } };
+    r.ondragleave = () => r.classList.remove("over");
+    r.ondrop = (ev) => { ev.preventDefault(); ev.stopPropagation(); r.classList.remove("over"); kitFile(k, ev.dataTransfer.files[0]); };
+    for (const c of r.querySelectorAll("select, button")) c.disabled = busy;
+    box.appendChild(r);
+  });
+  if (had !== null) { const el = box.querySelector(`select[data-k="${had}"]`); if (el) el.focus({ preventScroll: true }); }
+}
+async function kitFile(k, f) {                       // a file for key k: added to the list like any other, then on the key
+  if (!f) return;
+  const before = new Set(items);
+  await addFiles([f]);
+  const it = items.find((x) => !before.has(x));
+  if (!it) return;                                   // (addFiles said why)
+  keys[k] = { kind: "user", it };
+  kitChanged.add(k);
+  kitRender();
+  say(`${it.name} added as user ${ownSamples().indexOf(it) + 1} and put on black key ${k + 1}. Save the kit to send both.`);
+}
+function kitImage() {                                // the kit to save: the start, its keys set here, user samples' numbers now
+  let img = setName(K, kitBase, $("kitname").value || "My kit");
+  keys.forEach((st, k) => {
+    if (st.kind === "lost") throw new Error(`Black key ${k + 1}'s sample isn't in the list. Choose another sound for it.`);
+    const s = st.kind === "fact" ? st.s : st.kind === "user" ? userIndex(K, items, st.it, isWt) : -1;
+    if (kitChanged.has(k)) img = st.kind === "model" ? setModel(K, img, k, st.m) : setSample(K, img, k, s);
+    else if (st.kind === "user") img[K.keys_at + k * K.dp_n + K.dp.k1] = s;   // (the list's order may have moved it)
+  });
+  return img;
+}
+async function kitSave() {
+  const slot = Number($("kitslot").value), img = kitImage(), name = kitNameOf(K, img);
+  replan();
+  if (plan && plan.err) throw new Error("The samples don't fit, so nothing was sent. " + $("room").textContent);
+  if (changed()) await sendAll();                    // (the samples first: the kit's numbers are the list's order)
+  if (unsure || !link) { link = null; link = await connect(); }
+  say(`Saving ${name} to K${slot + 1}…`);
+  const rc = await putKit(K, link, slot, img);
+  if (rc) throw new Error(`The FM-1 didn't save the kit: ${PUT_RC[rc] || `error ${rc}`}.`);
+  kitNames = await readKitNames(link);
+  await kitConnect();
+  $("kitslot").value = String(slot);
+  kitBase = img;
+  keysFrom(img);
+  kitRender();
+  say(`Saved ${name} to K${slot + 1}. On a kit track, press EDIT, press SEL and choose it on the KIT row.`);
+}
+$("kitfrom").onchange = () => run(kitFrom);
+$("kitsend").onclick = () => run(kitSave);
+$("kitfile").onchange = (ev) => { const f = ev.target.files[0]; ev.target.value = ""; kitFile(kitFileKey, f); };
 
 $("breaks").onclick = addBreaks;
 $("factory").onclick = factoryButton;
-$("add").onclick = () => { replaceAt = -1; $("files").multiple = true; $("files").click(); };
-$("files").onchange = (ev) => { addFiles([...ev.target.files], replaceAt); ev.target.value = ""; replaceAt = -1; };
+$("add").onclick = () => { replaceIt = null; $("files").multiple = true; $("files").click(); };
+$("addwt").onclick = () => $("wtfiles").click();
+$("wtfiles").onchange = (ev) => { addWavetables([...ev.target.files]); ev.target.value = ""; };
+$("files").onchange = (ev) => { addFiles([...ev.target.files], replaceIt); ev.target.value = ""; replaceIt = null; };
 $("rate").onchange = () => render();
 document.body.ondragover = (ev) => { if (readOk) { ev.preventDefault(); $("list").classList.add("over"); } };
 document.body.ondragleave = (ev) => { if (!ev.relatedTarget) $("list").classList.remove("over"); };

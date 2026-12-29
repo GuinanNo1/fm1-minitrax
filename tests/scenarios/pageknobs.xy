@@ -1,0 +1,46 @@
+# a controller's knobs follow the page: CC 113-116 on any channel turn KNOB 1-4 of the page shown, for the track
+# selected, absolute (the value is the place) or endless (CC IN), with no echo out
+wait 300
+projnew
+spin ALGO 1
+expect trk 2
+forget
+goto Engine
+expect page Engine
+# channel 16 (BF) and another track's channel (4: B3) both reach T2's page: KNOB 1 is its first engine knob
+midi BF 71 00
+wait 20
+expect par2.1 0
+midi B3 71 7F
+wait 20
+expect par2.1 >100
+expect ccouts 0
+# another page: on ENV's Filter, KNOB 1 is the cutoff
+forget
+goto Amp_env
+goto Filter
+expect page Filter
+midi BF 71 40
+wait 20
+expect par2.cut 64
+shot pageknobs_filter.png
+# endless: a turn of 1 (CC IN, SETTINGS > MIDI in GLO's list)
+goto Mixer
+sub MIDI
+row CC IN
+turn ALGO 1
+tap GLO
+spin ALGO -1
+spin ALGO 1
+expect trk 2
+forget
+goto Amp_env
+goto Filter
+expect page Filter
+midi BF 71 41
+wait 20
+expect par2.cut 65
+midi BF 71 3F
+midi BF 71 3F
+wait 20
+expect par2.cut 63

@@ -7,6 +7,9 @@ spin K1 10
 wait 50
 expect tempo 130
 expect dirty 1
+press SAVE
+wait 1000
+release SAVE
 tap SAVE
 expect dirty 0
 wait 40
@@ -23,7 +26,7 @@ release SAVE
 wait 100
 shot save_slot.png
 tap GLO
-turn SELECT 3
+turn SELECT 4
 tap SEL
 wait 40
 shot setup_list.png

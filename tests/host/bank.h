@@ -15,12 +15,14 @@ static const int BK_IMA_S[89] = {7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23
     22385, 24623, 27086, 29794, 32767};
 static const int BK_IMA_I[8] = {-1, -1, -1, -1, 2, 4, 6, 8};
 static void put32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); p[2] = (uint8_t)(v >> 16); p[3] = (uint8_t)(v >> 24); }
-static uint8_t bank[SMP_BANK_SIZE];
-static uint8_t bank_w0[SMP_REG0_SIZE], bank_w1[SMP_REG1_SIZE], bank_w2[SMP_REG2_SIZE];
+static uint8_t bank[SMP_BANK_SIZE + 0x10000u];    /* (room past the bank's end: a test's sample that runs off it) */
+static uint8_t bank_w0[SMP_REG0_SIZE], bank_w1[SMP_REG1_SIZE];
 static uint32_t bank_end;
 static int bank_cnt;
 static int bank_blk = SMP_BLK;                   /* samples a checkpoint: SMP_BLK (version 3) or SMP_BLK_V2 (2) */
 static int16_t bank_pcm[1 << 19];                /* the last sample added, as the decoder will give it back */
+static uint16_t bank_cut[40];                    /* the next sample's slice starts (fractions of 65536) */
+static int bank_ncut;                            /* how many, as byte 35 says (0: none) */
 
 static void bank_reset(void)
 {
@@ -34,7 +36,9 @@ static void bank_reset(void)
 static int bank_add_at(const char *name, float (*gen)(int), int n, int root, int bars, int rate, uint32_t at)
 {
     int pred = 0, idx = 0, i;
-    uint32_t ck_off = at ? at : (bank_end + 3u) & ~3u, adp_off = ck_off + (uint32_t)((n + bank_blk - 1) / bank_blk) * 4u;
+    uint32_t tb = (2u * (uint32_t)bank_ncut + 3u) & ~3u;   /* the starts, just before the checkpoints */
+    uint32_t ck_off = at ? at : ((bank_end + 3u) & ~3u) + tb;
+    uint32_t adp_off = ck_off + (uint32_t)((n + bank_blk - 1) / bank_blk) * 4u;
     uint8_t *e = bank + SMP_ENT0 + (uint32_t)bank_cnt * SMP_ENT;
     memset(bank + adp_off, 0, (size_t)(n + 1) / 2u);
     for (i = 0; i < n; i++) {
@@ -68,6 +72,12 @@ static int bank_add_at(const char *name, float (*gen)(int), int n, int root, int
     put32(e + 20, (uint32_t)n);
     e[32] = (uint8_t)root;
     e[34] = (uint8_t)bars;
+    e[35] = (uint8_t)bank_ncut;
+    memset(bank + ck_off - tb, 0, tb);
+    for (i = 0; i < bank_ncut; i++) {
+        bank[ck_off - tb + 2u * (uint32_t)i] = (uint8_t)bank_cut[i];
+        bank[ck_off - tb + 2u * (uint32_t)i + 1u] = (uint8_t)(bank_cut[i] >> 8);
+    }
     e[36] = (uint8_t)rate;
     e[37] = (uint8_t)(rate >> 8);
     if (adp_off + (uint32_t)(n + 1) / 2u > bank_end)
@@ -88,12 +98,11 @@ static void bank_seal(void)                      /* the header: magic, version, 
     put32(bank + 12, smp_crc32(bank + SMP_BANK_HDR, bank_end - SMP_BANK_HDR));
     put32(bank + 16, SMP_BANK_SIZE);
 }
-static void bank_attach(void)                    /* the image into its three windows, apart; the reader on them */
+static void bank_attach(void)                    /* the image into its two windows, apart; the reader on them */
 {
-    static const uint8_t *w[SMP_NREG] = {bank_w0, bank_w1, bank_w2};
+    static const uint8_t *w[SMP_NREG] = {bank_w0, bank_w1};
     memcpy(bank_w0, bank + smp_reg_v(0), SMP_REG0_SIZE);
     memcpy(bank_w1, bank + smp_reg_v(1), SMP_REG1_SIZE);
-    memcpy(bank_w2, bank + smp_reg_v(2), SMP_REG2_SIZE);
     smp_user_attach(w);
 }
 static void bank_detach(void)                    /* back to the break pack (breaks.h) */

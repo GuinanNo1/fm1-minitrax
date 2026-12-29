@@ -16,11 +16,20 @@ The build (fm1-base's `tools/build.py`, run by `./build.sh`, driven by `app/fm1.
 | `loom.bin` | the firmware app |
 | `loader/ota.bin` | the update loader (felucca-bsp's) |
 | `loom.fwsc` | the installable package (app + loader) |
-| `loom-res.bin` | the resource region: the 909 cymbals' samples, written after the firmware (fm1-base `device/res.c`) |
+| `loom-res.bin` | the resource region: the 909 cymbals' samples, jacquard's wavetables and the biggest letters (`tools/gen_res.py`), written after the firmware (fm1-base `device/res.c`). 88,420 of its 90,112 B are used |
 
 ## Prerequisites (macOS)
 
 - Python 3 with Pillow built with libraqm (the fonts need it; Homebrew's: `PYTHON=/opt/homebrew/bin/python3.14`)
+- [UPKR](https://github.com/exoticorn/upkr) 0.2.3 for firmware builds on Linux and macOS. Install the same
+  revision as the release builder with Cargo (Rust 1.85 or newer), or set `UPKR` to the executable's path.
+
+  ```
+  cargo install --locked --git https://github.com/exoticorn/upkr --rev a9e56d9d50d1f64cab7590f2c584a12b173e7715 upkr
+  ```
+
+  The standard and card builds pack `.ram_text` and `.data` with `upkr -9 -p 2`. Startup checks each section's
+  size and CRC16 before using it. Host and web builds do not need UPKR.
 - Docker Desktop, or podman. The JieLi toolchain is Linux x86-64 only; the build runs each tool in a
   `linux/amd64` `debian:bookworm-slim` container (Rosetta on Apple silicon). Keep the source tree in a folder the
   container can share, e.g. under `/Users`. With podman, put a `docker` script that runs `exec podman "$@"` first
@@ -57,6 +66,13 @@ On Linux x86-64 the toolchain runs natively and Docker is not needed.
 `./build.sh --release 0.1` makes a release build: the package is `app/build/loom-0.1.fwsc`, its identity
 FM-1_10XXYYZZ (a dev build's is FM-1_1000).
 
+A release build leaves the diagnostics out (`app/diag.h`: `LOOM_DIAG` 0): the render's profiler, the SysEx commands
+`PROF` and `SOUND`, the card build's test commands and GLO's Debug page. That saves about 3.5 KB of flash and 1.5 KB of
+SRAM. `tools/perf_read.py`, `tools/preset_prof.py`, `tools/card_stat.py` and `tools/demos/device_load.py` need a
+development build (`./build.sh`). The simulator always has them.
+The crash history and the logs that "Report a problem" reads are in every build. To measure a release with the
+diagnostics in, run `base/tools/build.py app --release X.Y` with `LOOM_RELEASE=0` (`build.sh` sets it from `--release`).
+
 The build generates `app/build/gen/` (fm1-base's fonts for its own screens, LOOM-8's fonts, the wavetables, the
 factory samples, the screen reader's words link, this build's number). It runs LOOM-8's size pass
 (`tools/size_fns.py`: the code that never runs per sample built with LLVM's `minsize`), and checks: no
@@ -92,7 +108,7 @@ python3 base/tools/fm1_install.py app/build/loom.fwsc
 python3 base/tools/fm1_install.py --info     # identity of the connected FM-1
 ```
 
-After the firmware it writes `loom-res.bin` from beside the package (the 909 cymbals; a few seconds, and at once when
+After the firmware it writes `loom-res.bin` from beside the package (the resource region; a few seconds, and at once when
 the FM-1 has them already); `base/tools/fm1_resources.py app/build/loom-res.bin` writes it alone.
 
 Installing firmware is at your own risk. Hold OCT− and OCT+ for 5 seconds for the update mode. Two failed starts
@@ -101,10 +117,17 @@ in a row bring up a safe mode with USB on; the web installer can put M-VAVE's fi
 
 Backup and restore of the projects and the user presets: `python3 base/tools/fm1_backup.py backup FILE --magic LM8B`
 and `restore FILE` (or the site's Backup page). The user sample bank is not in a backup: `tools/loom_samples.py`
-loads it from the WAV files. The bank: 216 KB of flash in three windows (`app/dsp/sample.h`: 0xC1000..0xDBFFF, and
-fm1-base's PLAT_XDATA1 0xE5000..0xFBFFF and PLAT_XDATA0 0x93000..0x96FFF), which nothing else writes: not the store
-(app.c checks the map), not a restore, not an update (the loader writes below 0x93000 and erases a sector above it
-only for an update record, which the bank never holds: `tools/sampleio.py`).
+loads it from the WAV files. The bank: 200 KB of flash in two windows (`app/dsp/sample.h`: 0xC1000..0xDBFFF and
+fm1-base's PLAT_XDATA1 0xE5000..0xFBFFF), which nothing else writes: not the store (app.c checks the map), not a
+restore, not an update (the loader writes below 0x97000, the app area's end: `app_end` in `app/fm1.toml`, and erases a
+sector above it only for an update record, which the bank never holds: `tools/sampleio.py`). Until 0.19 the bank had
+a third window, 0x93000..0x96FFF (16 KB), which the app has since; a bank made then still plays when its data fits
+the two windows.
+
+## A development build with mirroring
+
+Releases have no screen mirroring (since 0.19: its RAM went to tulle's grains). To work with the screen on a computer,
+build without Bluetooth, which leaves room for it: `FM1B_MIRROR=1 ./build.sh --no-ble` makes `app/build/loom-usb.fwsc`.
 
 ## Publishing a release
 
@@ -123,7 +146,7 @@ Firmware Hub shows such packages as built from source.
    (`v0.6-beta`) is a prerelease. A published release is never rebuilt: a new build needs a new tag. A manual run
    on a branch (Actions, Run workflow) builds and attests a development package, in the run's `packages` artifact.
 3. The site from that package: `gh release download vX.Y --pattern '*.fwsc' --pattern '*-res.bin' --dir app/build`
-   (the resource region beside it: the 909 cymbals, which the installer writes after the firmware), then
+   (the resource region beside it, which the installer writes after the firmware), then
    `tools/publish_pages.sh X.Y`: it builds the site (landing page, browser emulator, fm1-base's web installer and
    backup page, the words files, the firmware) with `tools/make_pages.py` and pushes it to the `gh-pages` branch,
    which GitHub Pages serves at <https://charlesvestal.github.io/fm1-loom/>.

@@ -1,0 +1,77 @@
+# MiniTraxFM 0.9: each button's extras are its last page; GLO is a list, then MIDI tracks; SEL alone opens nothing; SEL on
+# a setting takes the next value and goes round; a sampled track's black keys play its sounds on ENV and EDIT
+wait 300
+tap HOME
+tap SEL
+wait 60
+expect listopen 0
+tap HOME
+tap HOME
+wait 60
+expect listopen 1
+rowval SWITCH AT = next bar
+row SWITCH AT
+tap SEL
+rowval SWITCH AT = 2 bars
+tap SEL
+tap SEL
+tap SEL
+rowval SWITCH AT = next bar
+expect listopen 1
+row COPY SCENE
+tap SEL
+wait 60
+expect listopen 1
+tap HOME
+wait 60
+expect listopen 0
+expect page Scenes
+# the keys under EDIT's extras play
+turn ALGO 1
+expect trk 2
+sub EDIT
+tapkey w3
+wait 60
+expect listopen 1
+tap EDIT
+wait 60
+expect listopen 0
+expect page Track
+# GLO: the list, a submenu, back, MIDI tracks
+tap GLO
+wait 60
+expect listopen 1
+row MIDI
+tap SEL
+wait 60
+row MIDI IN
+turn ALGO 1
+rowval MIDI IN = USB
+turn ALGO -1
+rowval MIDI IN = all
+tap GLO
+wait 60
+expect listopen 1
+expect page Global
+tap GLO
+wait 60
+expect listopen 0
+expect page MIDI_tracks
+shot mt9_midi.png
+tap EDIT
+tap GLO
+wait 60
+expect listopen 1
+expect page Global
+# a sampled track: ENV's and EDIT's black keys its sounds
+turn ALGO 0
+tap ENV
+turn ALGO 3
+wait 60
+expect trk 5
+expect page Amp_env
+tapkey b3
+wait 60
+expect mute 0
+expect dsound 3
+shot mt9_kit_env.png

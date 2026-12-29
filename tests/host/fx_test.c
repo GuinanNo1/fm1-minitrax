@@ -14,6 +14,7 @@
 #include <string.h>
 #include <stdint.h>
 #include "fx.h"
+#include "fx_old.h"
 #include "fastmath.h"
 #include "instr_count.h"                       /* instr_now, ns_now */
 
@@ -26,7 +27,6 @@ static void check(const char *what, int ok)
     bad += !ok;
 }
 
-static int16_t dly_l[FX_DLY_LEN], dly_r[FX_DLY_LEN], rv[FX_RV_LEN];
 static uint8_t fxb[FXSLOT_BYTES] __attribute__((aligned(8)));
 static uint8_t msb[MASTER_BYTES] __attribute__((aligned(8)));
 static fxslot_t *fx = (fxslot_t *)fxb;
@@ -81,9 +81,9 @@ static void run_fx(int type, const uint8_t knob[4], run_t *r, const char *wav)
     float pl = 0.0f, pr = 0.0f;
     FILE *w = 0;
     memset(r, 0, sizeof *r);
-    fx_init(fx, dly_l, dly_r, rv);
+    fxo_init(fx);
     fx_tempo(fx, 120.0f);
-    fx_set(fx, type, knob);
+    fxo_set(type, knob);
     if (wav)
         wav_open(&w, wav);
     for (b = 0; b < nb; b++) {
@@ -128,11 +128,11 @@ static void impulse(int type, const uint8_t knob[4], float *l, float *r, int n)
 {
     static float in[BLK], ol[BLK], orr[BLK];
     int b, i;
-    fx_init(fx, dly_l, dly_r, rv);
+    fxo_init(fx);
     fx_tempo(fx, 120.0f);
-    fx_set(fx, type, knob);
+    fxo_set(type, knob);
     if (imp_width != 127)
-        fx_width(fx, imp_width);
+        fxo_width(imp_width);
     for (b = 0; type > FXT_REVERB && b < 40; b++) {       /* an SPU mode clears its area first (silent) */
         memset(in, 0, sizeof in);
         fx_process(fx, in, ol, orr, BLK);
@@ -169,8 +169,8 @@ static float centre_time(int pick, const uint8_t kn[4])
     static float in[BLK], ol[BLK], orr[BLK];
     float e = 0.0f, et = 0.0f;
     int b, i;
-    fx_init(fx, dly_l, dly_r, rv);
-    fx_set(fx, pick, kn);
+    fxo_init(fx);
+    fxo_set(pick, kn);
     for (b = 0; b < 40; b++) {                           /* its area cleared */
         memset(in, 0, sizeof in);
         fx_process(fx, in, ol, orr, BLK);
@@ -220,12 +220,257 @@ static float trace_min(const float *g, int a, int b)
     return m;
 }
 
+/* the master as the engine runs it (engine.c render_sub): the drums' filter on their pair (and their sends, s1 s2:
+ * 0 none), the melodic group's on its pair, then the master */
+static void mst_run(float *pl, float *pr, float *ml, float *mr, float *s1, float *s2, float *ol, float *orr, int n)
+{
+    master_group_filter(ms, MF_DRUMS, pl, pr, s1, s2, (uint32_t)n);
+    master_group_filter(ms, MF_MEL, ml, mr, 0, 0, (uint32_t)n);
+    master_process(ms, pl, pr, ml, mr, ol, orr, (uint32_t)n);
+}
+static const uint8_t MF_K[NMF] = {MS_DFILT, MS_MELF, MS_MFILT};
+/* the master filter (fx.h MS_DFILT ..): a sine of hz at amplitude amp on the drums (k MF_DRUMS: on their pair, or
+ * send 1: on their first send, the output that send) or the melodic group (MF_MEL, MF_MIX), filter k at knob v,
+ * resonance r; the output's RMS after 0.3 s (the bus at unity here, the limiter never reached) */
+static float mf_tone(int k, int v, int r, float hz, float amp, int send)
+{
+    static float pl[BLK], pr[BLK], ml[BLK], mr[BLK], ol[BLK], orr[BLK], s1[BLK], s2[BLK];
+    float e = 0.0f;
+    int b, i, nb = SR / BLK, n = 0;
+    MS_INIT();
+    master_set(ms, MF_K[k], v);
+    master_set(ms, MS_FRES, r);
+    for (b = 0; b < nb; b++) {
+        for (i = 0; i < BLK; i++) {
+            float x = amp * fm_sin_turns((float)(b * BLK + i) * (hz / SR));
+            pl[i] = pr[i] = k == MF_DRUMS && !send ? x : 0.0f;
+            ml[i] = mr[i] = k != MF_DRUMS ? x : 0.0f;
+            s1[i] = send ? x : 0.0f;
+            s2[i] = 0.0f;
+        }
+        mst_run(pl, pr, ml, mr, s1, s2, ol, orr, BLK);
+        if (send)
+            for (i = 0; i < BLK; i++)
+                ol[i] = orr[i] = s1[i];
+        if (b * BLK > SR * 3 / 10)
+            for (i = 0; i < BLK; i++, n++)
+                e += ol[i] * ol[i] + orr[i] * orr[i];
+    }
+    return 10.0f * 0.30103f * fm_log2f(e / (2.0f * (float)n) + 1e-20f);
+}
+
+
+/* ---- every catalog effect in a track's slot (efx_slot_run, as on its bus) at its knobs' defaults against the dry: pink
+ * noise and a held note (a filtered saw at 110 Hz), each at -18 dBFS RMS (a track's level, about), at full mix and at
+ * 100 (slot 1's when an effect is picked); the level of the last 2 s of 2.5 against the dry's, dB. The tremolo by its
+ * average (its power); rumble adds its tail to the dry (on a held sound it is louder: on a kick the hit is as dry,
+ * synth_test) ---- */
+static efx_slot_t lm_sl;
+static float lm_p[7];
+static float lm_pink(void)                     /* Paul Kellet's pink noise filter on the white */
+{
+    float w = noise(), o;
+    lm_p[0] = 0.99886f * lm_p[0] + w * 0.0555179f;
+    lm_p[1] = 0.99332f * lm_p[1] + w * 0.0750759f;
+    lm_p[2] = 0.96900f * lm_p[2] + w * 0.1538520f;
+    lm_p[3] = 0.86650f * lm_p[3] + w * 0.3104856f;
+    lm_p[4] = 0.55000f * lm_p[4] + w * 0.5329522f;
+    lm_p[5] = -0.7616f * lm_p[5] - w * 0.0168980f;
+    o = lm_p[0] + lm_p[1] + lm_p[2] + lm_p[3] + lm_p[4] + lm_p[5] + lm_p[6] + w * 0.5362f;
+    lm_p[6] = w * 0.115926f;
+    return o * 0.0703f;                        /* (-18 dBFS RMS) */
+}
+static float level_db(int ef, int note, int mix)
+{
+    static float L[256], R[256];
+    const int nb = (int)(2.5f * SR / 256.0f);
+    double e = 0.0, d = 0.0;
+    float ph = 0.0f, lp = 0.0f;
+    int16_t *mem;
+    memset(&lm_sl, 0, sizeof lm_sl);
+    memset(efx_pool, 0, sizeof efx_pool);
+    memset(lm_p, 0, sizeof lm_p);
+    rng = 1;
+    lm_sl.ef = (uint8_t)ef;
+    lm_sl.mix = (uint8_t)mix;
+    for (int j = 0; j < 3; j++)
+        lm_sl.k[j] = (float)EFX[ef].def[j];
+    for (int j = 0; j < 4; j++)
+        lm_sl.xt[j] = EFX[ef].xdef[j];
+    mem = efx_need(ef, lm_sl.xt[0], 0) ? efx_pool[0] : 0;
+    for (int b = 0; b < nb; b++) {
+        float eb = 0.0f, db_ = 0.0f;
+        for (int i = 0; i < 256; i++) {
+            float x;
+            if (!note)
+                x = lm_pink();
+            else {
+                ph += 110.0f / SR;
+                ph -= ph >= 1.0f ? 1.0f : 0.0f;
+                lp += 0.35f * (2.0f * ph - 1.0f - lp);
+                x = lp * 0.2218f;              /* (-18 dBFS RMS) */
+            }
+            L[i] = R[i] = x;
+            db_ += x * x;
+        }
+        efx_slot_run(&lm_sl, 0, 120.0f, 0, mem, L, R, 256);
+        for (int i = 0; i < 256; i++)
+            eb += 0.5f * (L[i] * L[i] + R[i] * R[i]);
+        if (b >= nb / 5)
+            e += (double)eb, d += (double)db_;
+    }
+    return 3.0103f * fm_log2f((float)(e / d) + 1e-30f);
+}
+static void level_match(void)
+{
+    int ok = 1;
+    printf("-- every effect in a track's slot at its defaults against the dry, dB (pink noise / a note at -18 dBFS;\n"
+           "   full mix, mix 100): within 1.5 dB on average, 3 dB each\n");
+    for (int ef = 1; ef < NEF; ef++) {
+        float a = level_db(ef, 0, 127), b = level_db(ef, 1, 127), c = level_db(ef, 0, 100), d = level_db(ef, 1, 100);
+        int good = fm_fabsf(a + b) <= 3.0f && fm_fabsf(c + d) <= 3.0f && fm_fabsf(a) <= 3.0f && fm_fabsf(b) <= 3.0f &&
+                   fm_fabsf(c) <= 3.0f && fm_fabsf(d) <= 3.0f;
+        if (ef == EF_GATE)                     /* (it takes steps away) */
+            good = 1;
+        if (ef == EF_RUMBLE)                   /* (the dry whole and a tail added: its hit as dry, synth_test) */
+            good = 1;
+        printf("  %-8s %+5.1f %+5.1f  %+5.1f %+5.1f%s\n", EFX[ef].name, (double)a, (double)b, (double)c, (double)d,
+               ef == EF_RUMBLE ? "  (its tail added to the dry: on a kick, the hit as dry)" : good ? "" : "  <-");
+        ok &= good;
+    }
+    check("every effect at its defaults as loud as the dry (within 1.5 dB)", ok);
+}
+
+/* the gate (EF_GATE): each open step starts on its place in the song, at any rate and swing, whatever pieces the render
+ * comes in; the sound the same cut in pieces or whole; its mix its depth; vary takes steps away and never adds one */
+static void gate_test(void)
+{
+    static float l[2][44100 * 4], r[2][44100 * 4];
+    static const float SIX[3] = {1.0f, 2.0f, 4.0f / 3.0f};
+    static const uint8_t RATE[3] = {45, 84, 58};   /* 1/16, 1/8, 1/8T */
+    const float bpm = 137.3f, inc = bpm / (15.0f * 44100.0f);
+    int late = 0, n_open = 0, want = 0, vary_ok = 1;
+    float apart = 0.0f;
+    for (int c = 0; c < 6; c++) {
+        const int rate = c % 3, swing = c >= 3 ? 64 : 0;
+        for (int cut = 0; cut < 2; cut++) {
+            efx_slot_t s;
+            int at = 0, pc = 0;
+            float song = 383.5f;                 /* (over the song's round: EFX_SONG) */
+            memset(&s, 0, sizeof s);
+            s.ef = EF_GATE, s.mix = 127, s.at = -1;
+            s.k[0] = 3.0f, s.k[1] = (float)RATE[rate], s.k[2] = 64.0f;
+            s.xt[1] = 5, s.xt[2] = (uint8_t)swing;
+            for (int i = 0; i < 44100 * 4; i++)
+                l[cut][i] = r[cut][i] = 0.5f;
+            while (at < 44100 * 4) {
+                int m = cut ? 1 + (pc++ * 37) % 256 : 256;
+                m = m > 44100 * 4 - at ? 44100 * 4 - at : m;
+                efx_song = song;
+                efx_slot_run(&s, 0, bpm, 0, 0, l[cut] + at, r[cut] + at, (uint32_t)m);
+                song += (float)m * inc;
+                song -= song >= (float)EFX_SONG ? (float)EFX_SONG : 0.0f;
+                at += m;
+            }
+        }
+        for (int i = 1; i < 44100 * 4; i++) {
+            apart = fm_maxf(apart, fm_fabsf(l[0][i] - l[1][i]));
+            if (l[0][i - 1] < 0.02f && l[0][i] >= 0.02f) {   /* (an opening: where in the pattern's 32 steps?) */
+                double at = 383.5 + (double)i * (double)inc, six, off;
+                six = (at - 384.0 * (double)(int)(at / 384.0)) / (double)SIX[rate];
+                off = six - 2.0 * (double)(int)(six / 2.0);
+                off = off > 1.0 ? 2.0 - off : off;
+                late += off * (double)SIX[rate] / (double)inc > 60.0;
+                n_open++;
+            }
+        }
+        want += (int)(4.0f * 44100.0f * inc / (2.0f * SIX[rate]));
+    }
+    check("the gate: every open step within 1.4 ms of its place in the song, all of them", !late && n_open >= want - 6 && n_open <= want + 6);
+    printf("  the gate in pieces and whole: %.4f apart at most\n", (double)apart);
+    check("the gate: the same in pieces of 1 to 256 frames as in whole blocks (an edge a frame either way)", apart < 0.06f);
+    for (int pat = 0; pat < EFX_NGATE; pat++) {
+        uint8_t a[16], b[16];
+        efx_gate_levels(pat, 0, a);
+        for (int v = 1; v < 128; v++) {
+            efx_gate_levels(pat, v, b);
+            for (int i = 0; i < 16; i++)
+                vary_ok &= b[i] <= a[i];
+            memcpy(a, b, sizeof a);
+        }
+        for (int i = 0; i < 16; i++)
+            vary_ok &= !b[i];
+    }
+    check("the gate: vary only ever takes away, all of it at the top, in every pattern", vary_ok);
+}
+
+
+/* the phaser's jet and deep (STYLE, efx.c efx_jet) on a track's insert: noise in, the wet there and bounded, a tail
+ * that dies once the input stops, no memory: dry; SYNC: the sweep set by the song's place (two runs from one place
+ * the same, from another not) */
+static float jet_run(int style, int sync, float song, int16_t *mem, float *tail)
+{
+    static float l[BLK], r[BLK];
+    efx_ins_t st;
+    float ph = 0.0f, e = 0.0f, pk = 0.0f;
+    const uint8_t xt[4] = {80, (uint8_t)style, (uint8_t)sync, 0};
+    const float kn[3] = {50.0f, 90.0f, 23.0f};
+    memset(&st, 0, sizeof st);
+    if (mem)
+        memset(mem, 0, EFX_INS_N * sizeof *mem);
+    rng = 777;
+    for (int b = 0; b < 3 * SR / BLK; b++) {
+        efx_song = song + (float)b * BLK * (170.0f / 15.0f) / SR;
+        for (int i = 0; i < BLK; i++)
+            l[i] = r[i] = b < SR / BLK ? 0.3f * noise() : 0.0f;
+        const float d0 = l[0];
+        efx_insert(EF_PHASER, &st, &ph, mem, mem ? 1 : 0, kn, xt, 127, 0.0f, 170.0f, 0, l, r, BLK);
+        for (int i = 0; i < BLK; i++) {
+            if (!(l[i] == l[i]) || !(r[i] == r[i]))
+                return -1.0f;
+            pk = fm_maxf(pk, fm_maxf(fm_fabsf(l[i]), fm_fabsf(r[i])));
+            if (b >= SR / BLK + SR / BLK / 2 && b < 2 * SR / BLK)
+                e += l[i] * l[i];
+            if (b >= 2 * SR / BLK)
+                *tail = fm_maxf(*tail, fm_fabsf(l[i]));
+        }
+        (void)d0;
+    }
+    return pk + 1e-9f * e;
+}
+static void jet_test(void)
+{
+    static int16_t mem[EFX_INS_N];
+    printf("-- the phaser's jet and deep: wet, bounded, a tail that dies; dry without memory; SYNC from the song\n");
+    for (int sty = 1; sty <= 2; sty++) {
+        float t0 = 0.0f, t1 = 0.0f, t2 = 0.0f;
+        const float pk = jet_run(sty, 0, 0.0f, mem, &t0), pk0 = jet_run(sty, 0, 0.0f, 0, &t1);
+        char nm[96];
+        snprintf(nm, sizeof nm, "  %s: peak %.2f (dry %.2f), 1 s after: %.1g; no memory: as dry", sty == 1 ? "jet" : "deep",
+                 (double)pk, (double)pk0, (double)t0);
+        check(nm, pk > 0.0f && pk < 2.5f && pk != pk0 && t0 < 1e-3f && t1 == 0.0f);
+        (void)t2;
+    }
+    {
+        static float a[2], tl;
+        a[0] = jet_run(1, 2, 0.0f, mem, &tl);
+        a[1] = jet_run(1, 2, 0.0f, mem, &tl);
+        const float c = jet_run(1, 2, 24.0f, mem, &tl);
+        check("  sync 2 bars: the same song place sounds the same, another place not", a[0] == a[1] && c != a[0]);
+    }
+    check("  jet and deep take a block (track, send), the phaser none", efx_need(EF_PHASER, 1, 0) == 1 &&
+          efx_need(EF_PHASER, 2, 1) == 1 && efx_need(EF_PHASER, 0, 0) == 0 && efx_need(EF_PHASER, 80, 0) == 0);
+}
+
 int main(void)
 {
     static float in[BLK], ol[BLK], orr[BLK];
     int i, b, t;
-    char name[96];
+    char name[160];
     run_t r;
+
+    gate_test();
+    jet_test();
 
     printf("-- every effect at its defaults on an impulse and a noise burst (peak, RMS of the 3 s, the second\n"
            "   after the burst, the last second; dBFS), written to build/host/fx_<name>.wav\n");
@@ -255,35 +500,49 @@ int main(void)
             {"rate", "depth", "feedback", "width"}, {"time", "fine", "repeats", "tone"},
             {"rate", "bits", "smooth", "width"},    {"freq", "depth", "rate", "feedback"},
             {"size", "motion", "tone", "damp"}};
-        static const char *const picks[NFXPICK] = {"chorus", "delay", "lofi", "phaser", "plate", "room", "studio S",
-                                                   "studio M", "studio L", "hall", "half echo", "space echo",
-                                                   "chaos echo", "one echo", "lush"};
+        static const char *const picks[NFXPICK] = {"chorus", "delay", "lofi", "phaser", "plate", "PSX room",
+                                                   "PSX studio S", "PSX studio M", "PSX studio L", "PSX hall",
+                                                   "PSX half echo", "PSX space echo", "PSX chaos echo", "PSX one echo",
+                                                   "lush", "shimmer", "lush S"};   /* (PSX: the console's, named so
+                                                   * 2026-11-27; lush S the same day) */
         int ok = 1, k;
-        check("five send effects (no distortion), the reverb with eleven modes", NFXT == 5 && NRV == 11 && NFXPICK == 15 &&
+        check("five send effects (no distortion), the reverb with thirteen modes", NFXT == 5 && NRV == 13 && NFXPICK == 17 &&
                                                                               !strcmp(FXT_NAME[FXT_REVERB], "reverb"));
         for (t = 0; t < NFXT; t++)
             for (k = 0; k < 4; k++)
                 ok &= FXT_DEFAULT[t][k] == want[t][k];
         check("FXT_DEFAULT: chorus 50 86 20 127, delay 83 64 56 64, ... plate 100 40 44 72", ok);
         ok = 1;
-        for (t = 0; t < NFXPICK; t++) {
+        for (t = 0; t < NFXPICK; t++) {                  /* (a pick's four knobs: where the slot has them, named so) */
+            static const uint8_t AT[NFXT][4] = {{0, 1, 2, 3}, {0, 3, 1, 2}, {0, 1, 2, 3}, {0, 1, 2, 3}, {0, 1, 2, 4}};
+            const int ty = fx_pick_type(t), ef = ty == FXT_REVERB ? EF_REVERB : ty == FXT_DELAY ? EF_DELAY
+                           : ty == FXT_LOFI ? EF_LOFI : ty == FXT_PHASER ? EF_PHASER : EF_CHORUS;
             ok &= !strcmp(fx_pick_name(t), picks[t]);
-            for (k = 0; k < 4; k++)
-                ok &= !strcmp(fx_knob_name(t, k), t > FXT_REVERB ? (const char *[]){"size", "decay", "tone", "damp"}[k]
-                                                                  : names[fx_pick_type(t)][k]);
+            for (k = 0; k < 4; k++) {
+                const char *w = efx_knob_word(ef, fx_pick_mode(t), AT[ty][k]);
+                ok &= w && !strcmp(w, t == FXT_REVERB + RV_SHIMMER && k == 3 ? "shimmer"
+                                      : t > FXT_REVERB ? (const char *[]){"size", "decay", "tone", "damp"}[k]
+                                                      : names[ty][k]) && strlen(w) <= 8;
+            }
         }
-        check("picks: chorus .. phaser, plate .. one echo; the SPU modes' knobs size decay tone damp", ok);
-        ok = 1;
-        for (t = 0; t < NFXPICK; t++)                    /* the strip fits a name in 46 pixels: 8 letters */
-            for (k = 0; k < 4; k++)
-                ok &= strlen(fx_knob_name(t, k)) <= 8;
-        check("knob names at most 8 letters", ok);
+        check("picks: chorus .. phaser, plate .. shimmer; their knobs the catalog's, named as before (at most 8 letters)", ok);
     }
-    check("fx_has: every effect with its lines", fx_has(fx, FXT_REVERB) && fx_has(fx, FXT_REVERB + RV_HALL) &&
-                                                 fx_has(fx, FXT_DELAY) && fx_has(fx, FXT_LOFI) && !fx_has(fx, NFXPICK));
-    fx_init(fx, dly_l, dly_r, 0);
-    check("fx_has: no reverb (no mode) without its line", !fx_has(fx, FXT_REVERB) && !fx_has(fx, FXT_REVERB + RV_ROOM) &&
-                                                          fx_has(fx, FXT_CHORUS));
+    {   /* the memory each needs of the pool on a send (2 KB blocks): the reverb's modes their own */
+        static const uint8_t want[NFXPICK] = {2, 46, 2, 0, 12, 5, 4, 10, 14, 22, 4, 31, 32, 32, 26, 28, 11};
+        int ok = 1;
+        for (t = 0; t < NFXPICK; t++) {
+            uint8_t o[9];
+            fx_pick_slot(t, FXT_DEFAULT[fx_pick_type(t)], 127, 0, 0, o);
+            const int md = o[0] == EF_DELAY ? 0 : o[5];   /* (a delay's mode: the blocks it asks for; 0: its longest) */
+            ok &= efx_need(o[0], md, 1) == want[t];
+            if (efx_need(o[0], md, 1) != want[t])
+                printf("  %s: %d blocks\n", fx_pick_name(t), efx_need(o[0], md, 1));
+        }
+        check("the pool: delay 46 blocks at its longest, plate 12, room 5 .. chaos echo 32, lush 26, shimmer 28, chorus 2", ok);
+        fxo_init(fx);
+        fx_memory(fx, 0, 0);
+        check("no memory: silent, not awake", !fx_room(fx) && !fx_awake(fx));
+    }
     {   /* the knobs at their ends, every effect: still finite and bounded */
         int ok = 1, k;
         for (t = 0; t < NFXPICK && ok; t++)
@@ -307,9 +566,9 @@ int main(void)
         for (s = 0; s < 2; s++) {
             float pl = 0.0f, pr = 0.0f;
             int at_l = 0, at_r = 0;
-            fx_init(fx, dly_l, dly_r, rv);
+            fxo_init(fx);
             fx_tempo(fx, 120.0f);
-            fx_set(fx, FXT_DELAY, kn[s]);
+            fxo_set(FXT_DELAY, kn[s]);
             for (b = 0; b < 50000 / BLK; b++) {
                 memset(in, 0, sizeof in);
                 if (b == 0)
@@ -328,21 +587,26 @@ int main(void)
             check(name, at_l >= at[s] - 2 && at_l <= at[s] + 3 && at_r >= 2 * at[s] - 2 && at_r <= 2 * at[s] + 4 &&
                         pl > 0.3f && pr > 0.1f);
         }
-        {   /* the times too long for the line (0.5 s) halved: 1/4 from 120 BPM down, 1/8D from 90 down, fine counted */
-            int ok = fx_delay_halves(121, 64, 120.0f) == 0 && fx_delay_halves(121, 64, 119.0f) == 1 &&
-                     fx_delay_halves(121, 64, 59.0f) == 2 && fx_delay_halves(108, 64, 90.0f) == 0 &&
-                     fx_delay_halves(108, 64, 89.0f) == 1 && fx_delay_halves(108, 127, 110.0f) == 1 &&
-                     fx_delay_halves(6, 0, 30.0f) == 0;
+        {   /* the times too long for the longest line (1.01 s) halved: 1/4 below 60 BPM, 1/4D below 90, 1/8D below 45,
+             * fine counted */
+            int ok = fx_delay_halves(121, 64, 60.0f, 0) == 0 && fx_delay_halves(121, 64, 59.0f, 0) == 1 &&
+                     fx_delay_halves(121, 64, 29.0f, 0) == 2 && fx_delay_halves(124, 64, 90.0f, 0) == 0 &&
+                     fx_delay_halves(124, 64, 89.0f, 0) == 1 && fx_delay_halves(108, 64, 45.0f, 0) == 0 &&
+                     fx_delay_halves(108, 64, 44.0f, 0) == 1 && fx_delay_halves(108, 127, 55.0f, 0) == 1 &&
+                     fx_delay_halves(6, 0, 30.0f, 0) == 0 && fx_delay_div(121) == 9 && fx_delay_div(122) == 10 &&
+                     fx_delay_div(115) == 8;
             for (i = 0; i < 128; i++)                        /* every knob a time, in order */
                 ok &= fx_delay_div(i) >= 0 && fx_delay_div(i) < FX_DL_N && (!i || fx_delay_div(i) >= fx_delay_div(i - 1));
-            check("delay: 1/4 halved below 120 BPM, 1/8D below 90; the knob's ten times in order", ok);
+            check("delay: 1/4 halved below 60 BPM, 1/4D below 90, 1/8D below 45; the knob's eleven times in order", ok);
         }
         {   /* the delay returns only its echoes: the send itself is not passed through */
             static const uint8_t kd[4] = {100, 64, 127, 127};
             impulse(FXT_DELAY, kd, imp_l, imp_r, 2048);
             check("delay: no dry in the return", imp_l[0] == 0.0f && imp_r[0] == 0.0f);
         }
-        {   /* tone: the right's first echo (once through the repeats' low-pass) is brighter at 110 than at 20 */
+        {   /* tone: the right's first echo (once through the repeats' low-pass) is brighter at 110 than at 20 (at least
+             * 3x: 4.2x before #91, 3.2x with its 10 kHz low-pass on the return, 6.5x since the line is read on its
+             * slots, issue 96) */
             static const uint8_t kt[2][4] = {{83, 64, 100, 20}, {83, 64, 100, 110}};
             float br[2];
             int s2;
@@ -351,7 +615,7 @@ int main(void)
                 br[s2] = bright(imp_r, 22050 - 16, 22050 + 2000);
             }
             snprintf(name, sizeof name, "  tone 20 -> 110: the repeats brighter (%.4f -> %.4f)", (double)br[0], (double)br[1]);
-            check(name, br[1] > br[0] * 4.0f);
+            check(name, br[1] > br[0] * 3.0f);
         }
         {   /* PING WIDTH: 127 as fx_init has it (the bounce hard left and right), 0 the echoes centred (left = right),
              * 64 between; the same power at each */
@@ -375,9 +639,9 @@ int main(void)
             }
             imp_width = 127;
             {   /* 127 set by fx_width: the same samples as without it */
-                fx_init(fx, dly_l, dly_r, rv);
-                fx_width(fx, 64);
-                fx_width(fx, 127);
+                fxo_init(fx);
+                fxo_width(64);
+                fxo_width(127);
                 impulse(FXT_DELAY, kw, imp_l, imp_r, 24064);
                 for (i = 0; i < 24064; i++)
                     same &= imp_l[i] == l127[i] && imp_r[i] == r127[i];
@@ -425,8 +689,8 @@ int main(void)
     {
         static const uint8_t kn[4] = {127, 127, 0, 0};             /* the lofi at 44.1 kHz, 16 bits, unsmoothed: a wire */
         float lo = 0.0f, hi = 0.0f, lo2 = 0.0f, hi2 = 0.0f;
-        fx_init(fx, dly_l, dly_r, rv);
-        fx_set(fx, FXT_LOFI, kn);
+        fxo_init(fx);
+        fxo_set(FXT_LOFI, kn);
         fx_filter(fx, 0, 127);
         for (b = 0; b < 40; b++) {
             for (i = 0; i < BLK; i++)
@@ -483,7 +747,7 @@ int main(void)
         {   /* switch to the reverb mid-stream: no NaN, no leftover */
             static const uint8_t kr[4] = {64, 64, 64, 127};
             int ok = 1;
-            fx_set(fx, FXT_REVERB, kr);
+            fxo_set(FXT_REVERB, kr);
             for (b = 0; b < 100; b++) {
                 memset(in, 0, sizeof in);
                 memset(ol, 0, sizeof ol);
@@ -503,8 +767,8 @@ int main(void)
             uint8_t kn[4] = {64, 93, 78, (uint8_t)(c ? 127 : 0)};
             float diff = 0.0f, e2 = 0.0f;
             int same = 1;
-            fx_init(fx, dly_l, dly_r, rv);
-            fx_set(fx, FXT_LOFI, kn);
+            fxo_init(fx);
+            fxo_set(FXT_LOFI, kn);
             for (b = 0; b < 60; b++) {
                 for (i = 0; i < BLK; i++)
                     in[i] = 0.3f * noise();
@@ -594,6 +858,46 @@ int main(void)
             }
             snprintf(name, sizeof name, "limiter on a 4x signal: peak %.3f, no NaN", (double)pk);
             check(name, ok && pk <= 1.0f);
+        }
+        MS_INIT();
+        {   /* CLIP: a soft clip before the limiter. At 127 a 4x signal still never passes 1.0; a -12 dBFS sine
+             * (0.25 peak, this build's bus at unity: MST_HEADROOM=1.0f) comes out louder by more than 6 dB */
+            float pk = 0.0f, e0 = 0.0f, e1 = 0.0f;
+            int pass;
+            master_set(ms, MS_CLIP, 127);
+            master_set(ms, MS_LEVEL, 127);
+            for (b = 0; b < 400; b++) {
+                for (i = 0; i < BLK; i++) {
+                    pl[i] = pr[i] = 2.0f * noise();
+                    mll[i] = mlr[i] = 2.0f * ((b & 8) ? 1.0f : -1.0f);
+                }
+                master_process(ms, pl, pr, mll, mlr, ol2, or2, BLK);
+                for (i = 0; i < BLK; i++) {
+                    ok &= ol2[i] == ol2[i];
+                    pk = fm_maxf(pk, fm_maxf(fm_fabsf(ol2[i]), fm_fabsf(or2[i])));
+                }
+            }
+            snprintf(name, sizeof name, "clip 127 on a 4x signal: peak %.3f, no NaN", (double)pk);
+            check(name, ok && pk <= 1.0f);
+            for (pass = 0; pass < 2; pass++) {
+                float ph = 0.0f, *e = pass ? &e1 : &e0;
+                MS_INIT();
+                master_set(ms, MS_CLIP, pass ? 127 : 0);
+                for (b = 0; b < 200; b++) {
+                    for (i = 0; i < BLK; i++) {
+                        ph += 220.0f / SR;
+                        if (ph >= 1.0f) ph -= 1.0f;
+                        pl[i] = pr[i] = 0.0f;
+                        mll[i] = mlr[i] = 0.25f * fm_sin_turns(ph);    /* 0.25 peak on the bus */
+                    }
+                    master_process(ms, pl, pr, mll, mlr, ol2, or2, BLK);
+                    if (b >= 100)
+                        for (i = 0; i < BLK; i++)
+                            *e += ol2[i] * ol2[i];
+                }
+            }
+            snprintf(name, sizeof name, "clip 127 on a -12 dB sine: %+.1f dB", (double)(10.0f * 0.30103f * fm_log2f(e1 / e0)));
+            check(name, e1 > e0 * 4.0f);
         }
         MS_INIT();
         {   /* the compressor at 100: a loud sine is pulled down, the meter shows it */
@@ -773,6 +1077,95 @@ int main(void)
         }
     }
 
+    printf("-- the master filter (drums, melodic, mix)\n");
+    {
+        static float pl[BLK], pr[BLK], mll[BLK], mlr[BLK], ol2[BLK], or2[BLK], hl[BLK * 4], hr[BLK * 4];
+        int k;
+        for (k = 0; k < NMF; k++) {              /* the drums' (MF_DRUMS), the melodic group's, the mix's */
+            const int fk = MF_K[k], rk = MS_FRES;
+            const char *wh = k == MF_DRUMS ? "drums" : k == MF_MEL ? "melodic" : "mix";
+            /* the centre and its dead zone (62..66), any resonance: bit-transparent; on and back: transparent again
+             * once it has faded out */
+            {
+                static const int V[4] = {64, 62, 66, 64};
+                int ok = 1, n = 0, j;
+                MS_INIT();
+                master_set(ms, rk, 127);
+                for (b = 0; b < 400; b++) {
+                    j = b < 100 ? b / 25 : b < 200 ? -1 : 3;
+                    master_set(ms, fk, j < 0 ? 20 : V[j]);     /* (blocks 100..199: a low-pass, then 64) */
+                    for (i = 0; i < BLK; i++) {
+                        pl[i] = 0.3f * noise(); pr[i] = 0.3f * noise(); mll[i] = 0.3f * noise(); mlr[i] = 0.3f * noise();
+                        hl[(n + i) % (BLK * 4)] = pl[i] + mll[i];
+                        hr[(n + i) % (BLK * 4)] = pr[i] + mlr[i];
+                    }
+                    mst_run(pl, pr, mll, mlr, 0, 0, ol2, or2, BLK);
+                    for (i = 0; i < BLK; i++) {
+                        int t0 = n + i - 64;
+                        if (t0 >= 0 && (b < 100 || b >= 260))      /* (60 blocks, 87 ms, to fade out) */
+                            ok &= ol2[i] == hl[t0 % (BLK * 4)] && or2[i] == hr[t0 % (BLK * 4)];
+                    }
+                    n += BLK;
+                }
+                snprintf(name, sizeof name, "%s filter at 62..66 (res 127): bit-transparent; again once turned back", wh);
+                check(name, ok);
+            }
+            /* a quarter of the way left: a low-pass; a tone an octave above its cutoff ~12 dB down from one three
+             * octaves below. A quarter right: a high-pass, an octave below its cutoff likewise */
+            {
+                float hz = master_filter_hz(48), pass = mf_tone(k, 48, 0, hz * 0.125f, 0.1f, 0), at = mf_tone(k, 48, 0, hz * 2.0f, 0.1f, 0);
+                snprintf(name, sizeof name, "%s low-pass at 48 (%.0f Hz): an octave above %.1f dB", wh, (double)hz,
+                         (double)(at - pass));
+                check(name, at - pass < -10.0f && at - pass > -18.0f);
+                hz = -master_filter_hz(80);
+                pass = mf_tone(k, 80, 0, hz * 8.0f, 0.1f, 0);
+                at = mf_tone(k, 80, 0, hz * 0.5f, 0.1f, 0);
+                snprintf(name, sizeof name, "%s high-pass at 80 (%.0f Hz): an octave below %.1f dB", wh, (double)hz,
+                         (double)(at - pass));
+                check(name, at - pass < -10.0f && at - pass > -18.0f);
+                if (k == MF_DRUMS) {             /* their sends through it as their pair (the low-pass at 48) */
+                    float h2 = master_filter_hz(48), sp = mf_tone(k, 48, 0, h2 * 0.125f, 0.1f, 1),
+                          sa = mf_tone(k, 48, 0, h2 * 2.0f, 0.1f, 1);
+                    snprintf(name, sizeof name, "  the drums' sends too: an octave above %.1f dB", (double)(sa - sp));
+                    check(name, sa - sp < -10.0f && sa - sp > -18.0f);
+                }
+                /* the resonance made up for: at the cutoff a peak, the pass band a little lower, never a jump */
+                {
+                    float p0 = mf_tone(k, 48, 127, master_filter_hz(48) * 0.125f, 0.1f, 0);
+                    float pk = mf_tone(k, 48, 127, master_filter_hz(48), 0.1f, 0);
+                    snprintf(name, sizeof name, "  res 127: pass band %+.1f dB, the cutoff %+.1f dB", (double)(p0 - pass),
+                             (double)(pk - pass));
+                    check(name, p0 - pass > -12.0f && p0 - pass < 0.5f && pk - pass < 9.0f && pk - pass > 3.0f);
+                }
+            }
+            /* full resonance on full-scale noise, the knob at its ends and swept across: never past the limiter's
+             * ceiling, no NaN */
+            {
+                float pk = 0.0f;
+                int ok = 1;
+                MS_INIT();
+                master_set(ms, rk, 127);
+                master_set(ms, MS_LEVEL, 127);
+                for (b = 0; b < 1400; b++) {
+                    int v = b < 200 ? 0 : b < 400 ? 127 : (b * 7) % 255;
+                    master_set(ms, fk, v > 127 ? 255 - v : v);
+                    for (i = 0; i < BLK; i++) {
+                        pl[i] = pr[i] = noise();
+                        mll[i] = noise();
+                        mlr[i] = noise();
+                    }
+                    mst_run(pl, pr, mll, mlr, 0, 0, ol2, or2, BLK);
+                    for (i = 0; i < BLK; i++) {
+                        ok &= ol2[i] == ol2[i] && or2[i] == or2[i];
+                        pk = fm_maxf(pk, fm_maxf(fm_fabsf(ol2[i]), fm_fabsf(or2[i])));
+                    }
+                }
+                snprintf(name, sizeof name, "  res 127 on full-scale noise, swept: peak %.3f, no NaN", (double)pk);
+                check(name, ok && pk <= 1.0f);
+            }
+        }
+    }
+
     printf("-- the reverb's SPU modes\n");
     {
         int ok = 1;
@@ -799,8 +1192,8 @@ int main(void)
         {   /* the chaos echo at its own decay: almost endless, still bounded */
             static const uint8_t kn[4] = {127, 127, 64, 0};
             float pk = 0.0f;
-            fx_init(fx, dly_l, dly_r, rv);
-            fx_set(fx, FXT_REVERB + RV_CHAOS_ECHO, kn);
+            fxo_init(fx);
+            fxo_set(FXT_REVERB + RV_CHAOS_ECHO, kn);
             for (b = 0; b < 30 * SR / BLK; b++) {
                 for (i = 0; i < BLK; i++)
                     in[i] = b * BLK + i < SR ? 0.5f * noise() : 0.0f;
@@ -835,7 +1228,7 @@ int main(void)
             static const uint8_t kn[4] = {127, 64, 64, 0};
             float pk = 0.0f;
             run_fx(FXT_REVERB + RV_HALL, kn, &r, 0);
-            fx_set(fx, FXT_REVERB + RV_ROOM, kn);
+            fxo_set(FXT_REVERB + RV_ROOM, kn);
             for (b = 0; b < 100; b++) {
                 memset(in, 0, sizeof in);
                 memset(ol, 0, sizeof ol);
@@ -855,8 +1248,8 @@ int main(void)
         uint64_t i0, di;
         for (t = 0; t < NFXPICK; t++) {
             static const uint8_t mid[4] = {64, 64, 64, 64};
-            fx_init(fx, dly_l, dly_r, rv);
-            fx_set(fx, t, t > FXT_REVERB ? RV_SPU_DEFAULT : mid);
+            fxo_init(fx);
+            fxo_set(t, t > FXT_REVERB ? RV_SPU_DEFAULT : mid);
             for (b = 0; b < 40; b++)                          /* (an SPU mode clears its area first) */
                 fx_process(fx, in2, a, c, 256);
             for (b = 0; b < 20; b++) {
@@ -902,12 +1295,39 @@ int main(void)
         }
         di = instr_now() - i0;
         printf("  master pump %5.0f  (all, and the pump pumping)\n", (double)di / (20.0 * 256.0));
+        MS_INIT();
+        master_set(ms, MS_COMP, 80);
+        master_set(ms, MS_DFILT, 40);
+        master_set(ms, MS_MELF, 30);
+        master_set(ms, MS_MFILT, 90);
+        master_set(ms, MS_FRES, 60);
+        for (b = 0; b < 10; b++)
+            mst_run(p1, p2, m1, m2, 0, 0, a, c, 256);
+        i0 = instr_now();
+        for (b = 0; b < 20; b++)
+            mst_run(p1, p2, m1, m2, 0, 0, a, c, 256);
+        di = instr_now() - i0;
+        printf("  master filt %5.0f  (comp, the three filters)\n", (double)di / (20.0 * 256.0));
+        for (b = 0; b < 20; b++) {
+            master_set(ms, MS_MFILT, 90 + (b & 1));
+            mst_run(p1, p2, m1, m2, 0, 0, a, c, 256);
+        }
+        i0 = instr_now();
+        for (b = 0; b < 20; b++) {
+            master_set(ms, MS_MFILT, 90 + (b & 1) * 20);
+            master_set(ms, MS_DFILT, 40 - (b & 1) * 20);
+            master_set(ms, MS_MELF, 30 + (b & 1) * 10);
+            mst_run(p1, p2, m1, m2, 0, 0, a, c, 256);
+        }
+        di = instr_now() - i0;
+        printf("  master move %5.0f  (the same, the filters gliding)\n", (double)di / (20.0 * 256.0));
     }
     {   /* the engine runs the chorus, the delay and the plate a block behind (fx_process_lag): their output must be
          * where it was, but for the lines' rounding (a noise burst, then its tail; the send a block late) */
         static float xa[SR * 3], ya_l[SR * 3], ya_r[SR * 3], yb_l[SR * 3], yb_r[SR * 3];
         static const int picks[3] = {FXT_CHORUS, FXT_DELAY, FXT_REVERB};
-        static const uint8_t kn[3][4] = {{50, 86, 90, 127}, {40, 64, 110, 100}, {100, 40, 44, 72}};
+        static const uint8_t kn[3][4] = {{50, 86, 90, 127}, {40, 64, 86, 100}, {100, 40, 44, 72}};   /* (the
+                                                   * delay's repeats 86: 0.82, the 110 of before format 27) */
         const int L = 256, n = SR * 3;
         printf("-- a block behind (fx_process_lag, 256 samples): the same output, but for the lines' rounding\n");
         for (i = 0; i < n; i++)               /* (never silent: a sleeping line would skip a block in one run only) */
@@ -916,8 +1336,8 @@ int main(void)
             float pk = 0.0f, err = 0.0f;
             for (b = 0; b < 2; b++) {
                 float *yl = b ? yb_l : ya_l, *yr = b ? yb_r : ya_r;
-                fx_init(fx, dly_l, dly_r, rv);
-                fx_set(fx, picks[t], kn[t]);
+                fxo_init(fx);
+                fxo_set(picks[t], kn[t]);
                 fx_tempo(fx, 120.0f);
                 for (i = 0; i < n; i++)
                     yl[i] = yr[i] = 0.0f;
@@ -939,6 +1359,197 @@ int main(void)
                                                    * 12-bit combs: its own rounding, recirculated, is of that size) */
         }
     }
+    printf("-- the delay's REPEATS held, WOBBLE, SMEAR (format 27)\n");
+    {   /* a pluck (20 ms of noise) into a 1/8 delay at 120 (0.25 s), tone 100: render 16 bars (32 s). env[r]: each
+         * repeat's peak (r 1..127, the 0.25 s after it) */
+        static float l[SR * 32], r_[SR * 32];
+        static float env[4][128];
+        static const uint8_t wob[4] = {0, 0, 127, 0}, smr[4] = {0, 0, 0, 127}, rep[4] = {56, 127, 127, 127};
+        const int slot = SR / 4, n = SR * 32;
+        for (int q = 0; q < 4; q++) {
+            uint8_t kn[4] = {83, 64, 0, 100};          /* (83: 1/8) */
+            kn[2] = rep[q];
+            fxo_init(fx);
+            fxo_mod(wob[q], smr[q]);
+            fxo_set(FXT_DELAY, kn);
+            fx_tempo(fx, 120.0f);
+            for (i = 0; i < n; i += BLK) {
+                for (int j = 0; j < BLK; j++)
+                    in[j] = i + j < SR / 50 ? 0.5f * noise() : 0.0f;
+                memset(ol, 0, sizeof ol);
+                memset(orr, 0, sizeof orr);
+                fx_process(fx, in, ol, orr, BLK);
+                for (int j = 0; j < BLK; j++)
+                    l[i + j] = ol[j], r_[i + j] = orr[j];
+            }
+            for (int k = 0; k < 128; k++) {
+                float pk = 0.0f;
+                for (i = k * slot; i < (k + 1) * slot && i < n; i++)
+                    pk = fm_maxf(pk, fm_maxf(fm_fabsf(l[i]), fm_fabsf(r_[i])));
+                env[q][k] = pk;
+            }
+        }
+        snprintf(name, sizeof name, "repeats 56: repeat 8 %.1f dB under the first (7.95 to -60 dB: ~-50)",
+                 (double)(db(env[0][1]) - db(env[0][8])));
+        check(name, db(env[0][1]) - db(env[0][8]) > 35.0f && db(env[0][1]) - db(env[0][8]) < 65.0f);
+        {
+            float top = 0.0f;
+            for (int k = 2; k < 128; k++)
+                top = fm_maxf(top, env[1][k]);
+            snprintf(name, sizeof name, "repeats 127 (held): after 16 bars %.1f dB under the first, never above it (%.1f)",
+                     (double)(db(env[1][1]) - db(env[1][127])), (double)(db(top) - db(env[1][1])));
+            check(name, db(env[1][1]) - db(env[1][127]) < 40.0f && db(top) <= db(env[1][1]) + 1.0f);
+        }
+        for (int q = 2; q < 4; q++) {
+            float dn, top = 0.0f;
+            for (int k = 2; k < 128; k++)
+                top = fm_maxf(top, env[q][k]);
+            dn = db(env[q][64]);
+            snprintf(name, sizeof name, "%s 127, held: after 8 bars %.1f dB under the first, never above it (%.1f)",
+                     q == 2 ? "wobble" : "smear", (double)(db(env[q][1]) - dn), (double)(db(top) - db(env[q][1])));
+            check(name, db(env[q][1]) - dn < 40.0f && db(top) <= db(env[q][1]) + 1.0f);
+        }
+    }
+    {   /* the first repeat: with wobble or smear off it is the plain delay's; smear on keeps it on the beat (its
+         * allpasses' delay taken off the time: the first repeat's peak within 2 ms of the plain one's) */
+        static float a[SR + BLK], c[SR + BLK];       /* (whole blocks: the last runs past the second) */
+        int at[2] = {0, 0};
+        for (int q = 0; q < 2; q++) {
+            uint8_t kn[4] = {70, 64, 100, 100};
+            float *y = q ? c : a, pk = 0.0f;
+            fxo_init(fx);
+            fxo_mod(0, q ? 127 : 0);
+            fxo_set(FXT_DELAY, kn);
+            fx_tempo(fx, 120.0f);
+            for (i = 0; i < SR; i += BLK) {
+                for (int j = 0; j < BLK; j++)
+                    in[j] = i + j == 0 ? 0.8f : 0.0f;
+                memset(ol, 0, sizeof ol);
+                memset(orr, 0, sizeof orr);
+                fx_process(fx, in, ol, orr, BLK);
+                for (int j = 0; j < BLK; j++)
+                    y[i + j] = ol[j] + orr[j];
+            }
+            for (i = SR / 8; i < SR * 3 / 8; i++)
+                if (fm_fabsf(y[i]) > pk)
+                    pk = fm_fabsf(y[i]), at[q] = i;
+        }
+        snprintf(name, sizeof name, "smear: the first repeat at %.1f ms (plain %.1f)", (double)at[1] * 1000.0 / SR,
+                 (double)at[0] * 1000.0 / SR);
+        check(name, (at[1] > at[0] ? at[1] - at[0] : at[0] - at[1]) < SR / 500);
+    }
+    printf("-- shimmer: lush with its output an octave up fed back\n");
+    {   /* a 220 Hz tone for half a second into lush and into shimmer (the same knobs, its own at the top): the tail's
+         * energy at 440 Hz (the octave) over its 220 Hz grows with shimmer; finite, bounded, it ends */
+        static float l[4 * SR], rr[4 * SR];
+        static const int modes[2] = {RV_LUSH, RV_SHIMMER};
+        (void)rr;
+        double oct[2];
+        float pk[2] = {0.0f, 0.0f}, end = 0.0f;
+        for (int q = 0; q < 2; q++) {
+            uint8_t kn[4] = {64, 100, 72, 127};
+            int n = 0;
+            fxo_init(fx);
+            fxo_set(FXT_REVERB + modes[q], kn);
+            for (b = 0; b < 30; b++) {                       /* (the line cleared first: a new mode is silent a while) */
+                memset(in, 0, sizeof in);
+                fx_process(fx, in, ol, orr, BLK);
+            }
+            for (b = 0; b < 4 * SR / BLK; b++) {
+                for (i = 0; i < BLK; i++)
+                    in[i] = n + i < SR / 2 ? 0.3f * fm_sinf(6.2831853f * 220.0f * (float)(n + i) / (float)SR) : 0.0f;
+                memset(ol, 0, sizeof ol);
+                memset(orr, 0, sizeof orr);
+                fx_process(fx, in, ol, orr, BLK);
+                for (i = 0; i < BLK; i++) {
+                    l[n + i] = ol[i];
+                    rr[n + i] = orr[i];
+                    pk[q] = fm_maxf(pk[q], fm_maxf(fm_fabsf(ol[i]), fm_fabsf(orr[i])));
+                }
+                n += BLK;
+            }
+            {   /* the tail, 1 .. 2.5 s: 440 over 220 (Goertzel) */
+                double e1 = 0.0, e2 = 0.0;
+                for (int f = 0; f < 2; f++) {
+                    double w = 6.283185307 * (f ? 440.0 : 220.0) / SR, c = 2.0 * (double)fm_cosf((float)w), s1 = 0.0, s2 = 0.0;
+                    for (i = SR; i < 5 * SR / 2; i++) {
+                        double s0 = (double)l[i] + c * s1 - s2;
+                        s2 = s1;
+                        s1 = s0;
+                    }
+                    *(f ? &e2 : &e1) = s1 * s1 + s2 * s2 - c * s1 * s2;
+                }
+                oct[q] = e2 / (e1 + 1e-12);
+            }
+            if (q)
+                for (i = 7 * SR / 2; i < 4 * SR; i++)
+                    end = fm_maxf(end, fm_fabsf(l[i]));
+        }
+        snprintf(name, sizeof name, "  the octave over the note in the tail: lush %.3g, shimmer %.3g; peaks %.2f, %.2f",
+                 oct[0], oct[1], (double)pk[0], (double)pk[1]);
+        check(name, oct[1] > oct[0] * 4.0 && pk[1] < 2.0f && end < pk[1]);
+    }
+    printf("-- the master's slot (Master FX: the one effects list, its memory the pool's)\n");
+    {   /* an impulse on the melodic group through the master's delay (what its time needs of the pool, cleared a slice a call:
+         * fx.h master_memory), and the same with no memory (dry, sample for sample as off); tape's wow a block there,
+         * none on a track; mix 0 while it sounds: the delay a block more (fading to dry, its memory kept), then off, no
+         * memory asked */
+        static float pl[BLK], pr[BLK], ml[BLK], mr[BLK], ol2[BLK], or2[BLK], ref[SR + BLK];
+        float late[2] = {0.0f, 0.0f};
+        int calls = 0, dry_same = 1;
+        for (int c = 0; c < 3; c++) {           /* c 0: off; 1: the delay with no memory; 2: with its memory */
+            MS_INIT();
+            master_tempo(ms, 120.0f);
+            if (c) {
+                master_set(ms, MS_CTYPE, EF_DELAY);
+                master_set(ms, MS_CAMT, EFX[EF_DELAY].def[0]);
+                master_set(ms, MS_CTONE, EFX[EF_DELAY].def[1]);
+                master_set(ms, MS_CK3, EFX[EF_DELAY].def[2]);
+                master_set(ms, MS_CMIX, 64);
+            }
+            if (c == 2)
+                for (calls = 1; master_memory(ms, efx_pool[0], master_need(ms)); calls++)
+                    ;
+            for (b = 0; b * BLK < SR; b++) {
+                for (i = 0; i < BLK; i++)
+                    pl[i] = pr[i] = mr[i] = 0.0f, ml[i] = b == 0 && i == 0 ? 0.5f : 0.0f;
+                master_process(ms, pl, pr, ml, mr, ol2, or2, BLK);
+                for (i = 0; i < BLK; i++) {
+                    if (!c)
+                        ref[b * BLK + i] = ol2[i];
+                    else if (c == 1)
+                        dry_same &= ol2[i] == ref[b * BLK + i];
+                    if (c && b * BLK + i > SR / 10)
+                        late[c - 1] += ol2[i] * ol2[i];
+                }
+            }
+        }
+        snprintf(name, sizeof name, "delay on the master: %d blocks, cleared in %d calls; an echo %.2g, none without memory",
+                 master_need(ms), calls, (double)late[1]);
+        /* (a delay takes what its time needs at the tempo, 2026-11-27: its default time at 120 BPM) */
+        const int dneed = efx_delay_blocks(EFX[EF_DELAY].def[0], 0, 120.0f, 0, 2);   /* (its extras left at 0 here:
+                                                  * fine -25 %) */
+        check(name, master_need(ms) == dneed && dneed < efx_need(EF_DELAY, 0, 0) &&
+                    calls == (master_need(ms) + EFX_CLR - 1) / EFX_CLR &&
+                    late[1] > 1e-4f && late[0] == 0.0f && dry_same && master_room(ms));
+        master_set(ms, MS_CMIX, 0);             /* (while it sounds: the delay a block more, fading to dry, then off) */
+        for (b = 0; b < 2; b++) {
+            for (i = 0; i < BLK; i++)
+                pl[i] = pr[i] = ml[i] = mr[i] = 0.0f;
+            if (!b)
+                check("  at mix 0: the delay a block more (its fade), its memory kept",
+                      master_need(ms) == dneed);
+            master_memory(ms, efx_pool[0], master_need(ms));
+            master_process(ms, pl, pr, ml, mr, ol2, or2, BLK);
+        }
+        check("  at mix 0: off, no memory asked", master_need(ms) == 0);
+        master_set(ms, MS_CTYPE, EF_TAPE);
+        master_set(ms, MS_CMIX, 127);
+        master_memory(ms, efx_pool[0], master_need(ms));
+        check("  tape: its wow's line a block on the master and a send, none on a track",
+              master_need(ms) == 1 && efx_need(EF_TAPE, 0, 1) == 1 && efx_need(EF_TAPE, 0, 0) == 0);
+    }
+    level_match();
     printf("%s\n", bad ? "FX TESTS FAILED" : "fx tests passed");
     return bad != 0;
 }

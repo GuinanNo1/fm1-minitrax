@@ -1,6 +1,7 @@
 # a jump trick's value on the knob: the beats the pattern has (to 1 .. to 13 in 16 steps), then the moves; a four-bar
 # pattern has sixteen beats to jump to
 wait 300
+goto Steps
 turn ALGO 2
 expect trk 3
 pat 3 1 16

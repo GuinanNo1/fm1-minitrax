@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: MPL-2.0
+# Both firmware builds (standard, and --card: the SD card or USB drive one) as a release builds them, on every push to a
+# branch other than main, for their sizes: the image against the app slot, the RAM left (the build's "ok  image ..."
+# lines, also in build/size.txt). The packages are kept with the run, for a test on an
+# FM-1, with each one's installer as a single page to open from the disk (tools/offline_installer.py); nothing is published.
+name: Size check
+
+on:
+  push:
+    branches-ignore: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: minitrax-size-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    uses: zvenson/fm1-build/.github/workflows/build.yml@v1
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    with:
+      sdk: true
+      tests-block: false
+      build: |
+        set -euo pipefail
+        git submodule update --init --recursive
+        sudo apt-get install -y -qq libfribidi0
+        # the open pi32v2 LLVM and UPKR, as in release.yml
+        TC_VER=23.1.8-4
+        TC_TAR=pi32v2-llvm-$TC_VER-linux-x64.tar.xz
+        curl -fsSL --retry 3 -o "$RUNNER_TEMP/$TC_TAR" \
+          "https://github.com/jvitkauskas/pi32v2-llvm/releases/download/pi32v2-$TC_VER/$TC_TAR"
+        echo "9139a1a850f2af8a25539ebe57a7aa9e8c43c4de681c036d83037bd9eac4d9f4  $RUNNER_TEMP/$TC_TAR" | sha256sum -c -
+        mkdir -p "$HOME/.pi32v2-llvm"
+        tar -xJf "$RUNNER_TEMP/$TC_TAR" -C "$HOME/.pi32v2-llvm"
+        ln -sfn "pi32v2-llvm-$TC_VER-linux-x64" "$HOME/.pi32v2-llvm/current"
+        cargo install --locked --git https://github.com/exoticorn/upkr --rev a9e56d9d50d1f64cab7590f2c584a12b173e7715 --root "$RUNNER_TEMP/upkr" upkr
+        export UPKR="$RUNNER_TEMP/upkr/bin/upkr"
+        mkdir -p build/size
+        ./build.sh --card --release 0.8.1 2>&1 | tee build/size/card.txt
+        ./build.sh --release 0.9.1 2>&1 | tee build/size/build.txt
+        cp app/build/minitrax-sd-0.8.1.fwsc app/build/minitrax-sd-0.8.1-res.bin app/build/minitrax-0.9.1.fwsc \
+          app/build/minitrax-0.9.1-res.bin build/size/
+        python3 tools/offline_installer.py build/size/minitrax-sd-0.8.1.fwsc "build/size/Install MiniTraxFM SD.html" --version "0.8.1 test ${GITHUB_SHA::7}"
+        python3 tools/offline_installer.py build/size/minitrax-0.9.1.fwsc "build/size/Install MiniTraxFM standard.html" --version "0.9.1 test ${GITHUB_SHA::7}"
+        python3 tools/offline_loader.py "build/size/Load a project (standard).html"
+        for f in "build/size/Install"*.html; do node tests/offline_installer.mjs "$f"; done
+        { echo "SD:"; grep " ok  *image" build/size/card.txt; echo "standard:"; grep " ok  *image" build/size/build.txt; } > build/size/size.txt
+        cat build/size/size.txt
+        # the web pages (tools/make_pages.py) with this very firmware in their installer, as a folder to open from the disk:
+        # kept with the run like the rest, published nowhere
+        git clone -q https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+        git -C "$RUNNER_TEMP/emsdk" checkout -q a2b92777574c2feda07994cd4f1079a3dfc151f8   # emsdk 6.0.10
+        "$RUNNER_TEMP/emsdk/emsdk" install 6.0.10
+        "$RUNNER_TEMP/emsdk/emsdk" activate 6.0.10
+        (set +u; source "$RUNNER_TEMP/emsdk/emsdk_env.sh"; set -u; ./build.sh --web)
+        ./build.sh --host
+        mkdir -p "$RUNNER_TEMP/js"
+        npm install --silent --prefix "$RUNNER_TEMP/js" esbuild@0.25.12 playwright@1.56.1
+        "$RUNNER_TEMP/js/node_modules/.bin/playwright" install --with-deps chromium
+        std=$(ls build/size/minitrax-[0-9]*.fwsc); v=${std##*minitrax-}; v=${v%.fwsc}   # the standard build above, whichever it is
+        python3 tools/make_pages.py "$v" "build/MiniTraxFM page" --package "$std" \
+          --esbuild "$RUNNER_TEMP/js/node_modules/.bin/esbuild" --note "A private test copy, not published yet."
+        NODE_PATH="$RUNNER_TEMP/js/node_modules" node tests/web_pages.mjs "build/MiniTraxFM page"
+        (cd build && zip -qr "size/MiniTraxFM page.zip" "MiniTraxFM page")
+      packages: build/size/*

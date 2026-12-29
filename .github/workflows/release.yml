@@ -61,6 +61,20 @@ jobs:
         sudo apt-get install -y -qq libfribidi0
         python3 -c "from PIL import features; assert features.check('raqm'), 'Pillow without raqm'"
         test "$(git -C "$AC79_SDK" rev-parse HEAD)" = d179b4484759423312073f5fbb232501aa491047
+        # the open pi32v2 LLVM (app/fm1.toml toolchain = "open": the builder brings JieLi's only), a fixed release,
+        # its archive checked against the sum its release publishes
+        TC_VER=23.1.8-4
+        TC_TAR=pi32v2-llvm-$TC_VER-linux-x64.tar.xz
+        curl -fsSL --retry 3 -o "$RUNNER_TEMP/$TC_TAR" \
+          "https://github.com/jvitkauskas/pi32v2-llvm/releases/download/pi32v2-$TC_VER/$TC_TAR"
+        echo "9139a1a850f2af8a25539ebe57a7aa9e8c43c4de681c036d83037bd9eac4d9f4  $RUNNER_TEMP/$TC_TAR" | sha256sum -c -
+        mkdir -p "$HOME/.pi32v2-llvm"
+        tar -xJf "$RUNNER_TEMP/$TC_TAR" -C "$HOME/.pi32v2-llvm"
+        ln -sfn "pi32v2-llvm-$TC_VER-linux-x64" "$HOME/.pi32v2-llvm/current"
+        "$HOME/.pi32v2-llvm/current/bin/clang" --version | head -1
+        # UPKR for the two boot records (app/fm1.toml). Use the same packer revision as m-bootloader.
+        cargo install --locked --git https://github.com/exoticorn/upkr --rev a9e56d9d50d1f64cab7590f2c584a12b173e7715 --root "$RUNNER_TEMP/upkr" upkr
+        export UPKR="$RUNNER_TEMP/upkr/bin/upkr"
         # Emscripten for the .rfm1 (host apps: RemoteFM1), a fixed version from emsdk at a fixed commit
         git clone -q https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
         git -C "$RUNNER_TEMP/emsdk" checkout -q a2b92777574c2feda07994cd4f1079a3dfc151f8   # emsdk 6.0.10
@@ -71,7 +85,13 @@ jobs:
         mkdir -p build/release-assets
         if [[ "$GITHUB_REF" == refs/tags/* ]]; then
           version=${GITHUB_REF_NAME#v}
+          # the card build first (an FM-1 with an m-card: docs/card/STREAMING.md); it leaves firmware.json as it was
+          ./build.sh --card --release "$version"
+          sh base/tests/boot_pack_test.sh "$PWD/app/build"
+          cp "app/build/minitrax-sd-$version.fwsc" "app/build/minitrax-sd-$version-res.bin" build/release-assets/
+          cp app/build/minitrax-sd.bin "build/release-assets/minitrax-sd-$version-app.bin"
           ./build.sh --release "$version"
+          sh base/tests/boot_pack_test.sh "$PWD/app/build"
           cp "app/build/minitrax-$version.fwsc" build/release-assets/
           cp "app/build/minitrax-$version-res.bin" build/release-assets/   # (the 909 cymbals: the installer writes them)
           cp app/build/minitrax.bin "build/release-assets/minitrax-$version-app.bin"
@@ -79,6 +99,9 @@ jobs:
           ./build.sh --rfm1 --release "$version"
           cp "app/build/minitrax-$version.rfm1" build/release-assets/
         else
+          ./build.sh --card
+          cp app/build/minitrax-sd.fwsc app/build/minitrax-sd-res.bin build/release-assets/
+          cp app/build/minitrax-sd.bin build/release-assets/minitrax-sd-app.bin
           ./build.sh
           cp app/build/minitrax.fwsc build/release-assets/
           cp app/build/minitrax-res.bin build/release-assets/
@@ -90,9 +113,18 @@ jobs:
         cp app/build/firmware.json build/release-assets/
       test: |
         set -euo pipefail
-        # (the update-path check flashes the last package over an older one: it needs app/build/minitrax.fwsc)
-        [ -f app/build/minitrax.fwsc ] || ./build.sh
+        # (the update-path check flashes the last package over an older one: it needs app/build/minitrax.fwsc; a release's
+        # package is loom-X.Y.fwsc: that one, not a development build, which with its diagnostics is over the slot)
+        if [ ! -f app/build/minitrax.fwsc ]; then
+          rel=$(ls app/build/minitrax-[0-9]*.fwsc 2>/dev/null | head -1)
+          if [ -n "$rel" ]; then cp "$rel" app/build/minitrax.fwsc; else ./build.sh; fi
+        fi
         sh tests/run_tests.sh
+        # the card build in the simulator, on a FAT image (mtools); its checks read audio with numpy, and the
+        # instrument packer resamples layers with soxr (tools/sfz_pack.py)
+        sudo apt-get install -y -qq mtools
+        python3 -m pip install --quiet numpy soxr || python3 -m pip install --quiet --break-system-packages numpy soxr
+        sh tests/card/run.sh
       packages: build/release-assets/*
 
   verify:

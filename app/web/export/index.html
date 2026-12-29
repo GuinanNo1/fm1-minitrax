@@ -1,0 +1,331 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MPL-2.0
+     LOOM-8's export page: a backup file opened (or the backup read straight from the FM-1 over USB: usb.js, which
+     tools/make_pages.py inlines at LIB with what it uses, as export_lib() says), a project picked and its song or one of its scenes (played 1 to 16
+     times), rendered to a WAV in the browser, faster than real time (worker.js, render.js: the emulator's app.wasm at
+     ../emu/app.wasm, the backup restored into it). tools/make_pages.py dresses it, and writes extras.js beside the
+     worker for a backup's samples. The idea is from gfcalvi's Bloomy (a fork of LOOM-8); written fresh. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Export · LOOM-8</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Semi+Condensed:wght@600;700&display=swap">
+<style>
+  :root { --ground: #f4f3f1; --ink: #1c1c20; --muted: #5f5f67; --rule: #dcdbd8; --card: #fff;
+          --accent: #b0285f; --on-accent: #fff; --bad: #b3261e; color-scheme: light; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --ground: #000; --ink: #ebebee; --muted: #a2a2aa; --rule: #2e2e34; --card: #141418;
+      --accent: #ff5caa; --on-accent: #1a0010; --bad: #ff8a80; color-scheme: dark; }
+  }
+  :root[data-theme="dark"] { --ground: #000; --ink: #ebebee; --muted: #a2a2aa; --rule: #2e2e34; --card: #141418;
+    --accent: #ff5caa; --on-accent: #1a0010; --bad: #ff8a80; color-scheme: dark; }
+  body { margin: 0; background: var(--ground); color: var(--ink); padding-inline: 16px; padding-block: 48px 64px;
+         font: 400 16px/1.6 "Barlow", "Helvetica Neue", Arial, sans-serif; }
+  main { max-width: 46rem; margin: 0 auto; }
+  h1 { font: 700 2.4rem/1 "Barlow Semi Condensed", "Barlow", sans-serif; margin: 0 0 1rem; }
+  h2 { font: 700 1.3rem "Barlow Semi Condensed", sans-serif; margin: 2rem 0 .5rem; }
+  p { margin: 0 0 1rem; }
+  a { color: var(--accent); }
+  .small { color: var(--muted); font-size: .9rem; }
+  button, label.pick { font: 600 15px "Barlow", sans-serif; border-radius: 999px; padding: 7px 18px; cursor: pointer;
+                       border: 1px solid transparent; }
+  button { background: var(--accent); color: var(--on-accent); }
+  button.quiet { background: none; color: var(--ink); border-color: var(--rule); }
+  button[aria-disabled="true"], button:disabled { opacity: .35; cursor: default; }
+  label.pick { display: inline-block; position: relative; background: none; color: var(--ink); border-color: var(--rule); }
+  label.pick:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+  label.pick input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  select { font: inherit; font-size: 15px; color: var(--ink); background: var(--card); border: 1px solid var(--rule);
+           border-radius: 6px; padding: 3px 6px; max-width: 100%; }
+  select:disabled { opacity: .5; }
+  ol.steps { list-style: none; counter-reset: step; padding: 0; margin: 0 0 1rem; border-top: 1px solid var(--rule); }
+  ol.steps > li { counter-increment: step; display: grid; grid-template-columns: 2em minmax(0, 1fr); gap: 0 10px;
+                  padding: 12px 0; border-bottom: 1px solid var(--rule); }
+  ol.steps > li::before { content: counter(step); font: 700 1.1rem "Barlow Semi Condensed", sans-serif; color: var(--muted); }
+  .row { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+  .row label { font-weight: 600; }
+  #fileInfo { color: var(--muted); font-size: 15px; }
+  #status { color: var(--muted); font-size: 15px; margin: 0; }
+  #alert { font-weight: 600; font-size: 15px; color: var(--bad); margin: 0; }
+  #status:empty, #alert:empty { display: none; }
+  progress { flex: 1 1 10rem; height: 6px; accent-color: var(--accent); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Export</h1>
+  <p>Make a WAV file of a project's song, or of one of its scenes, its stems (each track in a file of its own), or a MIDI file of its notes. Your browser plays it faster than real time, so you
+    don't need the FM-1 for it.</p>
+
+  <ol class="steps">
+    <li><p style="margin: 0">Save a backup of your FM-1 on <a href="../backup/">the backup page</a>, or press Save backup
+      in <a href="../emu/">the emulator</a>. Or read it straight from the FM-1: connect it by USB and press Read from
+      the FM-1. That works in Chrome or Edge.</p></li>
+    <li><div class="row">
+      <label class="pick">Open the backup&hellip;<input type="file" id="file" accept=".loom8" aria-describedby="fileInfo"></label>
+      <button id="read" class="quiet" type="button" aria-disabled="false">Read from the FM-1</button>
+      <span id="fileInfo"></span>
+      <progress id="readbar" max="1" value="0" hidden aria-label="Reading progress"></progress>
+    </div></li>
+    <li><div class="row">
+      <label for="proj">Project</label> <select id="proj" disabled><option>Open a backup first</option></select>
+    </div></li>
+    <li><div class="row">
+      <label for="what">Play</label> <select id="what" disabled><option>Pick a project first</option></select>
+      <label for="loops">How many times</label>
+      <select id="loops" disabled>
+        <option value="1">once</option><option value="2">2 times</option><option value="4">4 times</option>
+        <option value="8">8 times</option><option value="16">16 times</option>
+      </select>
+    </div></li>
+    <li><div class="row">
+      <button id="go" aria-disabled="true">Export</button>
+      <button id="stems" class="quiet" type="button" aria-disabled="true">Export stems</button>
+      <button id="mid" class="quiet" type="button" aria-disabled="true">Export MIDI</button>
+      <progress id="bar" max="1" value="0" hidden aria-label="Export progress"></progress>
+    </div></li>
+  </ol>
+  <p id="status" role="status"></p>
+  <p id="alert" role="alert"></p>
+
+  <h2>What's in the file</h2>
+  <p class="small">The file is 16-bit, 44.1 kHz stereo, at the level LOOM-8 sends to USB audio. A song plays from its
+    first scene to the end of its last, and a scene plays as many times as you pick. Once through a scene is as long as its longest track that plays. After the music ends, the file
+    goes on until the reverb and the echoes fade out, for up to 20 seconds.</p>
+  <p class="small">Export stems makes a zip of the same render: the master as master.wav, and each of tracks 1 to 8 in
+    a mono WAV of its own, named for its track, engine and sound. All nine files are the same
+    length, so they line up from the start. Each track's file is the track at its level, before its pan, with its own
+    filter and inserts. Its sends to FX I and FX II, those effects, and the master's EQ, Master FX, filters, compressor
+    and pump are only in master.wav. A track that is muted is silent in its file. These are the same as the tracks
+    LOOM-8 sends over USB audio. The zip also holds the notes, as notes.mid.</p>
+  <p class="small">Press Export MIDI to save the notes as you wrote them, in a MIDI file at the project's tempo. It's
+    ready right away, because nothing plays. It has a track for each of T1 to T8 that has notes, with each step's notes,
+    velocity, length and nudge. Patterns loop and scenes follow the song, as they do when LOOM-8 plays. Muted tracks and
+    kit sounds are left out. A step with a chance or a condition is always in the file. Swing, players such as the arp,
+    the conductor, weaves, throws, step tricks, locks and MOD aren't in it, so it can sound different from the audio. It
+    starts at the same point and has the same tempo as the stems, so the two line up. A kit's black keys 1 to 11 are the
+    notes 36 to 46 (C1 to A#1). On a slice track, each note chooses a slice.</p>
+  <p class="small">Every voice sounds in the file, so a busy song can sound fuller than it does on the FM-1. The
+    samples in the backup play too.</p>
+  <p class="small">Reading from the FM-1 changes nothing on it, and LOOM-8 can keep playing. If you have changes
+    that aren't saved yet, stop LOOM-8 first so they're in the export too. Reading the samples takes the longest, up to
+    a minute. The browser asks once for permission to use MIDI with SysEx. Allow it, and close other apps that use the
+    FM-1's MIDI first.</p>
+  <p class="small">For details on backups, see <a href="../manual/#saving">the manual's Saving section</a>. The idea
+    for this page came from Bloomy, gfcalvi's fork of LOOM-8.</p>
+</main>
+<script>
+/*LIB*/
+</script>
+<script type="module">
+const $ = (id) => document.getElementById(id);
+let worker = null, wasm = null, wasmSD = null, slots = [], busy = false, ready = false;
+// LOOM-8 SD read from the FM-1 (usb.js readFM1's sd: its card's folder, the MIDI ports): the worker runs the SD build
+// with the card in memory; a project's samples read from the card before it plays (sdSlot: the project whose samples
+// the worker has), the backup's bytes kept to set the worker up again with them
+let sd = null, sdFile = null, sdSlot = -1;
+
+function say(t) { $("alert").textContent = ""; $("status").textContent = t; }
+function fail(t) { $("status").textContent = ""; $("alert").textContent = t; }
+let shown = { at: 0, pct: -100 };
+function sayPct(frac, what = "Exporting") {         // progress, at most every 2 s or 10 percent (screen readers)
+  const pct = Math.floor(frac * 100), now = performance.now();
+  if (now - shown.at < 2000 && pct - shown.pct < 10) return;
+  say(`${what}, ${pct} percent`);
+  shown = { at: now, pct };
+}
+
+function bpm(t) { return `${t % 10 ? (t / 10).toFixed(1) : t / 10} bpm`; }
+function slotText(s, i) {
+  if (!s) return `Proj ${i + 1} · empty`;
+  return `Proj ${i + 1} · ${bpm(s.tempo)} · ${s.scenes} scene${s.scenes === 1 ? "" : "s"}`;
+}
+function setGo() {                                  // (aria-disabled: focus stays on it while it exports, or reads)
+  $("go").setAttribute("aria-disabled", String(busy || !ready));
+  $("stems").setAttribute("aria-disabled", String(busy || !ready));
+  $("mid").setAttribute("aria-disabled", String(busy || !ready));
+  $("read").setAttribute("aria-disabled", String(busy));
+}
+function lock(on) {
+  busy = on;
+  for (const id of ["file", "proj", "what"]) $(id).disabled = on || (id !== "file" && !ready);
+  $("loops").disabled = on || !ready || $("what").value === "song";
+  setGo();
+}
+function clear(projText, whatText) {
+  ready = false;
+  $("proj").innerHTML = `<option>${projText}</option>`;
+  $("what").innerHTML = `<option>${whatText}</option>`;
+  lock(false);
+}
+
+// the worker, one question at a time: post a message, wait for its answer (progress on the way)
+function ask(msg, transfer = [], onProgress = null) {
+  return new Promise((resolve, reject) => {
+    worker.onmessage = (e) => {
+      const m = e.data;
+      if (m.type === "progress") { if (onProgress) onProgress(m.p); return; }
+      if (m.type === "error") reject(new Error(m.message)); else resolve(m);
+    };
+    worker.onerror = (e) => { e.preventDefault(); reject(new Error("The export stopped. Reload the page to try again.")); };
+    worker.postMessage(msg, transfer);
+  });
+}
+
+// the worker set up with a backup (an ArrayBuffer) and, for LOOM-8 SD, its card's files -> its slots
+async function setup(file, card) {
+  if (card && !wasmSD) {
+    const r = await fetch("card.wasm");
+    if (!r.ok) throw new Error("This page couldn't load LOOM-8 SD. Reload the page to try again.");
+    wasmSD = await r.arrayBuffer();
+  }
+  if (!card && !wasm) {
+    const r = await fetch("../emu/app.wasm");
+    if (!r.ok) throw new Error("This page couldn't load LOOM-8. Reload the page to try again.");
+    wasm = await r.arrayBuffer();
+  }
+  if (!worker) worker = new Worker("worker.js", { type: "module" });
+  const w = (card ? wasmSD : wasm).slice(0), f = file.slice(0);
+  return (await ask({ type: "setup", wasm: w, file: f, card }, [w, f])).slots;
+}
+// a backup set up for export: read() -> { file: its bytes (an ArrayBuffer), where: "in NAME" or "on the FM-1",
+// note: more to say after it, sd: LOOM-8 SD's card (read from the FM-1) }
+async function openBackup(read) {
+  lock(true);
+  let got;
+  try { got = await read(); }                       // (not read: what was open stays open)
+  catch (e) { $("readbar").hidden = true; fail(e.message); lock(false); return; }
+  try {
+    const { file, where, note = "" } = got;
+    say("Reading the backup…");
+    const fileSD = !got.sd && fromSD(file);         // (a backup file from LOOM-8 SD: no card to read its samples from)
+    sd = got.sd || null;
+    sdFile = sd ? file : null;
+    sdSlot = -1;
+    slots = await setup(file, sd ? sd.folder : null);
+    const first = slots.findIndex((s) => s);
+    if (first < 0) { clear("No projects in this backup", "Pick a project first"); fail(`There are no projects ${where}.`); return; }
+    $("proj").innerHTML = slots.map((s, i) => `<option value="${i}"${s ? "" : " disabled"}${i === first ? " selected" : ""}>${slotText(s, i)}</option>`).join("");
+    ready = true;
+    await openProject(first);
+    const n = slots.filter((s) => s).length;
+    say(`${n} project${n === 1 ? "" : "s"} ${where}. Pick what to play, then press Export.${note}` +
+        (sd ? " The samples a project plays are read from the card when you export it." : "") +
+        (fileSD ? " This backup comes from LOOM-8 SD, whose samples are on the card, so tracks that play samples are silent in a WAV. To include them, connect the FM-1 and press Read from the FM-1. Export MIDI has all their notes." : ""));
+  } catch (e) {
+    clear("Open a backup first", "Pick a project first");
+    fail(e.message);
+  } finally {
+    $("readbar").hidden = true;
+    lock(false);
+  }
+}
+// a backup from LOOM-8 SD (its mark, LSD1: app/web/backup/card_extras.js), whose samples are files on the card
+function fromSD(file) {
+  try { return typeof USB !== "undefined" && USB.PB.split(new Uint8Array(file)).sections.some((s) => s.tag === "LSD1"); }
+  catch (_) { return false; }                       // (a damaged file: the setup says so)
+}
+function openFile(f) {
+  $("fileInfo").textContent = f.name;
+  return openBackup(async () => ({ file: await f.arrayBuffer(), where: `in ${f.name}` }));
+}
+// the backup straight from the FM-1 (usb.js, inlined at LIB): what the backup page saves, never written anywhere
+let midi = null;
+function readFM1() {
+  if (busy) return;
+  $("fileInfo").textContent = "";
+  const bar = $("readbar");
+  return openBackup(async () => {
+    if (typeof USB === "undefined" || !navigator.requestMIDIAccess)
+      throw new Error("This browser can't talk to the FM-1. Open this page in Chrome or Edge, or open a backup file instead.");
+    if (!midi) {
+      try { midi = await navigator.requestMIDIAccess({ sysex: true }); }
+      catch (_) { throw new Error("MIDI with SysEx was not allowed. Allow MIDI in the site settings (the address bar), then try again."); }
+    }
+    shown = { at: 0, pct: -100 };
+    let what = "";
+    const { file, flags, sd: card } = await USB.readFM1(midi, {
+      status: (t) => { what = t.replace(/[.…].*$/, ""); shown = { at: 0, pct: -100 }; say(t); },
+      progress: (f) => {
+        bar.hidden = false;
+        if (f == null) { bar.removeAttribute("value"); return; }
+        bar.value = f;
+        if (f > 0) sayPct(f, what);
+      },
+    });
+    bar.hidden = true;
+    $("fileInfo").textContent = "From the FM-1";
+    return { file: file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength), where: "on the FM-1", sd: card,
+      note: flags & 1 ? " LOOM-8 was playing, so changes it hadn't saved yet aren't in it. To include them, stop LOOM-8 and read it again." : "" };
+  });
+}
+
+async function openProject(slot) {
+  const m = await ask({ type: "open", slot });
+  let h = m.song > 0 ? '<option value="song">Song</option>' : "";
+  for (let s = 0; s < 32; s++) if (m.scenes >>> s & 1) h += `<option value="${s}">Scene ${s + 1}</option>`;
+  $("what").innerHTML = h || '<option value="">Nothing to play</option>';
+  ready = !!h;
+}
+
+async function exportIt(stems = false, mid = false) {
+  if (busy || !ready) return;
+  const slot = Number($("proj").value), what = $("what").value;
+  const pick = what === "song" ? { slot, scene: -1 } : { slot, scene: Number(what), loops: Number($("loops").value) };
+  if (stems) pick.stems = true;
+  const name = `loom-8-proj-${slot + 1}-` + (what === "song" ? "song" : `scene-${Number(what) + 1}`) +
+               (mid ? ".mid" : stems ? "-stems.zip" : ".wav");
+  lock(true);
+  const bar = $("bar");
+  bar.value = 0; bar.hidden = mid;                  // (a MIDI file is there at once)
+  shown = { at: 0, pct: -100 };
+  try {
+    if (sd && !mid && sdSlot !== slot) {            // LOOM-8 SD: this project's samples from the card, then the
+      let what = "";                                // worker set up again with them
+      const card = await USB.projectCard(sd, slot, {
+        status: (t) => { what = t.replace(/[.…].*$/, ""); shown = { at: 0, pct: -100 }; say(t); },
+        progress: (f) => { if (f != null) { bar.value = f; if (f > 0) sayPct(f, what); } },
+      });
+      say("Setting up the project with its samples…");
+      bar.removeAttribute("value");
+      await setup(sdFile, card);
+      sdSlot = slot;
+      bar.value = 0;
+    }
+    say("Exporting…");
+    const m = await ask({ type: mid ? "midi" : "render", pick }, [], (p) => { bar.value = p; sayPct(p); });
+    if (!m.bytes) { fail("There are no notes to export there. Muted tracks are left out."); return; }
+    const url = URL.createObjectURL(new Blob([m.bytes], { type: mid ? "audio/midi" : stems ? "application/zip" : "audio/wav" }));
+    const a = document.createElement("a");
+    a.href = url; a.download = name;
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    say(`Saved ${name}.`);
+  } catch (e) {
+    fail(e.message);
+  } finally {
+    bar.hidden = true;
+    lock(false);
+  }
+}
+
+$("file").onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) openFile(f); };
+$("proj").onchange = async () => {
+  lock(true);
+  try { await openProject(Number($("proj").value)); say(""); }
+  catch (e) { fail(e.message); }
+  finally { lock(false); }
+};
+$("what").onchange = () => lock(false);
+$("go").onclick = () => exportIt(false);
+$("stems").onclick = () => exportIt(true);
+$("mid").onclick = () => exportIt(false, true);
+$("read").onclick = readFM1;
+lock(false);
+</script>
+</body>
+</html>

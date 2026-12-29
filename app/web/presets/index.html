@@ -1,0 +1,387 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MPL-2.0
+     LOOM-8's presets page: a preset pack (a .syx of USER_PUT messages, tools/loom_presets.py; any number of presets) as a
+     library beside the FM-1's user presets, U1 .. U64 (Chrome or Edge, Web MIDI). Connect reads the slots' names
+     (USER_NAMES, 30). Presets are dragged from the library onto a slot (a selection of several fills the slots from
+     there on), or selected and placed with a click or Enter on a slot; each slot placed shows what it replaces, until
+     Send writes them (USER_PUT, 29: LOOM-8 saves each and says it). fm1-base's web/fm1ports.js,
+     app/web/samples/loom_samples.js (its Link and seekLink) and presets.js are inlined at LIB by tools/make_pages.py. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Presets · LOOM-8</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Semi+Condensed:wght@600;700&display=swap">
+<style>
+  :root { --ground: #f4f3f1; --ink: #1c1c20; --muted: #5f5f67; --rule: #dcdbd8; --card: #fff;
+          --accent: #b0285f; --on-accent: #fff; --bad: #b3261e; --good: #1f6f43; color-scheme: light; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --ground: #000; --ink: #ebebee; --muted: #a2a2aa; --rule: #2e2e34; --card: #141418;
+      --accent: #ff5caa; --on-accent: #1a0010; --bad: #ff8a80; --good: #7fd8a4; color-scheme: dark; }
+  }
+  :root[data-theme="dark"] { --ground: #000; --ink: #ebebee; --muted: #a2a2aa; --rule: #2e2e34; --card: #141418;
+    --accent: #ff5caa; --on-accent: #1a0010; --bad: #ff8a80; --good: #7fd8a4; color-scheme: dark; }
+  body { margin: 0; background: var(--ground); color: var(--ink); padding-inline: 16px; padding-block: 48px 64px;
+         font: 400 16px/1.6 "Barlow", "Helvetica Neue", Arial, sans-serif; }
+  main { max-width: 46rem; margin: 0 auto; }
+  h1 { font: 700 2.4rem/1 "Barlow Semi Condensed", "Barlow", sans-serif; margin: 0 0 1rem; }
+  h2 { font: 700 1.3rem/1.2 "Barlow Semi Condensed", "Barlow", sans-serif; margin: 2rem 0 .6rem; }
+  p { margin: 0 0 1rem; }
+  a { color: var(--accent); }
+  code { font-size: .92em; }
+  .small { color: var(--muted); font-size: .9rem; }
+  .home { display: inline-block; font: 700 1rem "Barlow Semi Condensed", sans-serif; letter-spacing: .03em; color: var(--muted);
+          text-decoration: none; margin: 0 0 .8rem; }
+  .home:hover, .home:focus-visible { color: var(--accent); }
+  button, .file { font: 600 15px "Barlow", sans-serif; background: var(--accent); color: var(--on-accent); border: 0;
+                  border-radius: 999px; padding: 7px 18px; cursor: pointer; display: inline-block; }
+  button.quiet, .file { background: none; color: var(--ink); border: 1px solid var(--rule); }
+  button:disabled { opacity: .35; cursor: default; }
+  button:focus-visible, .file:focus-within, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 0 0 1rem; }
+  select { font: 400 15px "Barlow", sans-serif; background: var(--card); color: var(--ink); border: 1px solid var(--rule);
+           border-radius: 8px; padding: 5px 8px; }
+  #status { min-height: 1.6em; margin: 0 0 1rem; }
+  #status.bad { color: var(--bad); }
+  .panes { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; }
+  @media (max-width: 720px) { .panes { grid-template-columns: 1fr; } }
+  .pane { background: var(--card); border: 1px solid var(--rule); border-radius: 10px; padding: 10px; }
+  .pane h2 { margin: 2px 4px 8px; }
+  .filter { width: 100%; box-sizing: border-box; font: 400 15px "Barlow", sans-serif; background: var(--ground);
+            color: var(--ink); border: 1px solid var(--rule); border-radius: 8px; padding: 6px 10px; margin: 0 0 8px; }
+  .list { max-height: 34rem; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+  .item, .slot { display: flex; gap: 10px; align-items: baseline; width: 100%; text-align: left; font: 400 15px "Barlow", sans-serif;
+                 color: var(--ink); background: none; border: 1px solid transparent; border-radius: 7px; padding: 4px 8px; }
+  .item { cursor: grab; }
+  .item[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+  .item .n, .slot .n { color: var(--muted); font-variant-numeric: tabular-nums; min-width: 2.6rem; font-size: 13px; font-weight: 600; }
+  .item[aria-pressed="true"] .n { color: inherit; }
+  .slot { cursor: pointer; }
+  .slot:hover, .slot.over { border-color: var(--accent); }
+  .slot .now { flex: 1; }
+  .slot .empty { color: var(--muted); }
+  .slot.new { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+  .slot .was { color: var(--bad); font-size: 13px; }
+  .slot .done { color: var(--good); font-size: 13px; }
+  .slot .undo { margin-left: auto; padding: 0 6px; background: none; color: var(--muted); border: 0; font: 600 15px "Barlow", sans-serif; }
+  .slotrow { display: flex; gap: 4px; align-items: center; }
+  .slotrow .slot { flex: 1; min-width: 0; }
+  .slotrow > .n { color: var(--muted); font-variant-numeric: tabular-nums; min-width: 2.6rem; font-size: 13px; font-weight: 600;
+                 padding-left: 9px; }
+  .ren { flex: none; padding: 2px 10px; font-size: 13px; }
+  .slotrow input { flex: 1; min-width: 0; font: 400 15px "Barlow", sans-serif; background: var(--ground); color: var(--ink);
+                   border: 1px solid var(--accent); border-radius: 7px; padding: 4px 8px; }
+  .item:focus-visible, .slot:focus-visible, .filter:focus-visible, .slotrow input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .grp { font: 700 13px "Barlow Semi Condensed", sans-serif; letter-spacing: .04em; color: var(--muted); margin: 10px 8px 2px;
+         text-transform: uppercase; }
+  .grp:first-child { margin-top: 0; }
+</style>
+</head>
+<body>
+<main>
+  <a class="home" href="../">LOOM-8</a>
+  <h1>Presets</h1>
+  <p>LOOM-8 holds 64 user presets (U1 to U64, after its own sounds on PRESETS) and 8 user kits (K1 to K8). Open a
+    <b>preset pack</b> (<code>.syx</code>), a LOOM-8 <b>backup</b> (<code>.loom8</code>), or a <b>Roland Juno-106</b> or
+    <b>Sequential Prophet-5</b> bank you own (<code>.syx</code>: its patches become knit sounds, here in the page) as a
+    library, put the presets and kits you want into the FM-1's slots, and send them. Or save what the FM-1 holds as a
+    pack to share. The FM-1 connects by USB; use Chrome or Edge.</p>
+  <div class="row">
+    <button id="connect">Connect</button>
+    <label class="file">Open a pack, a backup, or a Juno-106 or Prophet-5 bank<input id="file" type="file" accept=".syx,.loom8" hidden></label>
+    <button id="export" class="quiet" disabled>Save the FM-1's presets</button>
+  </div>
+  <p id="status" role="status" aria-live="polite"></p>
+
+  <div class="row">
+    <button id="send" disabled>Send to the FM-1</button>
+    <button id="clear" class="quiet" disabled>Clear what's placed</button>
+  </div>
+  <p class="small">Drag from the library onto a slot, or select (shift-click for a run) and click a slot: several fill
+    the slots from there on. Presets go to U slots, kits to K slots. To rename a preset or kit on the FM-1, use
+    Rename beside it.</p>
+  <div class="panes">
+    <section class="pane" aria-labelledby="libh">
+      <h2 id="libh">Library</h2>
+      <input id="filter" class="filter" type="search" placeholder="Filter by name" aria-label="Filter the library by name">
+      <div id="lib" class="list"><p class="small">Open a pack or a backup to see what's in it.</p></div>
+    </section>
+    <section class="pane" aria-labelledby="slotsh">
+      <h2 id="slotsh">On the FM-1</h2>
+      <div id="slots" class="list"><p class="small">Connect to see the FM-1's user presets and kits.</p></div>
+    </section>
+  </div>
+
+  <h2>Where packs come from</h2>
+  <p class="small">A pack holds LOOM-8's own presets and kits, any engine: saved from an FM-1 here, from a backup, or
+    made on a computer with <a href="https://github.com/charlesvestal/fm1-loom">LOOM-8's source</a>
+    (<code>tools/loom_presets.py</code>). A Juno-106 or Prophet-5 bank is turned into knit sounds here as the source's
+    <code>tools/juno_import.py</code> and <code>tools/prophet_import.py</code> do (the same sounds), each set to the
+    level of LOOM-8's own pads; what knit can't do is listed beside it. A pack made by one version of LOOM-8 loads in
+    later ones. Sending replaces the slots it goes to; the others stay as they are.</p>
+</main>
+<script type="module">
+/*LIB*/
+/*TABLES*/
+const $ = (id) => document.getElementById(id);
+let emu = null;                                // (the emulator, for the level fit: booted the first time a bank opens)
+let link = null, names = null, knames = null, lib = [], libName = "", busy = false;
+let sel = [], anchor = -1;                     // the library's selection (indices), shift's anchor
+let editing = null, editText = "";             // the slot being renamed ("U3"), its name as typed
+const placed = new Map(), done = new Map();    // "U3" / "K1" -> library index; -> rc of the last send
+const key = (kind, s) => `${kind === KIT_PUT ? "K" : "U"}${s + 1}`;
+function say(t, bad = false) { $("status").textContent = t; $("status").className = bad ? "bad" : ""; }
+
+function shown() {
+  const f = $("filter").value.trim().toLowerCase();
+  return lib.map((_, i) => i).filter((i) => !f || lib[i].name.toLowerCase().includes(f));
+}
+function pick(i, ev) {
+  const vis = shown().filter((j) => lib[j].kind === lib[i].kind);
+  if (ev.shiftKey && anchor >= 0 && lib[anchor].kind === lib[i].kind) {
+    const a = vis.indexOf(anchor), b = vis.indexOf(i);
+    if (a >= 0 && b >= 0) sel = vis.slice(Math.min(a, b), Math.max(a, b) + 1);
+  } else if (ev.metaKey || ev.ctrlKey) {
+    sel = (sel.includes(i) ? sel.filter((x) => x !== i) : [...sel, i]).filter((j) => lib[j].kind === lib[i].kind);
+    sel.sort((x, y) => x - y);
+    anchor = i;
+  } else {
+    sel = sel.length === 1 && sel[0] === i ? [] : [i];
+    anchor = i;
+  }
+  render();
+}
+// library items of one kind into that kind's slots from s on (presets past U64, kits past K8: none)
+function placeItems(kind, s, list) {
+  list = list.filter((i) => lib[i] && lib[i].kind === kind);
+  if (!list.length) { say(kind === KIT_PUT ? "Only kits go into K slots." : "Only presets go into U slots.", true); return; }
+  const n = kind === KIT_PUT ? NKITS : NUSER;
+  let k = 0;
+  for (const i of list) {
+    if (s + k >= n) break;
+    placed.set(key(kind, s + k), i);
+    done.delete(key(kind, s + k));
+    k++;
+  }
+  say(`${k} placed from ${key(kind, s)}${k < list.length ? `; ${list.length - k} had no room` : ""}. Send when ready.`);
+  sel = [];
+  render();
+}
+function libItem(i) {
+  const b = document.createElement("button");
+  b.className = "item";
+  b.setAttribute("aria-pressed", sel.includes(i) ? "true" : "false");
+  b.draggable = true;
+  b.innerHTML = `<span class="n"></span><span></span>`;
+  b.firstChild.textContent = lib[i].kind === KIT_PUT ? "kit" : String(lib.slice(0, i + 1).filter((x) => x.kind === USER_PUT).length);
+  b.lastChild.textContent = lib[i].name;
+  if (lib[i].notes && lib[i].notes.length) b.title = "Not made on knit: " + lib[i].notes.join("; ");
+  b.onclick = (ev) => pick(i, ev);
+  b.ondragstart = (ev) => {
+    if (!sel.includes(i)) { sel = [i]; anchor = i; }
+    ev.dataTransfer.setData("text/plain", sel.join(","));
+    ev.dataTransfer.effectAllowed = "copy";
+  };
+  return b;
+}
+// a slot's row: the slot, and Rename beside a filled one (its name in a field while renamed)
+function slotRow(kind, s, now) {
+  const k = key(kind, s), row = document.createElement("div");
+  row.className = "slotrow";
+  if (editing === k) {
+    const n = document.createElement("span"), f = document.createElement("input");
+    const ok = document.createElement("button"), no = document.createElement("button");
+    n.className = "n"; n.textContent = k;
+    f.value = editText; f.maxLength = PNAME_LEN; f.setAttribute("aria-label", `New name for ${k}, ${now}`);
+    f.oninput = () => { editText = f.value; };
+    ok.textContent = "Save"; ok.className = "ren";
+    no.textContent = "Cancel"; no.className = "ren quiet";
+    const save = () => rename(kind, s);
+    ok.onclick = save;
+    no.onclick = () => { editing = null; render(); };
+    f.onkeydown = (ev) => { if (ev.key === "Enter") save(); else if (ev.key === "Escape") { editing = null; render(); } };
+    ok.disabled = busy;
+    row.append(n, f, ok, no);
+    setTimeout(() => { if (document.activeElement !== f && !busy) f.focus(); });
+    return row;
+  }
+  row.append(slotButton(kind, s, now));
+  if (now && !placed.has(k)) {
+    const r = document.createElement("button");
+    r.className = "ren quiet"; r.textContent = "Rename"; r.disabled = busy || !link;
+    r.setAttribute("aria-label", `Rename ${k}, ${now}`);
+    r.onclick = () => { editing = k; editText = now; render(); };
+    row.append(r);
+  }
+  return row;
+}
+function rename(kind, s) {
+  const k = key(kind, s), name = presetName(editText);
+  if (!name) { say("Give it a name first.", true); return; }
+  run(async () => {
+    say(`Renaming ${k}…`);
+    const rc = await renameSlot(link, kind, s, name);
+    if (rc) { say(`${k} was not renamed: ${PUT_RC[rc] || `error ${rc}`}.`, true); return; }
+    editing = null;
+    await readSlots();
+    say(`${k} is now ${name}.`);
+  });
+}
+function slotButton(kind, s, now) {
+  const b = document.createElement("button"), k = key(kind, s), p = placed.get(k), rc = done.get(k);
+  b.className = "slot" + (p !== undefined ? " new" : "");
+  b.innerHTML = `<span class="n">${k}</span><span class="now"></span>`;
+  const el = b.querySelector(".now");
+  if (p !== undefined) {
+    el.textContent = lib[p].name;
+    if (now) { const w = document.createElement("span"); w.className = "was"; w.textContent = ` replaces ${now}`; el.append(w); }
+    const u = document.createElement("span");
+    u.className = "undo"; u.textContent = "×"; u.title = `Take ${lib[p].name} off ${k}`;
+    u.onclick = (ev) => { ev.stopPropagation(); placed.delete(k); render(); };
+    b.append(u);
+    b.setAttribute("aria-label", `${k}: ${lib[p].name}, to send${now ? `, replacing ${now}` : ""}`);
+  } else {
+    el.textContent = now || "empty";
+    if (!now) el.className = "now empty";
+    if (rc !== undefined) {
+      const d = document.createElement("span");
+      d.className = rc ? "was" : "done"; d.textContent = rc ? ` ${PUT_RC[rc] || `not saved (${rc})`}` : " saved";
+      el.append(d);
+    }
+  }
+  b.onclick = () => { if (sel.length) placeItems(kind, s, sel); };
+  b.ondragover = (ev) => { ev.preventDefault(); b.classList.add("over"); };
+  b.ondragleave = () => b.classList.remove("over");
+  b.ondrop = (ev) => {
+    ev.preventDefault(); b.classList.remove("over");
+    placeItems(kind, s, (ev.dataTransfer.getData("text/plain") || "").split(",").filter(Boolean).map(Number));
+  };
+  return b;
+}
+function grp(t) { const h = document.createElement("h3"); h.className = "grp"; h.textContent = t; return h; }
+function render() {
+  $("connect").disabled = busy;
+  $("export").disabled = busy || !link;
+  $("send").disabled = busy || !link || !placed.size;
+  $("clear").disabled = busy || !placed.size;
+  if (lib.length) {
+    const vis = shown(), pre = vis.filter((i) => lib[i].kind === USER_PUT), kits = vis.filter((i) => lib[i].kind === KIT_PUT);
+    const np = lib.filter((x) => x.kind === USER_PUT).length, nk = lib.length - np;
+    $("libh").textContent = `${libName}: ${np} preset${np === 1 ? "" : "s"}${nk ? `, ${nk} kit${nk === 1 ? "" : "s"}` : ""}`;
+    $("lib").replaceChildren(...(pre.length ? [grp("Presets"), ...pre.map(libItem)] : []),
+                             ...(kits.length ? [grp("Kits"), ...kits.map(libItem)] : []));
+  }
+  if (names)
+    $("slots").replaceChildren(grp("User presets"), ...names.map((n, s) => slotRow(USER_PUT, s, n)),
+                               grp("User kits"), ...(knames || []).map((n, s) => slotRow(KIT_PUT, s, n)));
+}
+async function run(fn) {
+  busy = true; render();
+  try { await fn(); } catch (e) { say(e.message || String(e), true); }
+  busy = false; render();
+}
+async function readSlots() {
+  names = await readNames(link);
+  knames = await readKitNames(link);
+}
+
+$("connect").onclick = () => run(async () => {
+  say("Connecting…");
+  if (!navigator.requestMIDIAccess) throw new Error("This browser can't talk to MIDI devices. Use Chrome or Edge.");
+  let midi;
+  try { midi = await navigator.requestMIDIAccess({ sysex: true }); }
+  catch (_) { throw new Error("MIDI with SysEx was not allowed. Allow MIDI in the site settings (the address bar), then try again."); }
+  if (link) link.close();
+  const res = await seekLink(midi);
+  if (!res.link) throw new Error(notFound(res, "the presets page"));
+  link = res.link;
+  say("Reading the presets…");
+  try { await readSlots(); }
+  catch (_) { throw new Error("This LOOM-8 doesn't know preset packs yet. Update it on the install page, then connect again."); }
+  done.clear(); editing = null;
+  $("connect").textContent = "Read again";
+  say(`Connected: ${names.filter(Boolean).length} of ${NUSER} user presets and ${knames.filter(Boolean).length} of ` +
+      `${NKITS} kits in use.` + (lib.length ? " Drag from the library onto a slot." : ""));
+});
+
+$("file").onchange = async (ev) => {
+  const f = ev.target.files[0];
+  ev.target.value = "";
+  if (!f) return;
+  const b = new Uint8Array(await f.arrayBuffer());
+  let items = parseBackup(b) || parsePack(b);
+  if (!items.length) {
+    const juno = readJuno(b), prophet = juno.size ? new Map() : readProphet(b);
+    if (juno.size || prophet.size) {
+      busy = true; render();
+      try { items = await convertBank(juno, prophet); }
+      catch (e) { say(e.message || String(e), true); busy = false; render(); return; }
+      busy = false;
+    } else if (b[0] === 0xF0 && b[1] === 0x01 && b[2] === 0x31) {
+      say(`${f.name} is a Prophet-5 bank in the older (1.4) layout: save it from the Prophet as a Rev 4 bank.`, true);
+      return;
+    } else {
+      say(`${f.name} holds no LOOM-8 presets or kits, and no Juno-106 or Prophet-5 patches.`, true);
+      return;
+    }
+  }
+  lib = items; libName = f.name; sel = []; anchor = -1; placed.clear();
+  say(link ? "Drag from the library onto a slot, or select and click a slot." : "Connect to the FM-1 to place them.");
+  render();
+};
+// a Juno-106 or Prophet-5 bank's patches as knit presets (convert.js: the tools' converters), each set to the level
+// of LOOM-8's pads in the emulator (the site's ../emu/app.wasm)
+async function convertBank(juno, prophet) {
+  if (!emu) {
+    say("Loading LOOM-8's emulator, to set each sound's level…");
+    const r = await fetch("../emu/app.wasm");
+    if (!r.ok) throw new Error("Couldn't load LOOM-8's emulator (../emu/app.wasm). Check the connection and try again.");
+    emu = await bootEmu(await r.arrayBuffer());
+  }
+  const src = juno.size ? [...juno].map(([k, p]) => [`J106 ${junoLabel(k)}`, convertJuno(p)])
+                        : [...prophet].map(([k, p]) => [prophetName(p) || `P5 ${prophetLabel(k)}`, convertProphet(p)]);
+  const out = [];
+  for (let i = 0; i < src.length; i++) {
+    const [name, c] = src[i];
+    if (i % 8 === 0) { say(`Turning ${src.length} ${juno.size ? "Juno-106 patches" : "Prophet-5 programs"} into knit sounds (${i} of ${src.length})…`); await new Promise((r) => setTimeout(r)); }
+    const fit = levelFit(emu, T, buildPreset(T, name.slice(0, PNAME_LEN), c.out));
+    out.push({ kind: USER_PUT, slot: i & 127, fmt: T.fmt, data: packBytes([...fit.raw]), name,   // (its name in full
+               notes: c.notes });                                                                 // here; 11 on the FM-1)
+  }
+  return out;
+}
+$("filter").oninput = () => render();
+$("clear").onclick = () => { placed.clear(); render(); };
+
+$("export").onclick = () => run(async () => {
+  const pk = await exportPack(link, (d, n) => say(`Reading the FM-1's presets and kits (${d} of ${n})…`));
+  const items = parsePack(pk);
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([pk], { type: "application/octet-stream" }));
+  a.download = "loom-8-presets.syx";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  say(`Saved ${items.filter((x) => x.kind === USER_PUT).length} presets and ${items.filter((x) => x.kind === KIT_PUT).length} kits as loom-8-presets.syx.`);
+});
+
+$("send").onclick = () => run(async () => {
+  const todo = [...placed].sort((a, b) => (a[0] < b[0] ? -1 : 1));
+  let ok = 0, k = 0;
+  done.clear();
+  for (const [slot, i] of todo) {
+    say(`Sending ${lib[i].name} to ${slot} (${++k} of ${todo.length})…`);
+    const rc = await putPreset(link, +slot.slice(1) - 1, lib[i]);
+    done.set(slot, rc);
+    ok += rc === 0;
+    if (!rc) placed.delete(slot);
+  }
+  await readSlots();
+  const bad = todo.length - ok;
+  say(bad ? `${ok} saved; ${bad} not: see the slots.` : `Done: ${ok} saved on the FM-1.`, bad > 0);
+});
+render();
+</script>
+</body>
+</html>

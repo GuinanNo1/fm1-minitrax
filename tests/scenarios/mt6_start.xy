@@ -1,0 +1,9 @@
+# MiniTraxFM: every start opens HOME, page 1 (Scenes), a project with no scene chain too
+wait 300
+expect page Scenes
+tap SEQ
+wait 50
+expect page Steps
+reboot
+wait 400
+expect page Scenes

@@ -8,7 +8,7 @@ expect mst.release 60
 expect mst.accent 1
 tap GLO
 expect page Mix
-turn SELECT 3
+turn SELECT 6
 expect mst.pump 0
 spin K4 64
 expect mst.pump 64
@@ -16,7 +16,7 @@ wait 40
 shot master_out.png
 # the list: pump by, release, accent, level
 tap SEL
-row PUMP BY
+row PUMP SOURCE
 wait 40
 shot master_out_list.png
 turn ALGO 3

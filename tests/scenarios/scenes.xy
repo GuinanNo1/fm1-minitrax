@@ -1,8 +1,8 @@
 # scenes on the Arrange page: a second scene cloned, a mute; while playing a white key waits for the bar (again: now),
 # SEL's SCENES SWITCH at the pattern's end: a key waits for track 1's end; the song
 wait 200
-tap HOME
-expect page Arrange
+goto Scenes
+expect page Scenes
 expect scene 1
 tapkey w1
 expect scene 2
@@ -25,7 +25,7 @@ expect scene 1
 tapkey w1
 wait 40
 expect scene 2
-tap SEL
+sub HOME
 turn ALGO 1
 wait 40
 shot scene_switch_list.png
@@ -36,29 +36,14 @@ expect scene 2
 shot scene_cue.png
 wait 2500
 expect scene 1
-tap SEL
+sub HOME
 turn ALGO -1
 tap HOME
 tap PLAY
-# holding a scene's key asks CLEAR SCENE?; another scene's key, or that key again, is no
-key w1 down
-wait 1100
-expect ask 1
-tapkey w0
-key w1 up
-wait 40
-expect ask 0
-expect scene 2
-key w1 down
-wait 1100
-expect ask 1
-key w1 up
-tapkey w1
-wait 40
-expect ask 0
-expect scene 2
-turn SELECT 1
-expect page Song
+goto Patterns
+goto Scene_chain
+wait 50
+expect page Scene_chain
 tapkey w0
 tapkey w1
 tapkey w1
@@ -73,27 +58,40 @@ tap PLAY
 wait 1500
 shot song_playing.png
 tap PLAY
-# Mix: a black key held solos, a tap mutes
-tap GLO
-key b2 down
-wait 900
-expect mute 1019
-shot mix_solo.png
-key b2 up
+# Mix: HOME + a black key solos, a tap mutes (at the mixer: the audio; the scene's note mutes as they were)
+goto Mixer
+press SEL
+tapkey b2
+release SEL
 wait 40
+expect amute 251
 expect mute 0
+shot mix_solo.png
+press SEL
+tapkey b2
+release SEL
+wait 40
+expect amute 0
 tapkey b1
 wait 40
-expect mute 2
+expect amute 2
+expect mix2 1
+expect mute 0
 shot mix_mute.png
-# Mix: two black keys held solo both; one let go, the other stays soloed; both let go, the mutes as they were
-key b1 down
-key b2 down
-wait 900
-expect mute 1017
-key b1 up
+# Mix: HOME + two black keys solo both; one taken out, the other stays soloed; both out, the mutes as they were
+press SEL
+tapkey b1
+tapkey b2
+release SEL
 wait 40
-expect mute 1019
-key b2 up
+expect amute 249
+press SEL
+tapkey b1
+release SEL
 wait 40
-expect mute 2
+expect amute 251
+press SEL
+tapkey b2
+release SEL
+wait 40
+expect amute 2

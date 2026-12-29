@@ -8,16 +8,29 @@
 //   3. no room even at 11 kHz: asked, "Install without them": nothing sent
 //   4. no LOOM-8 answering before (another firmware, or an old one): looked at after, from the one installed
 //   5. the factory set already there: nothing asked, nothing sent; "Cancel" before: the install stops (false)
+//   6. a bank from 0.18 (made for 216 KB) too full for 0.19's 200 KB, the set in it: asked; "Make room": the 32 kHz
+//      sample at 22 kHz, the set kept; "Install without my samples": the set alone
+//   8. a bank that can't be read (before, after or both): nothing is written, and it says so; a good read after a
+//      failed one, and a really empty bank, get the set
+//   9. readBank: only a count of 0 is an empty bank; every bank a LOOM-8 since 0.5 plays is read (version 2, 0.18's
+//      216 KB over its three windows, the same one seen by 0.19), and a damaged one is an error
+//  10. LOOM-8 SD's installer (app/web/install_card.js, assembled by tools/make_pages.py card_js) from a standard LOOM-8:
+//      its probe for a card build is not answered, and its first step still ends in seconds (it waited a stat's 300 s)
+//  13. the Sampler onto the m-card, never over a newer one
+//  11. LOOM-8 SD installed on an FM-1 with no m-card: after offers a USB drive; "Choose the drive": LOOM-8's sounds
+//      go to the drive picked on the computer (base/tests/fake_drive.mjs), and it says to set USB PORT to host;
+//      "Not now": an error that names both ways
 //   node tests/host/install_web.mjs [PYTHON]
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
 const PY = process.argv[2] || process.env.PYTHON || "python3";
 const strip = (src) => src.replace(/^export\s+/gm, "").replace(/^import .*?;\n/gm, "");
+const PORTS = strip(readFileSync("base/web/fm1ports.js", "utf8"));   // (inlined before them in the page: make_pages.py /*LIB*/)
 const LIB = strip(readFileSync("app/web/samples/loom_samples.js", "utf8"));
-const APP = new Function(LIB + "\n" + readFileSync("app/web/install_app.js", "utf8") + "\nreturn { before, after };")();
+const APP = new Function(PORTS + "\n" + LIB + "\n" + readFileSync("app/web/install_app.js", "utf8") + "\nreturn { before, after };")();
 const L = new Function(LIB + "\nreturn { BANK_HDR, BANK_SIZE, BLK, BLK_V2, HDR_USED, NFENT, E_FACTORY, userBank, " +
-  "pack7, unpack7, crc32, parseHeader, keptOf, isFactory, sampleBytes };")();
+  "pack7, unpack7, crc32, parseHeader, keptOf, isFactory, sampleBytes, readBank };")();
 
 // the factory set as the site publishes it (samples/factory.bin): fetch() answers it
 const FACTORY = new Uint8Array(execFileSync(PY, ["-c", `import sys; sys.path.insert(0, "tools")
@@ -32,24 +45,47 @@ const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
 // a simulated FM-1 behind a Web MIDI port pair: the bank (virtual offsets), samples.c's answers; quiet: not LOOM-8
 class Fake {
   constructor(img) {
-    this.bank = new Uint8Array(L.BANK_SIZE).fill(0xFF);
+    this.bank = new Uint8Array(Math.max(L.BANK_SIZE, img ? img.length : 0)).fill(0xFF);   // (0.18's bank: 216 KB)
     if (img) this.bank.set(img);
+    this.cmds = [];                                  // every command of samples.c's it was sent
+    this.trouble = null;                             // what goes wrong with a read (see answer)
     this.quiet = false; this.sent = 0; this.open = false; this.hdr = null;
     const self = this;
-    this.input = { name: "LOOM-8 FM-1", state: "connected", open: async () => {}, onmidimessage: null };
-    this.output = { name: "LOOM-8 FM-1", open: async () => {}, send(d) { self.recv(d); } };
+    this.ears = new Set();
+    this.input = { name: "LOOM-8 FM-1", state: "connected", open: async () => {}, onmidimessage: null,
+      addEventListener: (t, f) => this.ears.add(f), removeEventListener: (t, f) => this.ears.delete(f) };
+    this.output = { name: "LOOM-8 FM-1", state: "connected", open: async () => {}, send(d) { self.recv(d); } };
     this.midi = { inputs: new Map([["i", this.input]]), outputs: new Map([["o", this.output]]) };
   }
   count() { const h = L.parseHeader(this.bank.subarray(0, L.BANK_HDR)); return h ? h.count : 0; }
   image() { const h = L.parseHeader(this.bank.subarray(0, L.BANK_HDR)); return this.bank.slice(0, L.BANK_HDR + h.dataLen); }
   recv(d) {
     if (this.quiet) return;
+    if (d[1] === 0x7D && d[2] === 0x53 && d[3] === 0x52) {          // the screen reader's HELLO: answered with its name
+      if (d[4] === 1) setTimeout(() => { for (const f of this.ears) f({ data: Uint8Array.from([0xF0, 0x7D, 0x53, 0x52, 1, 1, ..."LOOM-8 0.14\0".split("").map((c) => c.charCodeAt(0)), 0xF7]) }); }, 0);
+      return;
+    }
     const cmd = d[4], a = d.slice(5, -1), r = this.answer(cmd, a);
     if (r && this.input.onmidimessage)
       setTimeout(() => this.input.onmidimessage({ data: Uint8Array.from([0xF0, 0x7D, 0x46, 0x4C, cmd, ...r, 0xF7]) }), 0);
   }
   answer(cmd, a) {
-    const off = (i) => a[i] | a[i + 1] << 7 | a[i + 2] << 14;
+    const off = (i) => a[i] | a[i + 1] << 7 | a[i + 2] << 14, t = this.trouble;
+    this.cmds.push(cmd);
+    if (cmd === 25 && t === "no ping") return null;
+    if (cmd === 15 && t === "info") return [2];
+    if (cmd === 15 && t === "count") return [2, 0, 0, 0, 0, this.count() + 1, 0, 0];
+    if (cmd === 17 && t) {
+      const o = off(1), n = a[4] | a[5] << 7, b = this.bank.slice(o, o + n);
+      if (t === "refused") return [0, ...a.slice(1, 4), 1];
+      if (t === "header" && !o) b[0] ^= 1;
+      if (t === "no samples" && !o) b[6] = 0;
+      if (t === "version" && !o) b[4] = 4;
+      if (t === "length" && !o) b[10] = 0x10;        // (1 MB)
+      if (t === "damaged" && o >= L.BANK_HDR) b[0] ^= 1;
+      return [0, ...a.slice(1, 4), 0, ...L.pack7(t === "short" && o >= L.BANK_HDR ? b.subarray(0, n - 8) : b)];
+    }
+    if (cmd === 14) { this.bank.fill(0xFF); return [0, 0]; }
     if (cmd === 25) return [0];
     if (cmd === 15) return [2, 0, 0, 0, 0, this.count(), 0, 0];
     if (cmd === 17) { const o = off(1), n = a[4] | a[5] << 7; return [0, ...a.slice(1, 4), 0, ...L.pack7(this.bank.subarray(o, o + n))]; }
@@ -68,7 +104,10 @@ class Fake {
 }
 const ui = (answer) => {
   const u = { asked: [], said: [], say: (t) => u.said.push(t), log: () => {}, progress: () => {} };
-  u.ask = async (title, body, choices) => { u.asked.push({ title, body, choices: choices.map((c) => c[0]) }); return answer; };
+  u.ask = async (title, body, choices) => {   // (answer: one for every question, or by its title)
+    u.asked.push({ title, body, choices: choices.map((c) => c[0]) });
+    return typeof answer === "function" ? answer(title) : answer;
+  };
   return u;
 };
 
@@ -106,14 +145,14 @@ console.log("installer: LOOM-8's sounds into the sample bank");
     same(now[2].adpcm, L.keptOf(FACTORY)[0].adpcm) && u.said.at(-1) === "LOOM-8 is installed, with its sounds.");
 }
 {
-  const img = oldBank([["big", 230000, 32000], ["small", 20000, 16000]]);   // 126 + 11 KB: + 86 does not fit
+  const img = oldBank([["big", 230000, 32000], ["small", 20000, 16000]]);   // 126 + 11 KB: + the set's 109 does not fit
   const dev = new Fake(img), was = L.keptOf(img);
   const { u } = await run(dev, "room");
   const now = L.keptOf(dev.image());
   check("2. no room: asked, \"Make room\" offered, naming the sample", u.asked.length === 1 &&
     u.asked[0].choices.join() === "room,skip,cancel" && /<b>big<\/b>/.test(u.asked[0].body) && !/<b>small<\/b>/.test(u.asked[0].body));
-  check("   made room: big at 22 kHz, small kept byte for byte, the factory set after them",
-    now[0].name === "big" && now[0].rate === 22050 && Math.abs(now[0].n - 230000 * 22050 / 32000) < 4 &&
+  check("   made room: big at 16 kHz (22 too long beside the set's 13 since 0.19), small kept byte for byte, the factory set after them",
+    now[0].name === "big" && now[0].rate === 16000 && Math.abs(now[0].n - 230000 * 16000 / 32000) < 4 &&
     now[1].name === "small" && same(now[1].adpcm, was[1].adpcm) && now.slice(2).length === L.NFENT);
 }
 {
@@ -141,6 +180,271 @@ console.log("installer: LOOM-8's sounds into the sample bank");
   const full = new Fake(oldBank([["big", 230000, 32000], ["small", 20000, 16000]]));
   const { st } = await run(full, "cancel");
   check("   \"Cancel\": before returns false (the install stops), nothing sent", st === false && full.sent === 0);
+}
+const WRITES = { 11: "BEGIN", 12: "WRITE", 16: "HDR", 13: "END", 14: "ERASE" };
+const wrote = (dev) => Object.entries(WRITES).map(([c, nm]) => [nm, dev.cmds.filter((x) => x === +c).length]).filter((x) => x[1])
+  .map(([nm, n]) => `${nm} x${n}`).join(", ");
+{ // 8. a bank that can't be read; before and after: what goes wrong then ("none": no LOOM-8 running; null: nothing)
+  const go = async (before, after, img = oldBank([["kick2", 9000, 22050], ["loop", 30000, 16000]]), mid = () => {}) => {
+    const dev = new Fake(img), u = ui("skip");
+    dev.quiet = before === "none";
+    dev.trouble = dev.quiet ? null : before;
+    let st = null, err = null;
+    try {
+      st = await APP.before(dev.midi, u);
+      dev.quiet = false;
+      dev.trouble = after;
+      mid(dev);
+      if (st !== false) await APP.after(dev.midi, u, st);
+    } catch (e) { err = e; }
+    return { dev, u, st, err, was: img };
+  };
+  const TOLD = /^LOOM-8 is installed\. .*couldn't be read.*left as they are.*samples page\.$/;
+  const untouched = (what, { dev, u, st, err, was }) => check(`8. ${what}: nothing is written, nothing asked, and it says why` +
+    (wrote(dev) ? ` (it sent ${wrote(dev)}; now ${L.keptOf(dev.image()).filter((x) => !L.isFactory(x)).length} of the user's samples)` : "") +
+    (err ? ` (${err.message})` : TOLD.test(u.said.at(-1)) ? "" : ` ("${u.said.at(-1)}")`),
+    !err && st !== false && !wrote(dev) && !u.asked.length && TOLD.test(u.said.at(-1)) && same(dev.bank.subarray(0, was.length), was));
+  const KINDS = ["refused", "short", "damaged", "header", "version", "no samples", "length", "info", "count"];
+  const none = await Promise.all(KINDS.map((k) => go("none", k))), both = await Promise.all(KINDS.map((k) => go(k, k)));   // (each its own FM-1)
+  KINDS.forEach((k, i) => untouched(`no LOOM-8 before, a read that fails after (${k})`, none[i]));
+  KINDS.forEach((k, i) => untouched(`a read that fails before and after (${k})`, both[i]));
+  {
+    // LOOM-8 answers when it has started, is away for the read, and is back for the write
+    const r = await go("none", null, undefined, (dev) => {
+      let mine = null, times = 0;
+      Object.defineProperty(dev.input, "onmidimessage", { get: () => mine, set(f) {
+        mine = f;
+        if (f === null && !times++) { dev.quiet = true; setTimeout(() => { dev.quiet = false; }, 2000); }
+      } });
+    });
+    untouched("no LOOM-8 before, and after, away just when it's to be read", r);
+  }
+  for (const [k, what] of [["refused", "a read that fails before"], ["no ping", "a LOOM-8 that answers its name but not its samples before"]]) {
+    const r = await go(k, null, oldBank([["kick2", 9000, 22050]]), (dev) => {
+      dev.count = () => 0;                           // (0.19's windows don't take a fuller bank from 0.18: it says none)
+    });
+    untouched(`${what}, then one that says it has none`, r);
+  }
+  for (const k of ["refused", "header", "damaged"]) {
+    const { dev, u, err, was } = await go(k, null), now = L.keptOf(dev.image()), old = L.keptOf(was);
+    check(`8. a read that fails before (${k}) and works after: the user's samples kept byte for byte, the set added`, !err && dev.sent === 1 &&
+      !u.asked.length && now.length === 2 + L.NFENT && now.slice(0, 2).every((x, i) => x.name === old[i].name && same(x.adpcm, old[i].adpcm)) &&
+      now.slice(2).every(L.isFactory) && u.said.at(-1) === "LOOM-8 is installed, with its sounds.");
+  }
+  for (const b of [null, "none"]) {
+    const { dev, u, err } = await go(b, null, null), now = L.keptOf(dev.image());
+    check(`8. a really empty bank (${b ? "no LOOM-8 before" : "read before"}): gets the set`, !err && dev.sent === 1 && now.length === L.NFENT &&
+      now.every(L.isFactory) && u.said.at(-1) === "LOOM-8 is installed, with its sounds.");
+  }
+}
+{ // 9. readBank
+  const read = async (dev) => {
+    const link = { req: async (cmd, a) => dev.answer(cmd, a), retry: async (cmd, a) => dev.answer(cmd, a) };
+    try { return { img: await L.readBank(link) }; } catch (e) { return { err: e.message }; }
+  };
+  // a LOOM-8's flash: the bank in its windows (dsp/sample.h SMP_REG*: the third only until 0.18), read through them as
+  // samples.c SMP_READ does, refused past the bank
+  const NEW = [[0xC1000, 0x1B000], [0xE5000, 0x17000]], OLD = [...NEW, [0x93000, 0x4000]];
+  class Flash extends Fake {
+    constructor(img, regs) {
+      super(null);
+      this.flash = new Uint8Array(0x100000).fill(0xFF);
+      this.size = regs.reduce((x, r) => x + r[1], 0);
+      this.at = (v) => { for (const [o, n] of regs) { if (v < n) return o + v; v -= n; } return -1; };
+      img.forEach((x, v) => { if (this.at(v) >= 0) this.flash[this.at(v)] = x; });
+      this.bank.set(img.subarray(0, Math.min(img.length, this.bank.length)));   // (count's header)
+    }
+    answer(cmd, a) {
+      if (cmd !== 17) return super.answer(cmd, a);
+      const o = a[1] | a[2] << 7 | a[3] << 14, n = Math.min(a[4] | a[5] << 7, this.size - o);
+      if (o >= this.size) return [0, ...a.slice(1, 4), 1];
+      return [0, ...a.slice(1, 4), 0, ...L.pack7(Uint8Array.from({ length: n }, (_, i) => this.flash[this.at(o + i)]))];
+    }
+  }
+  const lib = (from, to) => { const src = LIB.replace(from, to); if (src === LIB) throw new Error(`the library's line moved: ${from}`); return src; };
+  const three = "const REGIONS = [[0xC1000, 0x1B000], [0xE5000, 0x17000], [0x93000, 0x4000]];";
+  const two = "const REGIONS = [[0xC1000, 0x1B000], [0xE5000, 0x17000]];";
+  const as18 = (src) => new Function(src + "\nreturn { userBank };")().userBank;
+  const v3 = as18(lib(two, three));
+  const v2 = as18(lib(two, three).replace("const BLK = 128, BLK_V2 = 64;", "const BLK = 64, BLK_V2 = 64;").replace("BANK_VER = 3;", "BANK_VER = 2;"));
+  const smp = (name, n, rate = 22050) => ({ name, s: Int16Array.from({ length: n }, rnd), root: 60, loop: null, bars: 0, rate });
+  const big = (last) => [smp("a", 150000), smp("b", 150000), smp("c", last)], small = [smp("a", 20000), smp("b", 9000)];
+  const size = (img) => new DataView(img.buffer, img.byteOffset).getUint32(16, true);
+  for (const [what, img, regs] of [
+    ["0.5 to 0.7: version 2, small", v2(small), OLD],
+    ["0.5 to 0.7: version 2, in all three windows", v2(big(75000)), OLD],
+    ["0.8 to 0.18: version 3, in all three windows", v3(big(100000)), OLD],
+    ["0.8 to 0.18's version 3, small, on 0.19 (its header still says 216 KB)", v3(small), NEW],
+    ["0.5 to 0.7's version 2, small, on 0.19", v2(small), NEW],
+    ["0.19 and later", L.userBank(small), NEW]]) {
+    const { img: got, err } = await read(new Flash(img, regs));
+    check(`9. ${what}: read byte for byte (${Math.round(img.length / 1024)} KB, made for ${size(img) / 1024} KB)${err ? `: ${err}` : ""}`,
+      !!got && same(got, img) && (!what.includes("all three") || img.length > 0x32000) && L.keptOf(got).length === L.parseHeader(img).count);
+  }
+  const none = await read(new Fake(null));
+  check("9. a count of 0: an empty bank (null)", none.img === null);
+  for (const k of ["refused", "short", "damaged", "header", "version", "no samples", "length", "info", "count"]) {
+    const dev = new Fake(L.userBank(small));
+    dev.trouble = k;
+    const { img: got, err } = await read(dev);
+    check(`9. ${k}: an error, never an empty bank${err ? ` ("${err}")` : got === null ? " (null: empty)" : " (taken as good)"}`, !!err && err !== "short read" && /^[A-Z].*\.$/.test(err));
+  }
+}
+{
+  // 0.18's bank: three windows (216 KB), its header made for them; the user's sample and the set, 211 KB in all
+  const src = LIB.replace("const REGIONS = [[0xC1000, 0x1B000], [0xE5000, 0x17000]];",
+                          "const REGIONS = [[0xC1000, 0x1B000], [0xE5000, 0x17000], [0x93000, 0x4000]];");
+  if (src === LIB) throw new Error("0.18's bank: the library's REGIONS line moved");
+  const L18 = new Function(src + "\nreturn { userBank };")();
+  const img = L18.userBank([{ name: "wide", s: Int16Array.from({ length: 190000 }, rnd), root: 60, loop: null, bars: 0,
+    rate: 32000 }, ...L.keptOf(FACTORY)]);
+  const dev = new Fake(img);
+  const { u } = await run(dev, "room");
+  const now = L.keptOf(dev.image()), h = L.parseHeader(dev.bank.subarray(0, L.BANK_HDR));
+  check(`6. 0.18's bank too full for 0.19's (${Math.round(img.length / 1024)} KB): asked, "Make room" offered, naming it`,
+    img.length > L.BANK_SIZE && u.asked.length === 1 && u.asked[0].choices.join() === "room,skip,cancel" &&
+    /0\.19/.test(u.asked[0].body) && /<b>wide<\/b>/.test(u.asked[0].body));
+  check("   made room: wide at 22 kHz, the set after it, the bank made for 200 KB",
+    dev.sent === 1 && now[0].name === "wide" && now[0].rate === 22050 && now.slice(1).length === L.NFENT &&
+    now.slice(1).every(L.isFactory) && new DataView(dev.bank.buffer).getUint32(16, true) === L.BANK_SIZE &&
+    h.dataLen <= L.BANK_SIZE - L.BANK_HDR);
+  const dev2 = new Fake(img);
+  const r2 = await run(dev2, "skip");
+  const now2 = L.keptOf(dev2.image());
+  check("   \"Install without my samples\": the set alone, sent", r2.u.asked.length === 1 && dev2.sent === 1 &&
+    now2.length === L.NFENT && now2.every(L.isFactory));
+}
+{ // 7. slice points of the user's samples (a version 3 bank): kept when the set is added, kept when the sample is made smaller
+  const pts = (n, rate, cuts, name) => ({ name, s: Int16Array.from({ length: n }, rnd), root: 60, loop: null, bars: 0, rate, cuts });
+  const img = L.userBank([pts(20000, 16000, [0, 20000, 40000], "chop"), pts(9000, 22050, null, "plain")]);
+  const dev = new Fake(img);
+  const { u } = await run(dev, "cancel");
+  const now = L.keptOf(dev.image());
+  check("7. slice points: the set added beside them, the points kept (and a sample without none)", u.asked.length === 0 &&
+    now[0].name === "chop" && JSON.stringify(now[0].cuts) === "[0,20000,40000]" && now[1].cuts === null &&
+    same(now[0].adpcm, L.keptOf(img)[0].adpcm) && now.slice(2).length === L.NFENT);
+  const img2 = L.userBank([pts(230000, 32000, [0, 20000, 40000], "bigchop"), pts(20000, 16000, [0, 65536 - 20000], "smallchop")]);
+  const dev2 = new Fake(img2);
+  await run(dev2, "room");
+  const now2 = L.keptOf(dev2.image());
+  check("   made room: the big one at 16 kHz with its points, the small one's points and audio kept byte for byte",
+    now2[0].name === "bigchop" && now2[0].rate === 16000 && JSON.stringify(now2[0].cuts) === "[0,20000,40000]" &&
+    JSON.stringify(now2[1].cuts) === JSON.stringify([0, 65536 - 20000]) && same(now2[1].adpcm, L.keptOf(img2)[1].adpcm) &&
+    now2.slice(2).length === L.NFENT);
+}
+{ // 10. LOOM-8 SD's installer, from a standard LOOM-8: before ends in seconds, the user's samples offered for the card
+  const src = execFileSync(PY, ["-c", `import sys; sys.path.insert(0, "tools"); sys.argv = ["x"]
+import make_pages; sys.stdout.write(make_pages.card_js("install_card.js"))`], { maxBuffer: 1 << 24 }).toString();
+  const CARD = new Function(PORTS + "\n" + src + "\nreturn { before };")();
+  const goOn = (t) => (/runs the standard/.test(t) ? "go" : "skip");   // (the crossing's question: past it)
+  for (const [what, img, asked] of [["an empty bank", null, 1], ["a user sample", oldBank([["mine", 9000, 22050]]), 2]]) {
+    const dev = new Fake(img), u = ui(goOn), t0 = Date.now();
+    const st = await Promise.race([CARD.before(dev.midi, u), new Promise((r) => setTimeout(() => r("timeout"), 20000))]);
+    const ms = Date.now() - t0;
+    check(`10. LOOM-8 SD's installer from a standard LOOM-8, ${what}: its first step ends in ${ms} ms, ${asked} question`,
+      st !== "timeout" && ms < 8000 && u.asked.length === asked && /runs the standard/.test(u.asked[0].title));
+  }
+  {   // cancelled at the crossing's question: nothing is written
+    const u = ui("cancel");
+    const st = await CARD.before(new Fake(null).midi, u);
+    check("10. LOOM-8 SD's installer over the standard build, cancelled at its warning: no install", st === false && u.asked.length === 1);
+  }
+  {   // the standard installer over LOOM-8 SD (its port's name): warned, and cancel stops it
+    const dev = new Fake(null);
+    for (const p of dev.midi.inputs.values()) p.name = "LOOM-8 SD FM-1";
+    const u = ui("cancel");
+    const st = await APP.before(dev.midi, u);
+    check("10. the standard installer over LOOM-8 SD: warned that its open project goes, cancel stops it",
+      st === false && u.asked.length === 1 && /runs LOOM-8 SD/.test(u.asked[0].title) && /project that is\s+open/.test(u.asked[0].body));
+  }
+}
+{ // 11. no m-card in the FM-1: a USB drive filled on the computer instead
+  const { FakeDir } = await import("../../base/tests/fake_drive.mjs");
+  const src = execFileSync(PY, ["-c", `import sys; sys.path.insert(0, "tools"); sys.argv = ["x"]
+import make_pages; sys.stdout.write(make_pages.card_js("install_card.js"))`], { maxBuffer: 1 << 24 }).toString();
+  const CARD = new Function(PORTS + "\n" + src + "\nreturn { after };")();
+  // the site's firmware/factory/: two sounds and their index
+  const snd = { "kick.wav": Uint8Array.from({ length: 3000 }, (_, i) => i & 0xFF), "9hh.csp": Uint8Array.from({ length: 700 }, (_, i) => (i * 3) & 0xFF) };
+  const index = Object.entries(snd).map(([name, d]) => ({ name, size: d.length, crc: L.crc32(d) }));
+  const was = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const n = decodeURIComponent(url.split("/").pop());
+    if (n === "index.json") return { ok: true, json: async () => index };
+    return snd[n] ? { ok: true, arrayBuffer: async () => snd[n].slice().buffer } : { ok: false, status: 404 };
+  };
+  // LOOM-8 SD with no card: every card request (the update framing, fm1files.js) answered 1, "no card"
+  const unpack = (pkt) => { const u = []; let acc = 0, nb = 0; for (let i = 1; i < pkt.length - 1; i++) { acc |= (pkt[i] & 0x7F) << nb; nb += 7; if (nb >= 8) { u.push(acc & 0xFF); acc >>= 8; nb -= 8; } } return u; };
+  const frame = (cmd, body) => { let sm = 0; for (const b of body) sm += b; const m = [0, 0x59, cmd, body.length, 0, 0, ...body, ~sm & 0xFF], out = [0xF0]; let acc = 0, nb = 0;
+    for (const b of m) { acc |= b << nb; nb += 8; while (nb >= 7) { out.push(acc & 0x7F); acc >>= 7; nb -= 7; } } if (nb) out.push(acc & 0x7F); out.push(0xF7); return out; };
+  const noCard = () => {
+    const input = { name: "LOOM-8 card FM-1", state: "connected", open: async () => {}, onmidimessage: null };
+    const output = { name: "LOOM-8 card FM-1", state: "connected", open: async () => {}, send(d) {
+      const u = unpack(d);
+      if (u[0] === 0 && u[1] === 0x59 && u[2] >= 0x70 && u[2] <= 0x76)
+        setTimeout(() => input.onmidimessage && input.onmidimessage({ data: Uint8Array.from(frame(u[2], [1])) }), 0);
+    } };
+    return { inputs: new Map([["i", input]]), outputs: new Map([["o", output]]) };
+  };
+  const drive = new FakeDir("NO NAME");
+  globalThis.showDirectoryPicker = async () => drive;
+  const u = ui("drive");
+  let err = null;
+  try { await CARD.after(noCard(), u, {}); } catch (e) { err = e; }
+  const tree = drive.tree().join();
+  check(`11. no m-card, "Choose the drive": LOOM-8's sounds on the drive (${tree}), USB PORT to host said` + (err ? ` (${err.message})` : ""),
+    !err && u.asked.length === 1 && u.asked[0].choices.join() === "drive,skip" && /no m-card/.test(u.asked[0].body) &&
+    tree === "FM1/FM-1_43/FACTORY/9hh.csp 700,FM1/FM-1_43/FACTORY/kick.wav 3000" && /set USB PORT to host/.test(u.said.at(-1)));
+  const u2 = ui("skip");
+  err = null;
+  try { await CARD.after(noCard(), u2, {}); } catch (e) { err = e; }
+  check(`11. no m-card, "Not now": an error naming the m-card and a USB drive (${err && err.message})`,
+    !!err && /m-card/.test(err.message) && /USB drive/.test(err.message));
+  // 12. a card in the m-card: asked first; "Choose a USB drive…": the drive filled, not the card
+  const withCard = () => {
+    const input = { name: "LOOM-8 card FM-1", state: "connected", open: async () => {}, onmidimessage: null };
+    const output = { name: "LOOM-8 card FM-1", state: "connected", open: async () => {}, send(d) {
+      const u = unpack(d);
+      if (u[0] === 0 && u[1] === 0x59 && u[2] >= 0x70 && u[2] <= 0x76)   // (LIST: an empty root; the rest: never asked)
+        setTimeout(() => input.onmidimessage && input.onmidimessage({ data: Uint8Array.from(frame(u[2], u[2] === 0x70 ? [0, 0xFF, 0xFF] : [3])) }), 0);
+    } };
+    return { inputs: new Map([["i", input]]), outputs: new Map([["o", output]]) };
+  };
+  const drive2 = new FakeDir("NO NAME");
+  globalThis.showDirectoryPicker = async () => drive2;
+  const u3 = ui("drive");
+  err = null;
+  try { await CARD.after(withCard(), u3, {}); } catch (e) { err = e; }
+  const tree2 = drive2.tree().join();
+  check(`12. a card in the m-card, "Choose a USB drive": asked once (${u3.asked.map((q) => q.choices.join()).join(" / ")}), the drive filled (${tree2})` + (err ? ` (${err.message})` : ""),
+    !err && u3.asked.length === 1 && u3.asked[0].choices.join() === "mcard,drive" && /m-card/.test(u3.asked[0].body) &&
+    tree2 === "FM1/FM-1_43/FACTORY/9hh.csp 700,FM1/FM-1_43/FACTORY/kick.wav 3000" && /CARD to USB drive/.test(u3.said.at(-1)));
+  delete globalThis.showDirectoryPicker;
+  // 13. the Sampler onto the card (app/web/sampler_app.js): its folder made and filled; there already: nothing written;
+  // a newer one stays; one damaged on the way, or not on the site: nothing on the card
+  const { addSampler, SAMPLER_CARD, DriveFiles } = new Function(PORTS + "\n" + src + "\nreturn { addSampler, SAMPLER_CARD, DriveFiles };")();
+  const app = { "BOOT.APP": Uint8Array.from({ length: 5000 }, (_, i) => (i * 7) & 0xFF), "META.TXT": new TextEncoder().encode("name=Sampler\nversion=0.9\n") };
+  const site = (damaged) => async (url) => {
+    const n = url.split("/").pop();
+    if (n === "index.json") return { ok: true, json: async () => Object.entries(app).map(([name, d]) => ({ name, size: d.length, crc: L.crc32(d) })) };
+    const d = app[n].slice(); if (damaged) d[0] ^= 1;
+    return { ok: true, arrayBuffer: async () => d.buffer };
+  };
+  globalThis.fetch = site(false);
+  const root = new FakeDir("CARD"), smp = new DriveFiles(root), at = "MBOOT/APPS/SAMPLER/";
+  const first = await addSampler(smp, "x/"), again = await addSampler(smp, "x/"), t13 = root.tree().join();
+  check(`13. the Sampler copied, then there (${first}, ${again}: ${t13})`,
+    first === "copied" && again === "there" && t13 === `${at}BOOT.APP 5000,${at}META.TXT ${app["META.TXT"].length}`);
+  await smp.write(SAMPLER_CARD + "/META.TXT", new TextEncoder().encode("name=Sampler\nversion=0.10\n"));
+  await smp.write(SAMPLER_CARD + "/BOOT.APP", new Uint8Array(9));
+  check("13. a newer Sampler on the card (0.10 over 0.9) stays", await addSampler(smp, "x/") === "newer" && /BOOT.APP 9,/.test(root.tree().join()));
+  await smp.write(SAMPLER_CARD + "/META.TXT", new TextEncoder().encode("name=Sampler\nversion=0.8\n"));
+  check("13. an older one replaced", await addSampler(smp, "x/") === "copied" && root.tree().join() === t13);
+  globalThis.fetch = site(true);
+  const blank = new FakeDir("CARD");
+  err = null;
+  try { await addSampler(new DriveFiles(blank), "x/"); } catch (e) { err = e; }
+  check(`13. damaged on the way: an error, nothing on the card (${err && err.message})`, !!err && /damaged/.test(err.message) && !blank.tree().length);
+  globalThis.fetch = was;
 }
 console.log(bad ? "INSTALL WEB FAILED" : "install web: the factory set added as the installer adds it");
 process.exit(bad ? 1 : 0);

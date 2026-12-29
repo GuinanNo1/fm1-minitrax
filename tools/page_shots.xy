@@ -1,0 +1,25 @@
+# the web page's pictures (tools/make_pages.py), with the demo pack loaded (@: the folder it is in)
+samples @/bank.bin
+restore out:demo.bak
+wait 500
+tap SEL
+wait 1500
+tap HOME
+wait 200
+tap PLAY
+wait 9200
+goto Scenes
+wait 100
+shot scenes.png
+goto Projects
+wait 200
+shot projects.png
+goto Track
+wait 200
+shot track.png
+goto Mixer
+wait 200
+shot mixer.png
+goto Master_FX
+wait 200
+shot masterfx.png

@@ -1,33 +1,56 @@
 # LOOM-8's build settings (fm1-base's tools/build.py: ./build.sh)
-name = "minitrax"                # the build's files: loom.fwsc, loom-X.Y.fwsc, loom_host (APP_NAME, LOOM-8, is in app.h)
+name = "minitrax"                # the build's files: minitrax.fwsc, minitrax-X.Y.fwsc, minitrax_host (APP_NAME is in app.h)
+conf_gen = "../tools/card_conf.py"   # the SD version's changes (./build.sh --card: LOOM_CARD=1; none otherwise)
 id_prefix = "FM-1_13"          # package identity: dev FM-1_1000, releases FM-1_10XXYYZZ (every single digit was taken)
 usb_manufacturer = "MiniTraxFM"
 usb_product = "MiniTraxFM FM-1"
+usb_serial = true              # a serial from the chip ID and the USB audio options: Windows sees it as its own device
 ble = true                     # Bluetooth MIDI with a computer
 ble_stack = "own"              # Optimist's own stack (fm1-base bt/), no JieLi library
 ble_pairing = true
 ble_central = true
 ble_diag = false               # the link layer's diagnostics left out (~2.4 KB of RAM): the room for audio_ahead
-bt_audio = true
+bt_audio = false               # MiniTraxFM: no Bluetooth headphones, 32 KB of RAM (app/bt.c BT_AUDIO). LOOM-8 has true, with
+                               # bt_audio_jobs = true and bt_audio_buffer = 12
+midi_stamp = true              # MIDI in from USB and the jack timed where it lands: played a block later, on time (miditime.h)
 usb_audio_in = true            # the master output recordable over USB (Setup's USB AUDIO: follows the knob, or full)
 usb_audio_first = true         # the audio streaming interface listed first (macOS shows the audio device: felucca-bsp #10)
 usb_audio_out = false
 usb_audio_channels = 10        # the master on 1 and 2, tracks 1..8 on 3..10 (each at its level, before its pan: engine.c TRK_TAP); 44.1 kHz
-usb_host = true                # the USB port as a MIDI host (Setup's USB PORT): a controller or a synth, through a powered hub
-mirror = true                  # the screen and the panel on a computer over USB (base/web/mirror, tools/fm1_mirror.py)
+usb_host = true                # the USB port as a MIDI host (SETTINGS' USB PORT): on again since 2026-12-23, copex freed its flash (off 0.19 to 0.42)
+app_end = 0x97000              # the app area to 0x97000 (fm1-base's bigger slot): 16 KB more, what was PLAT_XDATA0, the sample bank's
+                               # third window until 0.19 (the bank 200 KB since: dsp/sample.h); the projects, presets and resources stay
+mirror = true                  # the screen and the panel on a computer over USB: on again in 0.9 (about 15.7 KB of RAM), for the web page's Mirror
 backup = true                  # projects and presets over USB (base/tools/fm1_backup.py); the page adds the samples (app/web/backup/extras.js)
-backup_ext = "mtx"             # the backup page's files: NAME.loom8
-backup_holds = "the three projects, the user presets and the samples"
+backup_ext = "mtxpack"             # the backup page's files: NAME.loom8
+backup_holds = "the projects (up to eight), the user presets and the samples"
+emu = ["backup", "data", "midi"]   # load a converted pack, its data kept, USB MIDI; the emulator's Save backup and Load backup (base/web/emu/parts/backup.js): the export page takes its file
 words = "words.tsv"
-boot_pack = true               # .ram_text and .data LZMA-packed in the image, unpacked at boot (Melodee's: ~9 KB of flash)
-pool_spare = 1984              # the SRAM's margin (fm1-base insists on 8 KB): spent on mirroring (2026-11-05), the 10-channel USB audio (11-06) and 64 B to fm1-base 7337375 (11-19)
+boot_pack = "upkr"             # .ram_text and .data packed with upkr -9 -p 2, unpacked and CRC-checked at boot
+pool_spare = 1520              # the SRAM's margin (fm1-base insists on 8 KB): spent on mirroring (2026-11-05), the 10-channel USB audio (11-06), 64 B to fm1-base 7337375 (11-19), 320 B to the patterns' page lists (format 37) and 8 B to the undo's held pages (2026-12-04), 136 B to MIDI in on time, the held step's title and the drums' own lengths (2026-12-13)
 ram_layout = "packed"            # one SRAM budget (the RAM code's unused 12 KB): the USB audio input's 10-channel ring
 audio_ahead = true             # each half rendered aside a block ahead (fm1-base FM1B_AUDIO_AHEAD): a render may take two halves
                                # without a dropout (a busy song with the ten USB channels and a clock in), for 5.8 ms more latency; 2 KiB of RAM
-emu = ["backup", "data", "midi"]   # the browser emulator: Load a converted pack (projects and samples), its data kept, USB MIDI
+cache_ram_ways = 6             # 24 KB of the data cache as RAM (felucca-bsp's fm1_cache_ram.h): what only the first core reads (app.h
+                               # LOOM_CR: the project, the sequencer, the object buffer, the undo, the SEL list); the flash's data keeps
+                               # 2 of 8 ways (2026-12-22, the FM-1's load the same with 2, 4 and 6 ways as RAM, 7 cost up to 3 points)
 cpu2 = true                    # the second core: fm1-base's (felucca-bsp's chip/fm1_cpu1.h, Melodee's), plat_cpu2_*
+main_stack = 12288              # the main loop's stack (24,320 by default): its static worst 9,068 B (stack_check = true with the
+                               # stack_bounds below: voice_samples > eng_run > bass303_render > drive_soft), 3.2 KB over it (the
+                               # build's own margin wants 11,335); the 12 KB back to the SRAM, the effects' pool (2026-11-25)
+                               # On the FM-1 (perf_read.py --stacks, 2026-11-25: boot, every button's pages, SELECT through them,
+                               # SEL lists, help cards, playing): 8,884 B used (3,404 never), the interrupts 2,680 of 7,936 (the
+                               # static 8,156 a false path through drive_rat > blt_fill), the second core 936 of 2,816
+stack_bounds = ["action_run=2"]  # (ui.c: A_CLEAR runs A_CLEAR_NOTES / LOCKS / BOTH, once)
+toolchain = "open"             # the open pi32v2 LLVM (github.com/jvitkauskas/pi32v2-llvm, ~/.pi32v2-llvm/current;
+                               # fm1-base build.py): on the FM-1 the techno song 6 % less load than JieLi's and the image
+                               # 18 KB smaller (2026-11-26); a soak before a release
+crash_history = true           # (the stacks painted at the start: perf_read.py --stacks reads their room; the crash records kept in flash)
+cpu2_stack = 4096              # its job stack (2,816 by default): tulle's grains read a block at a time (2026-11-23: a fault on it)
 # the DSP and the sequencer at -O2, apart (as LOOM-8's own build had them); bench.c: the profiler, empty unless XY_BENCH=1
-o2 = ["dsp/synth.c", "dsp/drumline.c", "dsp/digisophie.c", "dsp/sample.c", "dsp/fx.c", "dsp/bass303.c", "dsp/d909.c", "dsp/bench.c", "seq/pattern.c", "seq/seq.c"]
+o2 = ["dsp/synth.c", "dsp/circuit.c", "dsp/drumline.c", "dsp/sample.c", "dsp/fx.c", "dsp/efx.c", "dsp/bench.c", "seq/pattern.c", "seq/seq.c"]
+# sequencer at -Os (same as tools/card_conf.py: 2.4 KB saved, 5.3% vs 5.5% render budget on FM-1)
+os = ["seq/pattern.c", "seq/seq.c"]
 unity_opt = "z"                                   # the UI and the platform at -Oz (11 KB; the DSP and the sequencer stay -O2)
 # the code that never runs per sample built for size (LLVM's minsize: Melodee's idea; tools/size_fns.py)
 ir_pass = "../tools/size_fns.py"
@@ -35,22 +58,23 @@ ir_pass = "../tools/size_fns.py"
 gen = ["../tools/gen_font.py {gen}/loom_font.h", "../tools/gen_wavetables.py {gen}/wavetables.h",
        "../tools/gen_samples.py {gen}/samples.h", "../tools/gen_build.py {gen}/loom_build.h",
        "../tools/gen_presets.py {gen}/presets.h", "../tools/gen_kits.py {gen}/kits.h",
-       "../tools/gen_res.py {gen}/res.bin"]
-# the resource region (tools/gen_res.py: the 909 cymbals' samples, 71 KB, and the large type faces, 16 KB), written
-# after an update (fm1-base device/res.c: app.h APP_RES_BASE, the 88 KB the projects' pool freed)
+       "../tools/gen_cards.py {gen}/cards.h", "../tools/gen_res.py {gen}/res.bin"]
+# the resource region (tools/gen_res.py: jacquard's wavetables, 9 KB, and the biggest
+# letters, 6.4 KB; large type is drawn from them), written after an update (fm1-base device/res.c: app.h
+# APP_RES_BASE, the 88 KB the projects' pool freed)
 resources = "{gen}/res.bin"
-resources_what = "the 909 cymbals and the large type"   # (the installer's words: "Writing the 909 cymbals and ...")
-resources_what_ja = "909 のシンバルと大きな文字"
+resources_what = "the large type"   # (the installer's words: "Writing the large type ...")
+resources_what_ja = "大きな文字"
 # the site
 tagline = "a pocket groovebox"
 repo = "https://github.com/charlesvestal/fm1-loom"
-licence = "GPL-3.0-only"        # (the acid engine, dsp/bass303.c: the firmware as a whole; most files MPL-2.0: LICENSING.md)
-credits = "Built on fm1-base and felucca-bsp, from Felucca by Leo Kuroshita (Hügelton Instruments). Supersaw (brocade): after NuSaw (MIT). Cane, voile and gingham: Mutable Instruments Braids by Emilie Gillet (MIT). Acid: X0X's 303, from Open303 by Robin Schmidt (MIT), with jc303's Devilfish ranges by midilab and dm-Rat's RAT drive by Dave Mollen (GPL-3.0). Reverb: the plate after 9W9 by athousanddetails (with permission), the PlayStation modes PSXVerb (MIT). The 909 kick, snare and clap: renders of 9W9 by athousanddetails (with permission); the 909 models: 9W9's circuits (GPL-3.0); the hat and the 909 cymbals: ER-99's samples by Matthew Cieplak, through 9W9 (GPL-3.0). The x drums: after MACHINEDRUM by Omodaka9375 (MIT); sophie: Sophie by Matt Estela (MIT); clang: digisophie (MIT). USB MIDI host: Melodee's, by Adrien Tibi and Kerem Kilic (MPL-2.0). Bluetooth: Optimist's stack by Henri David (MPL-2.0), with Android's SBC encoder (Apache-2.0), micro-ecc by Kenneth MacKay (BSD-2-Clause) and the radio's set-up after JieLi's AC79 SDK (Apache-2.0). Fonts: Barlow, Terminus (SIL OFL 1.1)."
+licence = "MPL-2.0"             # (MiniTraxFM: LOOM-8's GPL-3.0 parts, the acid engine and the 909 models, left out; LICENSING.md)
+credits = "Built on fm1-base and felucca-bsp, from Felucca by Leo Kuroshita (Hügelton Instruments). Knit's unison (the supersaw): after NuSaw (MIT). Tartan: Chordism (schwung-chordism, MIT). Circuit: RosettaGM's TracksDECK, after circuit-tracks-tools by Namir Sayed-Ahmad Baraza (MIT). The gate: Open-XY's Trance Gate (MIT). Cane and voile: Mutable Instruments Braids by Emilie Gillet (MIT). Acid: X0X's 303, from Open303 by Robin Schmidt (MIT), with jc303's Devilfish ranges by midilab and dm-Rat's RAT drive by Dave Mollen (GPL-3.0). Reverb: the plate after 9W9 by athousanddetails (with permission), the PlayStation modes PSXVerb (MIT). The 909 kick, snare and clap: renders of 9W9 by athousanddetails (with permission); the 909 models: 9W9's circuits (GPL-3.0); the hat and the 909 cymbals: ER-99's samples by Matthew Cieplak, through 9W9 (GPL-3.0). The x drums: after MACHINEDRUM by Omodaka9375 (MIT); sophie: Sophie by Matt Estela (MIT); clang: digisophie (MIT). Bluetooth: Optimist's stack by Henri David (MPL-2.0), with Android's SBC encoder (Apache-2.0), micro-ecc by Kenneth MacKay (BSD-2-Clause) and the radio's set-up after JieLi's AC79 SDK (Apache-2.0). The singing bowl: hollandm on Freesound (CC0). Fonts: Barlow, Terminus (SIL OFL 1.1)."
 
 # firmware.json, for firmware hubs (fm1-base docs/FIRMWARE-JSON.md)
 author = "Charles Vestal"
-description = "LOOM-8 turns the M-VAVE FM-1 into a pocket groovebox. Eight tracks play on eleven engines (seven synths, a sample player, a break slicer, a drum kit and MIDI out), with a 64-step sequencer, step tricks and parameter locks. Weave two patterns into a third, let the conductor move the song through a progression, and play throws while it runs. Two send effects, a mixer, scenes and a song round it out. MIDI goes over USB, Bluetooth and the TRS jack, and a USB keyboard or synth plugs in through a powered hub."
+description = "LOOM-8 turns the M-VAVE FM-1 into a pocket groovebox. Eight tracks play on fourteen engines (nine synths, a sample player, a break slicer, a granular engine, a drum kit and MIDI out), with a sequencer of up to 256 steps, step tricks and parameter locks. Weave two patterns into a third, let the conductor move the song through a progression, and play throws while it runs. Two send effects, a mixer, scenes and a song round it out. MIDI goes over USB, Bluetooth and the TRS jack, and a USB keyboard or synth plugs in through a powered hub."
 tags = ["groovebox", "drum-machine", "sequencer", "synth", "sampler", "midi"]
 install = "https://charlesvestal.github.io/fm1-loom/install/"
 site = "https://charlesvestal.github.io/fm1-loom/"
-screenshot = "docs/img/screen-card.png"
+screenshot = "docs/img/screen-beat-playing.png"

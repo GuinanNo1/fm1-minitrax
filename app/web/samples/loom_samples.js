@@ -6,21 +6,83 @@
 //
 // Keep the order of operations of sampleio.py when touching these.
 
+// finding FM-1s on Web MIDI (seekLink): fm1-base's, which the pages inline before this file
+import { livePorts, pairs, usualName, askAll } from "../../../base/web/fm1ports.js";
+
 export const RATES = [11025, 16000, 22050, 32000];
 export const AUTO = [22050, 16000, 11025];
 export const BLK = 128, BLK_V2 = 64;          // a checkpoint every BLK samples: version 3 banks (0.8); 64 in version 2
-export const REGIONS = [[0xC1000, 0x1B000], [0xE5000, 0x17000], [0x93000, 0x4000]];
-const XDATA = [1, 2], REC_MARK = 0xF06;
+export const REGIONS = [[0xC1000, 0x1B000], [0xE5000, 0x17000], [0xB9000, 0x8000]];   // (the third since the packs of eight songs)
+const XDATA = [1], REC_MARK = 0xF06;
 export const BANK_SIZE = REGIONS.reduce((a, r) => a + r[1], 0);
 export const BANK_HDR = 2048, BANK_MAX_DATA = BANK_SIZE - BANK_HDR, BANK_N = 32, BANK_VER = 3;
 // since 0.8 the factory set (the kits' drums, the instruments, the sweep, the vinyl) lives in the bank too: 12 entries
 // marked E_FACTORY (an entry's flags, byte 33), which its factory rows play and which are no user slots (sample.h)
-export const NFENT = 12, NENT = BANK_N + NFENT, E_FACTORY = 0x01;
+export const NFENT = 13, NENT = BANK_N + NFENT, E_FACTORY = 0x01;
+// a wavetable (E_WT, sample.h SMP_E_WT): raw int8 frames of WT_N, no checkpoints; jacquard's user tables, one of the
+// 32 user entries (sampleio.py wavetable_of makes them; a bank read back keeps them as they are)
+export const E_WT = 0x02, WT_N = 128, WT_RATE = 22050;   // (its rate field: sampleio.py RATE, unread)
+export const isWt = (smp) => !!((smp.flags || 0) & E_WT);
 export const ENT0 = 64, ENT = 40, BANK_MAGIC = 0x504D534C, NAME_LEN = 12, BARS_MAX = 16;
 export const LOOP_ROOT = 53;                  // a loop's slice 1: F3, the lowest key
 export const HDR_USED = ENT0 + NENT * ENT;    // the header's bytes the FM-1 keeps (1824)
 export const PART = 320, NPART = Math.ceil(HDR_USED / PART);
 export const READ_MAX = 224;                  // samples.c SB_READ_MAX
+
+// a sample's own slice points (dsp/sample.h smp_cut_at; tools/sampleio.py): `cuts`, each slice's start as a whole
+// fraction of the length (of 65536), the first 0, or null for none. Byte 35 of its entry says how many (2..CUT_MAX)
+// and the starts, u16 little-endian and zeros to 4 bytes (cutBytes), lie right before its checkpoints, in their window.
+// A slice is at least CUT_MIN samples at the rate it is stored at. The page's editing rules follow: each returns new
+// points and never changes the array it is given (null: none; addCut and evenCuts: "can't", the argument kept by
+// the caller); what they return is always valid for a sample of n samples
+export const CUT_MAX = 32, CUT_MIN = 64;
+export class CutsError extends Error { constructor(name, t) { super(`${name}: ${t}`); this.sample = name; } }
+export const cutBytes = (k) => (2 * k + 3) & ~3;
+// the start of a slice in samples: the firmware's 32-bit floor((n >> 16) * f + (((n & 65535) * f) >> 16)) is
+// floor(f * n / 65536); f * n < 2^53 and the division by 2^16 is exact, so the floor here is the same
+export const cutAt = (f, n) => Math.floor(f * n / 65536);
+export function cutsValid(cuts, n) {
+  if (!cuts || !cuts.length) return true;
+  if (!Array.isArray(cuts) || cuts.length < 2 || cuts.length > CUT_MAX || cuts[0] !== 0) return false;
+  return cuts.every((f, k) => Number.isInteger(f) && f >= 0 && f < 65536 &&
+    (k + 1 < cuts.length ? cutAt(cuts[k + 1], n) : n) - cutAt(f, n) >= CUT_MIN);
+}
+export function evenCuts(count, n) {                  // the points of 4, 8, 16, 32 even slices, null if one would be too short
+  const c = Array.from({ length: count }, (_, k) => Math.floor(k * 65536 / count));
+  return cutsValid(c, n) ? c : null;
+}
+export function addCut(cuts, f, n) {                  // a point at f (rounded): null if it can't be there
+  if (!Number.isFinite(f)) return null;
+  const old = cuts && cuts.length ? cuts : [0];
+  const c = [...new Set([...old, Math.round(f)])].sort((a, b) => a - b);
+  return c.length > old.length && cutsValid(c, n) ? c : null;
+}
+export function cutRange(cuts, k, n) {                // the least and the most point k (not the first) of valid points can be
+  const gap = Math.ceil((CUT_MIN + 1) * 65536 / n);   // (a whole sample more than the least: the floors cannot close it)
+  return [Math.min(cuts[k], cuts[k - 1] + gap),       // (its present place always among them: it never jumps away)
+    Math.max(cuts[k], (k + 1 < cuts.length ? cuts[k + 1] : 65536) - gap)];
+}
+export function moveCut(cuts, k, f, n) {              // point k (not the first) to f, stopped at its neighbours (cutRange)
+  if (!cuts || !Number.isInteger(k) || k < 1 || k >= cuts.length) return cuts;
+  const [lo, hi] = cutRange(cuts, k, n);
+  const c = [...cuts];
+  c[k] = Math.max(lo, Math.min(hi, Math.round(f)));
+  return cutsValid(c, n) ? c : cuts;
+}
+export function removeCut(cuts, k) {                  // point k (not the first) away; the last movable one leaves none
+  if (!cuts || !Number.isInteger(k) || k < 1 || k >= cuts.length) return cuts;
+  return cuts.length > 2 ? cuts.filter((_, i) => i !== k) : null;
+}
+// the samples resample() makes of n at sr for the rate to: ceil((n - 1) * to / sr); a sample shorter than its low-pass
+// kernel comes out as long as the kernel (numpy.convolve "same": convolveSame) (sampleio.resampled_length)
+export function resampledLength(n, sr, to) {
+  if (sr === to) return n;
+  if (n <= 1) return 0;
+  const len = to < sr ? Math.max(n, 2 * Math.ceil(8.0 / (0.45 * to / sr)) + 1) : n;
+  return Math.ceil((len - 1) * to / sr);
+}
+// a kept sample's points are still valid once it is stored at a lower rate (makeRoom leaves it alone if not)
+export const canShrink = (it, rate) => cutsValid(it.cuts, resampledLength(it.n, it.rate, rate));
 
 // IMA ADPCM's step sizes and index changes: the standard's tables (IMA Digital Audio Focus and Technical Working
 // Groups, "Recommended Practices for Enhancing Digital Audio Compatibility in Multimedia Systems", 1992)
@@ -44,6 +106,45 @@ function imaNext(pred, idx, code) {
   for (const [bit, shift] of IMA_BITS) if (code & bit) d += step >> shift;
   pred = Math.max(-32768, Math.min(32767, code & 8 ? pred - d : pred + d));
   return [pred, Math.max(0, Math.min(88, idx + IMA_IDX[code & 7]))];
+}
+
+// ---- a WAV as a wavetable for jacquard (sampleio.wavetable_of, the same bytes): its frames (a 'clm ' chunk's size,
+// "<!>2048" as Serum and Vital write it; else 2048 when the length is a multiple; else the whole file one cycle), as
+// many as frames picked evenly across them (all, when fewer), each band-limited to WT_N samples (harmonics 1..63), the
+// table's peak at full scale -> Uint8Array of int8 (frames x WT_N; a single cycle twice)
+const roundEven = (x) => (Math.abs(x % 1) === 0.5 ? 2 * Math.round(x / 2) : Math.round(x));   // (Python's round)
+export function wavetableOf(buf, frames = 16) {
+  const b = new Uint8Array(buf.buffer || buf, buf.byteOffset || 0, buf.byteLength);
+  let size = 0;
+  for (let i = 12; i + 8 <= b.length; ) {         // (the chunks: 'clm ' says the frame size)
+    const id = String.fromCharCode(b[i], b[i + 1], b[i + 2], b[i + 3]), n = b[i + 4] | b[i + 5] << 8 | b[i + 6] << 16 | b[i + 7] << 24;
+    if (id === "clm ") {
+      const m = /<!>(\d+)/.exec(String.fromCharCode(...b.subarray(i + 8, i + 8 + Math.min(n, 64))));
+      if (m) size = +m[1];
+      break;
+    }
+    i += 8 + n + (n & 1);
+  }
+  const x = readWav(buf).x;
+  if (!size) size = x.length >= 2048 && x.length % 2048 === 0 ? 2048 : x.length;
+  const m = Math.floor(x.length / size);
+  if (m < 1) throw new Error(`shorter than a frame of ${size}`);
+  const pick = m <= frames ? [...Array(m).keys()] : [...Array(frames).keys()].map((k) => roundEven(k * (m - 1) / (frames - 1)));
+  const out = pick.map((j) => {
+    const f = x.slice(j * size, (j + 1) * size), y = new Float64Array(WT_N);
+    for (let k = 1; k < WT_N / 2; k++) {
+      let re = 0, im = 0;
+      for (let t = 0; t < size; t++) { const a = 2 * Math.PI * k * t / size; re += f[t] * Math.cos(a); im -= f[t] * Math.sin(a); }
+      for (let n = 0; n < WT_N; n++) { const a = 2 * Math.PI * k * n / WT_N; y[n] += 2 / size * (re * Math.cos(a) - im * Math.sin(a)); }
+    }
+    return y;
+  });
+  if (out.length === 1) out.push(out[0]);
+  const peak = Math.max(...out.map((y) => Math.max(...y.map(Math.abs))));
+  if (!(peak > 0)) throw new Error("silent");
+  const r = new Int8Array(out.length * WT_N);
+  out.forEach((y, f) => y.forEach((v, n) => { r[f * WT_N + n] = roundEven(v / peak * 127); }));
+  return new Uint8Array(r.buffer);
 }
 
 // ---- WAV in (sampleio.read_any_wav): -> {rate, x: mono floats, loop: [start, end] or null}
@@ -197,7 +298,7 @@ export function imaDecode(b, n) {
   return out;
 }
 
-export function sampleBytes(n) { return Math.ceil(n / BLK) * 4 + Math.floor((Math.floor((n + 1) / 2) + 3) / 4) * 4; }
+export function sampleBytes(n, ncut = 0) { return cutBytes(ncut) + Math.ceil(n / BLK) * 4 + Math.floor((Math.floor((n + 1) / 2) + 3) / 4) * 4; }
 export function bytesPerSecond(rate) { return rate * (0.5 + 4.0 / BLK); }
 
 // a file's samples at a rate, ready for the bank (loom_samples.at_rate): {s: Int16Array, loop}
@@ -272,12 +373,22 @@ export function crc32(b) {                        // zlib.crc32
 
 // a sample for the bank: {name, n, root, loop: [ls, le] or null, bars, rate} and either s (Int16Array: encoded here)
 // or ckb + adpcm (as stored: a sample read back, kept as it is)
-function blobOf(smp) {
+function audioOf(smp) {
   if (smp.adpcm) return [smp.ckb, smp.adpcm];
   const { adpcm, ck } = imaEncode(smp.s);
   const ckb = new Uint8Array(ck.length * 4), dv = new DataView(ckb.buffer);
   ck.forEach((c, i) => dv.setUint32(i * 4, c, true));
   return [ckb, adpcm];
+}
+// the first part of the blob is what comes first in the bank: the slice starts (if any), then the checkpoints
+function blobOf(smp) {
+  if (isWt(smp)) return [new Uint8Array(0), smp.adpcm];   // (a wavetable: its frames as they are, no points)
+  const [ckb, adpb] = audioOf(smp);
+  if (!smp.cuts || !smp.cuts.length) return [ckb, adpb];
+  const tb = cutBytes(smp.cuts.length), b = new Uint8Array(tb + ckb.length);
+  smp.cuts.forEach((f, k) => { b[2 * k] = f & 255; b[2 * k + 1] = f >> 8; });
+  b.set(ckb, tb);
+  return [b, adpb];
 }
 
 // sampleio.user_bank: -> the bank's image (header + data, without the padding to BANK_SIZE); throws "too long ..."
@@ -288,16 +399,24 @@ export function userBank(samples) {
     throw new Error(`1..${BANK_N} samples in the bank (and the factory set's ${NFENT})`);
   const blobs = [], meta = [];
   for (const smp of samples) {
+    if (isWt(smp)) {                              // (a wavetable: kept as it is, its frames' bytes)
+      blobs.push(blobOf(smp));
+      meta.push({ nm: cleanName(smp.name), n: smp.adpcm.length, ls: 0, le: 0, root: 60, flags: smp.flags, bars: 0,
+        rate: WT_RATE, ncut: 0 });
+      continue;
+    }
     const n = smp.adpcm ? smp.n : smp.s.length;
     if (!(smp.bars >= 0 && smp.bars <= BARS_MAX)) throw new Error(`${smp.name}: ${smp.bars} bars (0..${BARS_MAX})`);
     if (!(smp.rate >= 4000 && smp.rate <= 48000)) throw new Error(`${smp.name}: ${smp.rate} Hz (4000..48000)`);
     if (!n) throw new Error(`${smp.name}: no audio`);
+    if (!cutsValid(smp.cuts, n))
+      throw new CutsError(smp.name, `a slice is too short at this quality, or its slice points aren't valid (2..${CUT_MAX} slices, the first at 0, each at least ${CUT_MIN} samples)`);
     blobs.push(blobOf(smp));
     let [ls, le] = smp.loop || [0, 0];
     le = Math.min(le, n);
     if (le <= ls) ls = le = 0;
     meta.push({ nm: cleanName(smp.name), n, ls, le, root: Math.max(0, Math.min(127, smp.root)), flags: smp.flags || 0,
-      bars: smp.bars, rate: smp.rate });
+      bars: smp.bars, rate: smp.rate, ncut: smp.cuts && smp.cuts.length ? smp.cuts.length : 0 });
   }
   const pad = new Array(blobs.length).fill(0);
   let where, end, img = null;
@@ -331,13 +450,14 @@ export function userBank(samples) {
     const o = ENT0 + k * ENT;
     for (let i = 0; i < m.nm.length; i++) hdr[o + i] = m.nm.charCodeAt(i);
     v.setUint32(o + 12, where[k][1], true);         // the ADPCM, then the checkpoints
-    v.setUint32(o + 16, where[k][0], true);
+    v.setUint32(o + 16, where[k][0] + (m.ncut ? cutBytes(m.ncut) : 0), true);   // (the checkpoints, after the starts)
     v.setUint32(o + 20, m.n, true);
     v.setUint32(o + 24, m.ls, true);
     v.setUint32(o + 28, m.le, true);
     hdr[o + 32] = m.root;
     hdr[o + 33] = m.flags;
     hdr[o + 34] = m.bars;
+    hdr[o + 35] = m.ncut;
     v.setUint16(o + 36, m.rate, true);
   });
   const out = new Uint8Array(BANK_HDR + data.length);
@@ -359,7 +479,7 @@ export function parseHeader(hdr) {
     for (let i = 0; i < NAME_LEN && hdr[o + i]; i++) name += String.fromCharCode(hdr[o + i]);
     out.push({ name, adpOff: v.getUint32(o + 12, true), ckOff: v.getUint32(o + 16, true), n: v.getUint32(o + 20, true),
       ls: v.getUint32(o + 24, true), le: v.getUint32(o + 28, true), root: hdr[o + 32], flags: hdr[o + 33],
-      bars: hdr[o + 34], rate: v.getUint16(o + 36, true) });
+      bars: hdr[o + 34], ncut: hdr[o + 35], rate: v.getUint16(o + 36, true) });
   }
   return { count, ver, dataLen: v.getUint32(8, true), crc: v.getUint32(12, true), entries: out };
 }
@@ -404,21 +524,21 @@ export function build(items, rate = null, cache = new Map()) {
   if (items.length < 1 || own > BANK_N) throw new Error(`1..${BANK_N} samples in the bank`);
   const tries = rate ? [rate] : AUTO;
   for (const r of tries) {
-    const est = items.reduce((a, it) => a + sampleBytes(it.adpcm ? it.n : it.s ? it.s.length : lengthAt(it.x.length, it.sr, it.rate || r)), 0);
+    const est = items.reduce((a, it) => a + (isWt(it) ? it.adpcm.length : sampleBytes(it.adpcm ? it.n : it.s ? it.s.length : lengthAt(it.x.length, it.sr, it.rate || r), it.cuts ? it.cuts.length : 0)), 0);
     if (est > BANK_MAX_DATA) continue;
     const smps = items.map((it) => {
-      if (it.adpcm || it.s) return it;            // (kept as stored; or already at its rate: makeRoom's)
+      if (it.adpcm || it.s) return it;            // (kept as stored, a wavetable too; or already at its rate)
       const rr = it.rate || r, key = rr;
       let c = cache.get(it);
       if (!c) cache.set(it, c = new Map());
       if (!c.has(key)) c.set(key, atRate(it.x, it.sr, it.loop, rr));
       const { s, loop } = c.get(key);
-      return { name: it.name, s, root: it.root, loop, bars: it.bars, rate: rr };
+      return { name: it.name, s, root: it.root, loop, bars: it.bars, rate: rr, cuts: it.cuts || null };
     });
     try { return { img: userBank(smps), chose: r }; } catch (e) { if (!(e instanceof TooLong)) throw e; }
   }
   const last = tries[tries.length - 1];
-  const need = items.reduce((a, it) => a + sampleBytes(it.adpcm ? it.n : it.s ? it.s.length : lengthAt(it.x.length, it.sr, it.rate || last)), 0);
+  const need = items.reduce((a, it) => a + (isWt(it) ? it.adpcm.length : sampleBytes(it.adpcm ? it.n : it.s ? it.s.length : lengthAt(it.x.length, it.sr, it.rate || last), it.cuts ? it.cuts.length : 0)), 0);
   throw new TooLong(`too long: ${(need / 1024).toFixed(1)} KB at ${last} Hz, the bank holds ${(BANK_MAX_DATA / 1024).toFixed(1)} KB`);
 }
 
@@ -434,9 +554,44 @@ export function keptOf(img) {
       for (let i = 0; i < out.length / 4; i++) out.set(ckb.subarray(i * step * 4, i * step * 4 + 4), i * 4);
       ckb = out;
     }
+    if (e.flags & E_WT)                           // (a wavetable: its raw frames)
+      return { name: e.name, n: e.n, root: 60, loop: null, bars: 0, rate: WT_RATE, flags: e.flags, ckb: new Uint8Array(0),
+        adpcm: img.slice(e.adpOff, e.adpOff + e.n), cuts: null };
+    // its own slice points, if the firmware would take them (dsp/sample.c cuts_ok): a version 3 bank, 2..32 of them valid,
+    // in the checkpoints' window; else none (the bank is read whole)
+    const at = e.ckOff - cutBytes(e.ncut);
+    let cuts = null;
+    if (blk === BLK && e.ncut >= 2 && e.ncut <= CUT_MAX && at >= BANK_HDR && regionOf(at) === regionOf(e.ckOff)) {
+      cuts = Array.from({ length: e.ncut }, (_, k) => img[at + 2 * k] | img[at + 2 * k + 1] << 8);
+      if (!cutsValid(cuts, e.n)) cuts = null;
+    }
     return { name: e.name, n: e.n, root: e.root, loop: e.le > e.ls ? [e.ls, e.le] : null, bars: e.bars, rate: e.rate,
-      flags: e.flags, ckb, adpcm: img.slice(e.adpOff, e.adpOff + ((e.n + 1) >> 1)) };
+      flags: e.flags, ckb, adpcm: img.slice(e.adpOff, e.adpOff + ((e.n + 1) >> 1)), cuts };
   });
+}
+
+// a LOOM-8 backup file (.loom8: fm1-base's backup, its CRC, then its sections: a 4-letter tag, u32 length, the bytes,
+// u32 CRC-32) -> its sample bank's image (section LSMP), null when it holds none; throws on another file or a damaged
+// one. The samples page adds the user's samples in it (a backup whose bank no longer fits: the user picks)
+export function backupBank(buf) {
+  const u16 = (o) => buf[o] | buf[o + 1] << 8, u32 = (o) => (buf[o] | buf[o + 1] << 8 | buf[o + 2] << 16 | buf[o + 3] << 24) >>> 0;
+  if (buf.length < 20 || String.fromCharCode(buf[0], buf[1], buf[2], buf[3]) !== "LM8B") throw new Error("isn't a LOOM-8 backup");
+  let pos = 16;
+  for (let k = u16(6); k > 0; k--) {
+    if (pos + 8 > buf.length) throw new Error("is cut short");
+    const n = u16(pos + 2);
+    pos += 8 + (n === 0xFFFF ? 0 : n);            // (0xFFFF: a part left out, the card out: fm1-base backup.c BU_LEFT)
+  }
+  pos += 4;                                       // (the backup's own CRC: the backup page checks it)
+  while (pos + 12 <= buf.length) {
+    const tag = String.fromCharCode(buf[pos], buf[pos + 1], buf[pos + 2], buf[pos + 3]), n = u32(pos + 4);
+    if (pos + 12 + n > buf.length) throw new Error("is cut short");
+    const data = buf.subarray(pos + 8, pos + 8 + n);
+    if (crc32(data) !== u32(pos + 8 + n)) throw new Error("is damaged");
+    if (tag === "LSMP") return data;
+    pos += 12 + n;
+  }
+  return null;
 }
 
 // the factory set (tools/gen_samples.py --factory-bank: factory.bin beside the page) as kept items, ready to add to a
@@ -474,26 +629,54 @@ export class Link {
   }
   close() { this.input.onmidimessage = null; }
 }
-// the FM-1 running LOOM-8 among midi's ports (it answers SB_SINFO); null: none
-export async function findLink(midi, wait = 1000) {
-  // the names the backup page and the installer take (Windows may call the port "USB-MIDI", or keep an earlier name,
-  // and names the two ends apart: "LOOM-8 FM-1" in, "MIDIOUT2 (LOOM-8 FM-1)" out); never probe other gear
-  const outs = [...midi.outputs.values()].filter((o) => o.state !== "disconnected");
-  const ins = [...midi.inputs.values()].filter((i) => i.state !== "disconnected" &&
-    /loom|fm-?1|felucca|composite|sinco|usb-midi/i.test(i.name || ""))
-    .sort((a, b) => /loom/i.test(b.name) - /loom/i.test(a.name));
-  const base = (s) => (s || "").replace(/\s+\d+$/, "").replace(/^MIDI(?:IN|OUT)\d*\s*\((.*)\)$/i, "$1");
-  for (const input of ins) {
-    const same = outs.filter((o) => base(o.name) === base(input.name));
-    const output = outs.find((o) => o.name === input.name) || (same.length === 1 ? same[0] : null) ||
-      (outs.length === 1 ? outs[0] : null);
-    if (!output) continue;
-    try { await input.open(); await output.open(); } catch (_) { continue; }   // another app holds it: the next
-    const l = new Link(input, output);
-    try { await l.retry(25, [], wait); return l; } catch (_) { l.close(); }
+// ---- finding LOOM-8 as the installer and the backup page find FM-1s (fm1-base's web/fm1ports.js): every port is
+// asked the screen reader's HELLO, whatever it is called (Windows keeps an earlier firmware's name, or numbers it), and
+// LOOM-8 is the one that answers with its name ("LOOM-8 0.14"); only it is sent LOOM-8's own SysEx. Never a Bluetooth
+// MIDI port: the samples go over USB.
+const BLUETOOTH_RE = /bluetooth/i;
+const IS_LOOM = (fw) => /^LOOM-8(\s|$)/.test(fw || "");
+// midi as fm1ports.js pairs its ports, but an output Windows names apart from its input ("LOOM-8 FM-1" in,
+// "MIDIOUT2 (LOOM-8 FM-1)" out) shown under its input's name
+function paired(midi) {
+  const ins = livePorts(midi.inputs), outs = livePorts(midi.outputs);
+  const apart = /^MIDI(?:IN|OUT)\d*\s*\(/i;
+  const bare = (s) => (s || "").replace(/\s+\d+$/, "").replace(/^MIDI(?:IN|OUT)\d*\s*\((.*)\)$/i, "$1");
+  const outputs = new Map();
+  for (const [k, o] of midi.outputs) {
+    const mates = ins.filter((i) => bare(i.name) === bare(o.name));
+    const named = mates.length === 1 && mates[0].name !== o.name && (apart.test(o.name || "") || apart.test(mates[0].name || "")) &&
+      !outs.some((x) => x.name === mates[0].name);
+    outputs.set(k, named ? { id: o.id, name: mates[0].name, state: o.state, open: () => o.open(), send: (d) => o.send(d) } : o);
   }
-  return null;
+  return { inputs: midi.inputs, outputs };
 }
+// the FM-1 running LOOM-8 among midi's ports -> { link, loom, others, fm1 }: link a Link to it (it answered SB_PING
+// within wait ms), or null; then loom: a LOOM-8 that answered HELLO but not PING, others: the other firmwares that
+// answered ("X0X 1.2"), fm1: a port with an FM-1's usual name that answered nothing (update mode, M-VAVE's firmware,
+// or held by another app)
+export async function seekLink(midi, wait = 1000) {
+  const view = paired(midi);
+  const got = await askAll(view, { ms: Math.min(500, wait), skip: (n) => BLUETOOTH_RE.test(n) });
+  const res = { link: null, loom: null, others: got.filter((g) => !IS_LOOM(g.firmware)).map((g) => g.firmware), fm1: false };
+  for (const g of got.filter((g) => IS_LOOM(g.firmware))) {
+    try { await g.input.open(); await g.output.open(); } catch (_) { continue; }   // another app holds it: the next
+    const l = new Link(g.input, g.output);
+    try { await l.retry(25, [], wait); res.link = l; return res; } catch (_) { l.close(); res.loom = res.loom || g.firmware; }
+  }
+  res.fm1 = pairs(view).some((p) => usualName(p.name) && !BLUETOOTH_RE.test(p.name) && !got.some((g) => g.input === p.input));
+  return res;
+}
+// the FM-1 running LOOM-8 among midi's ports (it answers SB_PING); null: none
+export async function findLink(midi, wait = 1000) { return (await seekLink(midi, wait)).link; }
+// what to tell the user when seekLink found no LOOM-8 to talk to; page: the page asking (the export page reads too)
+export function notFound(res, page = "the samples page") {
+  if (res.loom) return `${res.loom} didn't answer ${page}. Update LOOM-8 on the install page, then connect again.`;
+  if (res.others.length) return `The FM-1 is running ${res.others[0]}, not LOOM-8. Install LOOM-8 on the install page, then connect again.`;
+  if (res.fm1) return "An FM-1 is connected, but LOOM-8 didn't answer. Close other apps that use its MIDI port. If the FM-1 " +
+    "is in update mode, turn it off and on again. If it runs M-VAVE's firmware, install LOOM-8 on the install page.";
+  return "No FM-1 running LOOM-8 found. Connect it by USB, and close other apps that use its MIDI port.";
+}
+const DAMAGED = "The samples from the FM-1 arrived damaged. Check the cable and try again.";
 // SMP_READ, 224 bytes a request
 export async function readBytes(link, off, n, onPart) {
   const out = new Uint8Array(n);
@@ -502,17 +685,23 @@ export async function readBytes(link, off, n, onPart) {
     const r = await link.retry(17, [0, adr & 0x7F, (adr >> 7) & 0x7F, (adr >> 14) & 0x7F, want & 0x7F, want >> 7], 3000);
     if (r[4]) throw new Error(r[4] === 4 ? "The FM-1 is in the middle of writing its samples." : "The FM-1 couldn't read its samples.");
     const b = unpack7(r.slice(5));
-    if (b.length < want) throw new Error("short read");
+    if (b.length < want) throw new Error(DAMAGED);
     out.set(b.subarray(0, want), at);
     at += want;
     if (onPart) onPart(at / n);
   }
   return out;
 }
-// the bank's image as the FM-1 holds it (header + data), or null when it holds none; throws on an old LOOM-8
+// the bank's image as the FM-1 holds it (header + data), or null when it says it holds none (a count of 0, nothing
+// else: what can't be read must never look empty, or the next write replaces it). Throws on an old LOOM-8, and unless
+// it all agrees, as it does in every LOOM-8 since 0.5 (the first that sends its bank): the count is the header's, the
+// data fits the bank the header was made for (200 KB before the packs of eight songs, still read) and has its CRC, over
+// the windows end to end, as the offsets read here are
+const BANK_SIZE_MAX = 0x3A000;                    // 232 KB
 export async function readBank(link, onPart) {
   const info = await link.req(15, [0]);
   if (info[0] !== 2) throw new Error("This LOOM-8 is too old for this page. Update it from the install page, then connect again.");
+  if (!(info[5] >= 0)) throw new Error(DAMAGED);  // (cut short: no count)
   if (!info[5]) return null;
   let hdr;
   try { hdr = await readBytes(link, 0, HDR_USED); } catch (e) {
@@ -521,8 +710,11 @@ export async function readBank(link, onPart) {
     throw e;
   }
   const h = parseHeader(hdr);
-  if (!h || !h.count) return null;
+  if (!h || !h.count) throw new Error("This page can't read the list of samples on the FM-1. Reload the page and try again.");
+  const size = new DataView(hdr.buffer).getUint32(16, true);
+  if (h.count !== info[5] || h.dataLen > Math.min(size, BANK_SIZE_MAX) - BANK_HDR) throw new Error(DAMAGED);
   const data = await readBytes(link, BANK_HDR, h.dataLen, onPart);
+  if (crc32(data) !== h.crc) throw new Error(DAMAGED);
   const img = new Uint8Array(BANK_HDR + h.dataLen);
   img.set(hdr);
   img.set(data, BANK_HDR);
@@ -551,13 +743,13 @@ export async function sendBank(link, img, onPart) {
 // not fit, the user's samples above a rate put at it (decoded, resampled, encoded again: one generation of ADPCM
 // more; their level kept), the highest of AUTO that makes it fit. -> {items, cap (0: nothing changed), changed: the
 // names resampled, need: bytes} or null when even 11025 Hz is not enough (then some must go, or some of the factory set)
-const itemBytes = (it) => sampleBytes(it.adpcm ? it.n : it.s ? it.s.length : 0);
-export function atRateKept(it, rate) {               // a kept item at a lower rate: a new item, encoded at build
-  const x = Float64Array.from(imaDecode(it.adpcm, it.n));
+const itemBytes = (it) => sampleBytes(it.adpcm ? it.n : it.s ? it.s.length : 0, it.cuts ? it.cuts.length : 0);
+export function atRateKept(it, rate) {               // a kept item (or one already made smaller) at a lower rate: a new
+  const x = Float64Array.from(it.adpcm ? imaDecode(it.adpcm, it.n) : it.s);   // item, encoded at build
   const y = resample(x, it.rate, rate), s = new Int16Array(y.length);
   for (let i = 0; i < y.length; i++) s[i] = Math.max(-32768, Math.min(32767, Math.round(y[i])));
   const loop = it.loop ? [Math.trunc(it.loop[0] * rate / it.rate), Math.min(s.length, Math.trunc(it.loop[1] * rate / it.rate))] : null;
-  return { name: it.name, s, root: it.root, loop, bars: it.bars, rate, flags: it.flags || 0 };
+  return { name: it.name, s, root: it.root, loop, bars: it.bars, rate, flags: it.flags || 0, cuts: it.cuts || null };
 }
 export function makeRoom(items, factory) {
   const missing = factoryMissing(items, factory), all = [...items, ...missing];
@@ -567,9 +759,11 @@ export function makeRoom(items, factory) {
   for (const cap of AUTO) {
     const changed = [];
     const next = all.map((it) => {
-      if (isFactory(it) || !it.adpcm || it.rate <= cap) return it;
+      if (isFactory(it) || !it.adpcm || it.rate <= cap || !canShrink(it, cap)) return it;   // (slices that would get too short: it stays)
+      const q = atRateKept(it, cap);
+      if (!cutsValid(q.cuts, q.s.length)) return it;                // (the resampler's own length, never an error)
       changed.push(it.name);
-      return atRateKept(it, cap);
+      return q;
     });
     if (changed.length && fits(next)) return { items: next, cap, changed, need };
   }

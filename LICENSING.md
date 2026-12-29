@@ -1,13 +1,13 @@
 # LOOM-8 licensing
 
 LOOM-8 is free software, file by file: each file says its licence in its first lines (`SPDX-License-Identifier`).
-Most are under the Mozilla Public License, version 2.0 (`MPL-2.0`, full text in `LICENSE`); the acid engine
-(`app/dsp/bass303.c`, `bass303.h`) and the 909 kit models (`app/dsp/d909.c`, `d909.h`) are under the GNU General
-Public License, version 3 only (`GPL-3.0-only`, full text in `COPYING`). The firmware and the browser emulator are built with it, so each, as a whole, is under **GPL-3.0-only**
-(the MPL-2.0 files may be combined with GPL-3.0 code: MPL-2.0 section 3.3, none of them is marked "Incompatible With
-Secondary Licenses"), and its whole source must be available under it when you distribute it. Each MPL-2.0 file stays
-MPL-2.0 on its own: take it out of LOOM-8 and it is MPL-2.0 again. A build that linked JieLi's binary libraries
-(`ble_stack = "jieli"`, WiFi) could not include the acid engine: it would have to leave it out.
+Most are under the Mozilla Public License, version 2.0 (`MPL-2.0`, full text in `LICENSE`).
+
+**MiniTraxFM (December 2026):** LOOM-8's GPL-3.0-only parts, the acid engine (`app/dsp/bass303.c`) and the 909 kit
+models (`app/dsp/d909.c`), are left out of MiniTraxFM, as are the 909 cymbals, the x drum models, sophie and clang
+(digisophie): the drum tracks play samples only. The firmware itself is therefore under **MPL-2.0**. The rows and
+notes below that describe those parts are kept as LOOM-8's history; they are no longer in this firmware. (The
+factory closed hat, below, is still GPL-3.0: it lives in the sample bank and the emulator, not in the firmware.)
 
 LOOM-8 was GPL-3.0-only up to 0.7. Its author relicensed it to MPL-2.0 for 0.8, so that it can link JieLi's
 Bluetooth libraries (binary only), as fm1-base allows a firmware to. It now runs Bluetooth on fm1-base's own stack
@@ -43,15 +43,19 @@ endorsed by or derived from teenage engineering; the name is only used descripti
 | The IMA ADPCM codec (`app/dsp/sample.c`, `tools/sampleio.py`, `app/web/samples/loom_samples.js`) | the IMA standard (IMA Digital Audio Focus and Technical Working Groups, "Recommended Practices for Enhancing Digital Audio Compatibility in Multimedia Systems", 1992): its tables and algorithm | MPL-2.0 (the code) |
 | The acid engine (`app/dsp/bass303.c`, `bass303.h`: a TB-303) | X0X's 303 engine ([fm1-x0x](https://github.com/charlesvestal/fm1-x0x), `firmware/src/dsp/bass303.c`), Copyright (C) 2026 Charles Vestal, through [schwung-303](https://github.com/charlesvestal/schwung-303): ported from [Open303](https://github.com/RobinSchmidt/Open303) by Robin Schmidt (MIT), with the Devilfish ranges of [jc303](https://github.com/midilab/jc303) by midilab (GPL-3.0) and the RAT drive ported from [dm-Rat](https://github.com/davemollen/dm-Rat) by Dave Mollen (GPL-3.0); its render in passes over sub-blocks and the coefficients its voices share are [Optimist](https://github.com/w0ts/optimist)'s (`firmware/src/acid/bass303.c`, GPL-3.0-only, the same output to the bit) | GPL-3.0-only (`COPYING`); the firmware as a whole with it |
 | The 909 kit models (`app/dsp/d909.c`, `d909.h`: the kick, snare, toms, rim shot and clap, and the sampler of the hat, open hat, ride and crash) | [9W9](https://github.com/athousanddetails/schwung-9W9)'s TR-909 circuit models and its sampler, by athousanddetails (itself grown out of [ER-99](https://github.com/matthewcieplak/er-99) by Matthew Cieplak), through X0X's port (fm1-x0x `firmware/src/dsp/drum909.c`, `drum909_dsp.h`); the sampler's skip past the sample's end after [Optimist](https://github.com/w0ts/optimist)'s (GPL-3.0-only) | GPL-3.0-only (`COPYING`) |
-| The plate reverb in `app/dsp/fx.c` (`do_reverb`) and the delay's time slew | after [9W9](https://github.com/athousanddetails/schwung-9W9)'s reverb (`er99_verb_tick`), by athousanddetails, through X0X's port; LOOM-8 adds the modulated taps and the stereo | MPL-2.0, with the permission of 9W9's author, athousanddetails (below) |
+| The plate reverb in `app/dsp/efx.c` (`do_reverb`) and the delay's time slew | after [9W9](https://github.com/athousanddetails/schwung-9W9)'s reverb (`er99_verb_tick`), by athousanddetails, through X0X's port; LOOM-8 adds the modulated taps and the stereo | MPL-2.0, with the permission of 9W9's author, athousanddetails (below) |
 | The screen reader's words (`app/words.tsv`, `app/web/words/`) | [fm1-reader](https://github.com/charlesvestal/fm1-reader)'s protocol (fm1-base's `device/announce.c`, `tools/gen_words.py`) | MPL-2.0 |
 | The idea of a browser emulator for FM-1 firmware (`app/web/emu/`) | [Groove OS](https://www.groove-os.com/) by Peter Gombos, whose site runs its firmware in the browser; no code from it | credit only |
 | The idea of building the code that never runs per sample for size (`tools/size_fns.py`) | Melodee's (`tools/size_fns.py` there); no code from it | credit only |
 | What the second core and the tests' timing learned on the device | Melodee's dual-core audio (keremimo) and Jangada (zednaked); no code from them in LOOM-8 (fm1-base's second core is keremimo's, by his agreement: felucca-bsp#5) | credit only |
 | knit's unison in `app/dsp/synth.c` (the detune offsets and curve, the pans, the keytracked high-pass) | after [NuSaw](https://github.com/charlesvestal/nusaw-plugin) (the plugin's `dsp/nusaw_engine.cpp`, through its FM-1 port fm1-nusaw), Copyright (c) 2026 Charles Vestal | MIT (below) |
+| the gate in `app/dsp/efx.c` (its patterns: GT_LV, GT_PAT; its vary: efx_gate_levels) | after Open-XY's Trance Gate, Copyright (c) 2026 Open-XY contributors | MIT |
+| tartan in `app/dsp/synth.c` (its chord types, level and pan morphs, wave sets and oscillators: TT_*, tt_osc) | after [Chordism](https://github.com/charlesvestal/schwung-chordism) (through its FM-1 port fm1-chordism), Copyright (c) 2026 Charles Vestal | MIT (as NuSaw's, below) |
 | `app/dsp/braids.h` (the engines cane and voile: their models) | ported from [Mutable Instruments Braids](https://github.com/pichenettes/eurorack/tree/master/braids) (`digital_oscillator.cc`, `macro_oscillator.cc`, the tables of `resources/`), Copyright 2012 Emilie Gillet | MIT (below) |
 | `app/dsp/psxrev.h` (the reverb's PlayStation modes) | ported from [schwung-psxverb](https://github.com/charlesvestal/move-everything-psxverb), Copyright (c) 2025 Charles Vestal; the register sets and the resampling filter are psx-spx's documentation of the PlayStation's SPU | MIT (below) |
 | The x models in `app/dsp/drumline.c` (x kick, x snare, x hat, x clap, x tom, x rim, x fm, x noise: `x_start`, `x_render`) | ported from [MACHINEDRUM](https://github.com/Omodaka9375/machinedrum) (`src/drums.js`, `src/audio.js`), Copyright (c) 2026 Branislav Đalić | MIT (below) |
+| `app/dsp/circuit.c`, `circuit.h` (the engine "circuit") | ported from TracksDECK's synth in [RosettaGM](https://github.com/GuinanNo1/RosettaGM) (`novation/circuit/js/pw/engine.js`), its architecture adapted from [circuit-tracks-tools](https://github.com/namirsab/circuit-tracks-tools), Copyright (c) Namir Sayed-Ahmad Baraza | MPL-2.0; circuit-tracks-tools MIT (its text: `tools/ct2mtx/vendor/`) |
+| `app/dsp/circuit_tab.h` (its waves and curves) | RosettaGM's measurements of a Circuit Tracks, by `tools/gen_circuit.py` | MPL-2.0 |
 | sophie in `app/dsp/drumline.c` (`sophie_start`, `sophie_render`) | ported from [Sophie](https://github.com/mestela/schwung-sophie) (`src/dsp/sophie.c`), Copyright (c) 2026 Matt Estela and the digisophie contributors, through SPH-16's port | MIT (below) |
 | `app/dsp/digisophie.c`, `digisophie.h`, `digisophie_sin.inc` (clang) | [digisophie](https://github.com/soejrd/digisophie) (`sophie.c`), Copyright (c) 2026 Matt Estela, unchanged | MIT (below) |
 
@@ -114,6 +118,8 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 - The recorded instruments (`app/samples/piano.wav`, `upright.wav`, `strings.wav`, `brass.wav`, `flute.wav`,
   `orch_hit.wav`) are cut from the Versilian Studios Chamber Orchestra 2 Community Edition (VSCO 2 CE,
   github.com/sgossner/VSCO-2-CE), CC0 1.0, by `tools/prep_recordings.py`.
+- tulle's texture (`app/samples/bowl.wav`, 4 s) is cut from "Singing Bowl, long without reverb" by hollandm
+  (freesound.org/s/573805), CC0 1.0.
 - The reverb's PlayStation modes come from schwung-psxverb, and
   knit's unison from NuSaw (Copyright (c) 2026 Charles Vestal), under the MIT License:
 

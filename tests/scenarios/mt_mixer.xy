@@ -1,0 +1,42 @@
+# MiniTraxFM's mixer (ARP): a knob a track, SELECT tracks 1-4 or 5-8, OCT- levels, OCT+ pans; the black keys' mutes; ARP
+# held on another page: the mutes there
+wait 300
+tap ARP
+wait 100
+expect page Mixer
+turn K2 -10
+wait 50
+expect par2.level 90
+expect par1.level 100
+turn SELECT 1
+turn K4 -5
+wait 50
+expect par8.level 95
+tap OCT+
+wait 50
+expect page Pan
+turn K1 -4
+wait 50
+expect par5.pan 60
+turn SELECT -1
+turn K1 3
+wait 50
+expect par1.pan 67
+tap OCT-
+wait 50
+expect page Mixer
+turn K1 -1
+wait 50
+expect par1.level 99
+tapkey b1
+wait 50
+expect amute 2
+shot mt_mixer.png
+tap EDIT
+press ARP
+tapkey b1
+tapkey b2
+release ARP
+wait 50
+expect amute 4
+expect page Track

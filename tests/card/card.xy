@@ -1,0 +1,463 @@
+# the card build (docs/card/STREAMING.md): WAVs from the SD card (build/gen/card.img, tests/card/make_image.py) into
+# user slots, their starts in the flash, played on the sample engine on track 3 and recorded
+sd build/gen/card.img
+cardcheck
+wait 300
+# (a long file plays once its packed copy is in use: silent till then, "preparing" on the screen, cse_ready)
+cardload 1 /samples/pad.wav
+expect cardslot 1 0
+expect cardpacked 1 0
+cardload 2 /samples/tone24.wav
+expect cardslot 2 0
+cardload 3 /samples/float.wav
+cardload 4 /samples/blip.wav
+cardload 5 /samples/loop.wav
+cardload 6 /samples/none.wav -1
+cardload 7 3:/samples/pad.wav
+expect cardslot 7 132300
+cardload 8 1:/samples/tone24.wav
+expect cardslot 8 0
+# a long 16-bit slot plays its packed (DD4) copy once it is made (in the background): slot 1 finds slot 7's at once,
+# slot 2 (24-bit, not packed before) gets its own; each a second after it came in
+wait 1300
+expect cardpacked 1 1
+expect cardslot 1 132300
+spin ALGO 2
+expect trk 3
+tap EDIT
+param 3 0 6
+param 3 1 17
+param 3 2 0
+param 3 3 127
+param 3 4 0
+# (the amp held open, the filter open: the recording is the file as it streams)
+param 3 10 127
+param 3 11 127
+param 3 17 127
+wait 60
+shot card_engine.png
+wav card_pad.wav
+key w0 down
+wait 3300
+key w0 up
+wait 200
+wavstop
+expect carddry 0
+param 3 1 21
+param 3 4 1
+wav card_loop.wav
+key w0 down
+wait 2500
+key w0 up
+wait 500
+wavstop
+expect carddry 0
+# a DD4 copy (slot 7: pad.wav packed), decoded in the ring's tiles as it plays
+param 3 1 23
+param 3 4 0
+wav card_dd4.wav
+key w0 down
+wait 3300
+key w0 up
+wait 200
+wavstop
+expect carddry 0
+# backwards (reverse, ping-pong) the packed copy plays from a scattered stream, both channels (smp_card_back):
+# reversed, the region's end is kept in flash (a slice start, app_card_cuts) and the note starts from it at once
+param 3 4 2
+wait 3000
+wav card_rev.wav
+key w0 down
+wait 2000
+key w0 up
+wait 200
+wavstop
+expect carddry 0
+param 3 4 3
+wav card_pp.wav
+key w0 down
+wait 4000
+key w0 up
+wait 200
+wavstop
+expect carddry 0
+param 3 4 0
+# the slots survive a restart (the flash read again), and the card read again finds the same files
+cardscan
+expect cardslot 1 0
+cardcheck
+expect cardslot 1 132300
+expect cardslot 5 44100
+# the card taken out: the slots keep their names, silent
+sd out
+cardcheck
+expect cardslot 1 0
+sd build/gen/card.img
+cardcheck
+expect cardslot 1 132300
+cardclear 2
+expect cardslot 2 0
+# the kit's sample model on card slots: hit.wav (0.8 s) as DD4 is kept whole in flash and plays to its end (slot 9);
+# as 16-bit it waits for its packed copy (since 2026-12-07: a long 16-bit file plays only from its packed copy), then
+# plays the same, to its end too (slot 10)
+cardload 9 3:/samples/hit.wav
+expect cardslot 9 35280
+cardload 10 /samples/hit.wav
+# (16-bit: it waits for its packed copy, slot 9's, found at once and switched to in the background: cse_ready)
+expect cardslot 10 0
+wait 1500
+expect cardslot 10 35280
+spin ALGO -2
+expect trk 1
+param 1 d11.model 10
+param 1 d11.k1 25
+param 1 d11.k2 64
+param 1 d11.k3 0
+param 1 d11.k4 0
+param 1 d11.hold 127
+param 1 d11.decay 127
+wait 60
+wav card_kit.wav
+key b10 down
+wait 1000
+key b10 up
+wait 100
+wavstop
+param 1 d11.k1 26
+wait 60
+wav card_kit16.wav
+key b10 down
+wait 1000
+key b10 up
+wait 100
+wavstop
+expect carddry 0
+# the slice engine on a card sample: pad.wav (slot 1, 16-bit stereo, 22 ms of it in flash) cut in 8 slices; a second
+# after the slices stand, each one's start is kept in flash (7 or 8, 60 or 80 ms each by the room the other slots'
+# background copies leave, packed; the first too at 80 ms, longer than the sample's own start), so every slice starts
+# at once and the card gives the rest
+spin ALGO 2
+expect trk 3
+param 3 0 7
+param 3 1 17
+param 3 2 1
+param 3 3 64
+param 3 4 127
+expect cardcuts 1 0
+wait 1600
+expect cardcuts 1 7+
+wav card_slices.wav
+key w1 down
+wait 300
+key w1 up
+key w3 down
+wait 300
+key w3 up
+key w5 down
+wait 300
+key w5 up
+key w0 down
+wait 300
+key w0 up
+key w2 down
+wait 300
+key w2 up
+key w6 down
+wait 300
+key w6 up
+wait 100
+wavstop
+expect carddry 0
+# 4 slices: their starts kept instead (4: the first's 80 ms is longer than the sample's start kept)
+param 3 2 0
+wait 1600
+expect cardcuts 1 4
+# tulle on a card sample: pad.wav as DD4 (slot 7, 3 s of stereo, its start alone in flash), grains from the middle,
+# sprayed, scanning: the window around the grains' place streams from the card, the level steady
+param 3 0 11
+param 3 1 23
+param 3 2 64
+param 3 3 30
+param 3 4 30
+param 3 x1 60
+param 3 x2 100
+wait 60
+wav card_tulle.wav
+key w0 down
+wait 2000
+key w0 up
+wait 100
+wavstop
+expect carddry 0
+# the key starting halfway into it (start 64: 0.4 s in): slot 10 plays hit.wav's packed copy (slot 9's, found), 20 KB, so
+# kept whole in flash: no slice start needed, the hit starts at once (it was 16-bit and streamed, its start kept as a
+# slice start, before slots were packed; last: the slices' check above is sensitive to where their changes fall in its
+# 256-frame blocks)
+spin ALGO -2
+expect trk 1
+expect cardcuts 10 0
+param 1 d11.k3 64
+wait 1500
+expect cardcuts 10 0
+expect cardpacked 10 1
+wav card_kit16b.wav
+key b10 down
+wait 500
+key b10 up
+wait 100
+wavstop
+expect carddry 0
+# a note well above the sample's root plays a copy of it at a lower rate (docs/card/MIPS.md): pad.wav (slot 1, played
+# from its packed copy) gets its copies at half and a quarter of its rate in the background, then two octaves up (TP_OCT
+# 4: 2.7 times its rate) it plays the packed file itself (the half copy, 16-bit, would read twice its bytes), and higher
+# (white key 5: 4.5 times) the quarter copy, each at its pitch and steady
+spin ALGO 2
+expect trk 3
+param 3 0 6
+param 3 1 17
+param 3 2 0
+param 3 3 127
+param 3 4 0
+param 3 38 4
+wait 4000
+expect cardmips 1 2
+tap EDIT
+wait 100
+shot card_outline.png
+wav card_half.wav
+key w0 down
+wait 300
+expect cardcopy 1 0
+wait 900
+key w0 up
+wait 100
+wavstop
+expect carddry 0
+wav card_quarter.wav
+key w5 down
+wait 300
+expect cardcopy 1 2
+wait 500
+key w5 up
+wait 100
+wavstop
+expect carddry 0
+param 3 38 2
+# one card sample in every place at once: pad.wav (slot 1, 16-bit stereo, streamed) on the kit's key (track 1), the
+# sample engine high (track 3: past 4 times its rate, the quarter copy; play skips the keys' octave), tulle (track 4),
+# and two slice tracks cut in 8 and in 4 (tracks 5, 6), a new slice on each every 150 ms. Each stream reads the card
+# for itself; the slice starts kept are the two tracks' together (the 4 cuts are among the 8: 7 kept, as one track's
+# 8); no dry frame, the mix sounding throughout. The slices' gate at 50, so each ends about when the next starts: at
+# 127 every slice plays to its end (375 or 750 ms), 8 streams at once, more than the card gives (20 000 dry frames)
+cardclear 9
+cardclear 10
+param 1 d11.k1 17
+param 1 d11.k3 0
+param 3 38 4
+param 4 0 11
+param 4 1 17
+param 4 2 64
+param 4 3 30
+param 4 4 30
+param 4 x1 60
+param 4 x2 100
+param 5 0 7
+param 5 1 17
+param 5 2 1
+param 5 3 64
+param 5 4 50
+param 6 0 7
+param 6 1 17
+param 6 2 0
+param 6 3 64
+param 6 4 50
+wait 1600
+expect cardcuts 1 8
+wav card_shared.wav
+drumhit 11 100
+play 3 60 on
+play 4 60 on
+play 5 61 on
+play 6 62 on
+wait 150
+expect cardmips 1 2
+expect cardcopy 1 2
+play 5 61 off
+play 5 63 on
+play 6 62 off
+play 6 63 on
+wait 150
+play 5 63 off
+play 5 65 on
+play 6 63 off
+play 6 61 on
+wait 150
+play 5 65 off
+play 5 60 on
+play 6 61 off
+play 6 60 on
+wait 150
+play 5 60 off
+play 5 62 on
+play 6 60 off
+play 6 62 on
+wait 150
+play 5 62 off
+play 5 64 on
+play 6 62 off
+play 6 63 on
+wait 150
+play 5 64 off
+play 5 66 on
+play 6 63 off
+play 6 61 on
+wait 150
+play 5 66 off
+play 5 67 on
+play 6 61 off
+play 6 60 on
+wait 150
+play 5 67 off
+play 6 60 off
+play 3 60 off
+play 4 60 off
+wait 100
+wavstop
+expect carddry 0
+param 3 38 2
+# SEL + PLAY: every sound stops at once, whatever its release. A kit hit of the card sample held to its end (hold and
+# decay at most: 3 s) and a sample-engine note with the longest release, both still sounding, stop within ~10 ms; no
+# card stream is left (the effects' tails ring on: the sends off here, to hear the voices alone)
+spin ALGO -2
+expect trk 1
+param 1 d11.k1 17
+param 1 d11.k3 0
+param 1 d11.hold 127
+param 1 d11.decay 127
+param 3 0 6
+param 3 1 17
+param 3 4 0
+param 3 12 127
+param 3 22 0
+param 3 23 0
+param 1 270 0
+param 1 271 0
+drumhit 11 100
+play 3 60 on
+wait 100
+play 3 60 off
+wait 300
+expect cardplaying 2
+listen
+wav card_panic.wav
+wait 200
+press SEL
+press PLAY
+release PLAY
+release SEL
+wait 300
+wavstop
+said ALL NOTES OFF
+expect cardplaying 0
+# too many slices for their starts at full length: pad.wav (slot 1) cut in 32 on one track. At 80 to 50 ms they find no
+# room; shorter ones are kept instead (40 ms, packed; 20 ms before they were packed, too short for the user's card,
+# whose reads took up to 50 ms). Played with at most a few dry frames
+param 6 0 6
+param 5 0 7
+param 5 1 17
+param 5 2 3
+param 5 3 64
+param 5 4 20
+param 3 0 6
+param 4 0 6
+wait 1600
+# (31 slices past the first, and track 3's start knob on the same file: lcard.c app_card_cuts)
+expect cardcuts 1 32
+wav card_slices32.wav
+play 5 61 on
+wait 100
+play 5 61 off
+play 5 70 on
+wait 100
+play 5 70 off
+play 5 82 on
+wait 100
+play 5 82 off
+play 5 66 on
+wait 100
+play 5 66 off
+wait 50
+wavstop
+expect carddry 64
+# more card notes than the memory has rings for: three tracks (3, 4, 6) on pad.wav, six notes each, 16 voices, high
+# (the half-rate copy, 16-bit: rings of 16 KB, or 8). Each note that finds no ring takes the oldest card note's
+# (choked, ~8 ms), within its start in flash: none left without one, and every note still playing has its ring
+wavstop
+param 3 0 6
+param 4 0 6
+param 6 0 6
+param 3 1 17
+param 4 1 17
+param 6 1 17
+play 3 74 on
+play 3 76 on
+play 3 77 on
+play 3 79 on
+play 3 81 on
+play 3 83 on
+play 4 74 on
+play 4 76 on
+play 4 77 on
+play 4 79 on
+play 4 81 on
+play 4 83 on
+play 6 74 on
+play 6 76 on
+play 6 77 on
+play 6 79 on
+play 6 81 on
+play 6 83 on
+wait 300
+expect cardnoring 0
+cardstreams
+play 3 74 off
+play 3 76 off
+play 3 77 off
+play 3 79 off
+play 3 81 off
+play 3 83 off
+play 4 74 off
+play 4 76 off
+play 4 77 off
+play 4 79 off
+play 4 81 off
+play 4 83 off
+play 6 74 off
+play 6 76 off
+play 6 77 off
+play 6 79 off
+play 6 81 off
+play 6 83 off
+wait 4000
+expect cardplaying 0
+# poly slices, retriggered: a slice hit again cuts its last hit (~8 ms), another slice rings on beside it. Track 5 on
+# slot 1 (pad.wav) in 8 slices, POLY, gate 127 (each hit plays its whole slice, 375 ms)
+param 5 0 7
+param 5 1 17
+param 5 2 1
+param 5 4 127
+param 5 5 0
+play 5 61 on
+wait 100
+play 5 61 off
+play 5 61 on
+wait 100
+play 5 61 off
+play 5 61 on
+wait 60
+play 5 61 off
+expect cardplaying 1
+play 5 63 on
+wait 60
+play 5 63 off
+expect cardplaying 2

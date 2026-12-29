@@ -20,14 +20,14 @@ cd fm1-minitrax
 python3 tools/ct2mtx/ct2mtx.py "My Pack.circuittrackspack"
 ```
 
-That makes `My Pack.mtx`: the pack's first three projects with notes in them, and only the samples they play. The
+That makes `My Pack.mtxpack`: the pack's first eight projects with notes in them, and only the samples they play. The
 report beside it, `My Pack.txt`, lists what was kept and what was left out. To pick other projects, add
 `--projects 1,5,9` (the pack's slots, from 1).
 
 ## 3. Load it
 
 Open the [backup page](https://guinanno1.github.io/fm1-minitrax/backup/) in Chrome or Edge, with the FM-1
-connected and stopped. Choose `My Pack.mtx` and press **Restore**. When MiniTraxFM asks on its screen, press
+connected and stopped. Choose `My Pack.mtxpack` and press **Restore**. When MiniTraxFM asks on its screen, press
 **SEL**. The samples follow, which takes about 20 seconds.
 
 In the emulator: switch it on and press **Load converted pack…** under the FM-1.
@@ -43,7 +43,7 @@ Press **PLAY**. The first project plays its song: each part of the Circuit's sce
 | **ALGORITHM** | picks the track: 1 to 4 synths, 5 to 8 drums |
 | **SEQ** | the selected track's pattern: a piano roll for a synth, a step grid for a drum. **SELECT** turns to page 2, Pattern settings |
 | **EDIT**, then **PRESETS** | another sound for the track |
-| **HOME**, **SEL**, LOAD PROJECT | the other two projects |
+| **GLO**, **SEL**, PROJECTS | the other projects |
 
 The tracks wear the Circuit's colours: synth 1 violet, synth 2 green, midi 1 blue, midi 2 pink, then the drums
 orange, yellow, purple and aqua.

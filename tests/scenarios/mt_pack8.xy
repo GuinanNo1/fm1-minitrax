@@ -1,0 +1,34 @@
+# MiniTraxFM: a pack of eight songs: slots 4 to 8 saved, backed up, taken back in one go, each in its place
+wait 200
+projsave 1 One
+bpm 101
+wait 50
+projsave 4 Four
+bpm 102
+wait 50
+projsave 8 Eight
+wait 100
+backup out:eight.mtxpack
+bpm 90
+projsave 4 Other
+projsave 5 Five
+wait 100
+restore out:eight.mtxpack out:pack8_ask.png
+expect restore_rc 0
+wait 100
+shot pack8_wait.png
+wait 6500
+shot pack8_ready.png
+wait 8500
+expect slot 4 1010 1
+shot pack8_five_empty.png
+expect slot 8 1020 1
+# the Projects page: eight, SEL + the eighth key opens it
+goto Projects
+wait 100
+shot pack8_list.png
+press SEL
+tapkey w7
+release SEL
+wait 300
+expect projslot 8

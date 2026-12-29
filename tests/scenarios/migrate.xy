@@ -5,13 +5,12 @@ storeload tests/fixtures/store_v10.bin
 reboot
 wait 400
 expect note 3 1 9 57
-tap HOME
+tap GLO
 tap SEL
-row LOAD PROJECT
-wait 40
-turn ALGO -1
+row PROJ 1
 tap SEL
 wait 400
+tap HOME
 expect ask 0
 expect tempo 97
 expect note 2 1 1 60
@@ -33,6 +32,8 @@ wait 40
 expect mute 0
 scene 1
 turn SELECT 1
+tap HOME
+wait 50
 expect page Song
 turn K1 -5
 tap PLAY
@@ -106,19 +107,540 @@ storeload tests/fixtures/store_v19.bin
 reboot
 wait 400
 expect tempo 101
-expect par11.x1 127
-expect par12.x1 127
-expect epar11.x1 127
+expect par11.s1x2 127
+expect epar11.s1x2 127
 
 # a format 20 project, from before the arp's dotted speeds and the delay's triplet times (tests/fixtures/make_v20.xy):
-# the arp speeds moved to their places now (1/16 4 -> 6, 1/64 8 -> 10, the lock's 1/4T 1 -> 2), the delay's 1/8D (85)
-# to the middle of its tenth (108)
+# the arp speeds moved to their places now (1/16 4 -> 7, 1/64 8 -> 11, the lock's 1/4T 1 -> 3: format 21's dotted ones
+# and format 33's 1/4D), the delay's 1/8D (85) to the middle of its tenth (108)
 storeload tests/fixtures/store_v20.bin
 reboot
 wait 400
 expect tempo 102
-expect par1.p1 6
-expect par2.p1 10
-expect lock 1 1 1 p1 2
-expect par11.e1 108
-expect epar11.e1 108
+expect par1.p1 7
+expect par2.p1 11
+expect lock 1 1 1 p1 3
+expect par11.camt 108
+expect epar11.camt 108
+
+# a format 21 project and its presets (format 11), from before knit's Osc 2 page (tests/fixtures/make_v21.xy): the tracks
+# two bytes longer (TP_O2WAVE, TP_O2SHAPE), osc 2 on osc 1's wave as it was; the user preset the same, and the user kit
+# K8 (format 11 kept its kits nearer the presets) still there
+storeload tests/fixtures/store_v21.bin
+reboot
+wait 400
+expect tempo 103
+expect par3.engine 0
+expect par3.e1 40
+expect par3.x1 71
+expect par3.x2 90
+expect par3.fine 84
+expect par3.o2wave 0
+expect par3.o2shape 0
+expect par3.rup 0
+expect par1.d2.model 12
+preset 3 reese
+expect par3.fine 64
+preset 3 U1
+expect par3.x1 71
+expect par3.fine 84
+expect par3.o2wave 0
+expect trk 1
+param 1 d2.model 0
+listen
+tap EDIT
+tap SEL
+row KIT
+turn ALGO -1
+wait 300
+said K8 kit
+tap SEL
+wait 40
+expect par1.d2.model 12
+# a format 22 project and its presets (format 12), from before knit's Mod page (tests/fixtures/make_v22.xy): the tracks
+# four bytes longer (TP_KSYNC .. TP_KSUB, 0 each: knit as it was), osc 2's wave kept; the user preset the same, and the
+# user kit K8 (format 12 kept its kits nearer the presets) still there
+storeload tests/fixtures/store_v22.bin
+reboot
+wait 400
+expect tempo 104
+expect par3.engine 0
+expect par3.e1 40
+expect par3.x1 71
+expect par3.x2 90
+expect par3.fine 84
+expect par3.o2wave 2
+expect par3.o2shape 64
+expect par3.ksync 0
+expect par3.ksweep 0
+expect par3.kcross 0
+expect par3.ksub 0
+expect par1.d2.model 12
+preset 3 reese
+expect par3.o2wave 0
+preset 3 U1
+expect par3.x1 71
+expect par3.fine 84
+expect par3.o2wave 2
+expect par3.o2shape 64
+expect par3.ksync 0
+expect trk 1
+param 1 d2.model 0
+listen
+tap EDIT
+tap SEL
+row KIT
+turn ALGO -1
+wait 300
+said K8 kit
+tap SEL
+wait 40
+expect par1.d2.model 12
+# a user preset keeps the Mod page now (presets format 13): saved, restarted, loaded
+spin ALGO 2
+expect trk 3
+param 3 ksync 1
+param 3 ksweep 30
+param 3 kcross 20
+param 3 ksub 3
+usersave 3 2
+preset 3 reese
+expect par3.ksync 0
+reboot
+wait 400
+preset 3 U2
+expect par3.ksync 1
+expect par3.ksweep 30
+expect par3.kcross 20
+expect par3.ksub 3
+# a format 23 project and its presets (format 13), from before rayon's Ops page (tests/fixtures/make_v23.xy): the
+# tracks four bytes longer (TP_ROPS .. TP_RFB: off, rayon as it was), knit's Mod page kept; the user preset the same
+storeload tests/fixtures/store_v23.bin
+reboot
+wait 400
+expect tempo 105
+expect par3.engine 0
+expect par3.x1 71
+expect par3.ksync 1
+expect par3.ksweep 24
+expect par3.kcross 40
+expect par3.ksub 2
+expect par4.engine 1
+expect par4.x1 30
+expect par4.rops 0
+expect par4.rratio 1
+expect par4.rdepth 0
+expect par4.rfb 0
+preset 3 reese
+expect par3.ksync 0
+preset 3 U1
+expect par3.ksync 1
+expect par3.ksweep 24
+expect par3.ksub 2
+# a user preset keeps rayon's Ops page now (presets format 14): saved, restarted, loaded
+param 4 rops 2
+param 4 rratio 6
+param 4 rdepth 70
+param 4 rfb 30
+usersave 4 3
+preset 4 rayon
+expect par4.rops 0
+reboot
+wait 400
+preset 4 U3
+expect par4.rops 2
+expect par4.rratio 6
+expect par4.rdepth 70
+expect par4.rfb 30
+# a format 24 project and its presets (format 14), from before knit's analog (tests/fixtures/make_v24.xy): the tracks
+# a byte longer (TP_KANALOG: 0, knit as it was), knit's Mod and rayon's Ops pages kept; the user preset the same
+storeload tests/fixtures/store_v24.bin
+reboot
+wait 400
+expect tempo 106
+expect par3.ksync 1
+expect par3.ksweep 24
+expect par3.kanalog 0
+expect par4.engine 1
+expect par4.rops 2
+expect par4.rratio 6
+expect par4.rdepth 70
+expect par4.rfb 30
+preset 4 rayon
+expect par4.rops 0
+preset 4 U1
+expect par4.rops 2
+expect par4.rfb 30
+# a user preset keeps knit's analog now (presets format 15)
+param 3 kanalog 77
+usersave 3 2
+preset 3 reese
+expect par3.kanalog 0
+reboot
+wait 400
+preset 3 U2
+expect par3.kanalog 77
+# a format 25 project, from before the tracks' inserts (tests/fixtures/make_v25.xy): the tracks four bytes longer
+# (TP_ITYPE, TP_I1..I3: 0, no insert), knit's analog, the character and rayon's Ops page kept
+storeload tests/fixtures/store_v25.bin
+reboot
+wait 400
+expect tempo 107
+expect par3.kanalog 77
+expect par3.ctype 1
+expect par3.camt 90
+expect par3.itype 0
+expect par3.i1 0
+expect par4.rops 2
+expect par4.rfb 30
+expect par4.itype 0
+# format 27: the delay's REPEATS converted (before: the feedback 0.95 x / 127; FX I's default 56 is 0.419, 56 now),
+# WOBBLE and SMEAR (FX I's x2, x3) 0
+expect par11.ctone 56
+expect par11.s1x3 0
+expect par11.s1x4 0
+# a format 27 project and its presets (format 16), from before the one effects list (tests/fixtures/make_v27.xy): the
+# character slot 1 (its types the catalog's numbers), the insert slot 2 (its knobs and mix moved: project.c
+# old_insert), their locks with them; the new values at their defaults
+storeload tests/fixtures/store_v27.bin
+reboot
+wait 400
+listen
+expect tempo 112
+# track 3: drive (1), its knobs kept; chorus (13): its rate the send's nearest (46), depth, the send's feedback (20),
+# its mix the slot's (90), fully wide (its extra); its mix's lock moved to the slot's mix, the fold's lock (3)
+expect par3.ctype 1
+expect par3.camt 90
+expect par3.ctone 40
+expect par3.cmix 100
+expect par3.s1k3 0
+expect par3.itype 13
+expect par3.i1 46
+expect par3.i2 70
+expect par3.i3 20
+expect par3.s2mix 90
+expect par3.s2x1 127
+expect lock 3 1 1 s2mix 40
+expect lock 3 1 1 i3 -1
+expect lock 3 1 2 ctype 3
+# track 4: ring (5); rumble (17): decay, tone, its mix the slot's
+expect par4.ctype 5
+expect par4.camt 50
+expect par4.itype 17
+expect par4.i1 60
+expect par4.i2 70
+expect par4.i3 0
+expect par4.s2mix 80
+# track 5: the phaser (11): the send's centre (50), depth, its rate the send's nearest (40), feedback its extra, wet
+expect par5.itype 11
+expect par5.i1 50
+expect par5.i2 90
+expect par5.i3 40
+expect par5.s2x1 60
+expect par5.s2mix 127
+# track 6: the echo the delay (16): 1/8D (108), its feedback as repeats (75), its tone 64, its mix; its time's lock 1/8
+# (83). No memory on a track yet: it passes dry
+expect par6.itype 16
+expect par6.i1 108
+expect par6.i2 75
+expect par6.i3 64
+expect par6.s2mix 70
+expect par6.s2x1 64
+expect par6.s2x2 127
+expect lock 6 1 1 i1 83
+# track 7: juno (14): its mode, its tone knob 2, its mix the slot's
+expect par7.itype 14
+expect par7.i1 1
+expect par7.i2 60
+expect par7.i3 0
+expect par7.s2mix 100
+# the kit: crush (4), the tremolo (10) wet
+expect par1.ctype 4
+expect par1.camt 80
+expect par1.itype 10
+expect par1.i2 100
+expect par1.s2mix 127
+# the user presets (format 16) the same way: U1 track 3's, U2 track 7's
+preset 8 U1
+expect par8.ctype 1
+expect par8.camt 90
+expect par8.itype 13
+expect par8.i1 46
+expect par8.s2mix 90
+expect par8.s2x1 127
+preset 8 U2
+expect par8.itype 14
+expect par8.i2 60
+expect par8.s2mix 100
+# the user kit K1 (format 16, track 1's): its character slot 1, its tremolo dropped (a kit kept no insert before 17)
+param 1 ctype 0
+param 1 itype 0
+expect trk 7
+turn ALGO -6
+expect trk 1
+tap EDIT
+tap SEL
+row KIT
+turn ALGO -8
+tap SEL
+wait 40
+said K1
+expect par1.ctype 4
+expect par1.camt 80
+expect par1.itype 0
+expect par1.s2mix 127
+# format 28 and presets 17 kept as they are: both slots of a user kit and a user preset, a restart, back
+param 1 itype 10
+param 1 i2 90
+param 1 s1k3 33
+tap SEL
+row SAVE KIT
+turn ALGO 7
+wait 300
+tap SEL
+wait 40
+said KIT SAVED
+param 8 itype 13
+param 8 s2mix 77
+param 8 s2x1 50
+param 8 ctype 2
+param 8 s1k3 99
+tap SEQ
+expect page Steps
+turn ALGO 7
+expect trk 8
+usersave 8 5
+projsave 1 v28_test
+reboot
+wait 400
+expect par8.itype 13
+expect par8.s2mix 77
+expect par8.s2x1 50
+expect par8.s1k3 99
+expect par1.itype 10
+expect par1.s1k3 33
+preset 8 knit
+expect par8.itype 0
+preset 8 U5
+expect par8.ctype 2
+expect par8.s1k3 99
+expect par8.itype 13
+expect par8.s2mix 77
+expect par8.s2x1 50
+param 1 itype 0
+param 1 s1k3 0
+expect page Steps
+expect trk 8
+turn ALGO -7
+expect trk 1
+tap EDIT
+tap SEL
+row KIT
+turn ALGO -1
+tap SEL
+wait 40
+said K8
+expect par1.itype 10
+expect par1.i2 90
+expect par1.s1k3 33
+
+# format 29: the FX tracks are slots of the one effects list (project.c fx_old). The released format 22 project
+# (tests/fixtures/make_v22.xy): FX I the delay at its defaults (time 83, repeats 56, tone 64; fine 64, width 127, wobble
+# and smear 0), FX II lush (size 64, decay 64, tone 56; its mode lush, damp 48), returns at unity (100), their filters
+# and feed as they were
+storeload tests/fixtures/store_v22.bin
+reboot
+wait 400
+expect par11.ctype 16
+expect par11.camt 83
+expect par11.ctone 56
+expect par11.s1k3 64
+expect par11.s1x1 64
+expect par11.s1x2 127
+expect par11.s1x3 0
+expect par11.s1x4 0
+expect par11.cmix 100
+expect epar11.camt 83
+expect par11.fenv 40
+expect par12.ctype 18
+expect par12.camt 64
+expect par12.ctone 64
+expect par12.s1k3 56
+expect par12.s1x1 10
+expect par12.s1x2 48
+expect par12.cmix 100
+expect par12.fenv 52
+# a format 28 project (tests/fixtures/make_v28.xy): FX I a delay with every value moved (time 70, fine 80, repeats 90,
+# tone 30, width 50, wobble 40, smear 20, level 90, its filter and feed), FX II the plate (size 90, motion 30, tone 50,
+# damp 100, level 80): each in its place in the slot, the old places cleared, kept by a save
+storeload tests/fixtures/store_v28.bin
+reboot
+wait 400
+expect tempo 115
+expect par11.ctype 16
+expect par11.camt 70
+expect par11.ctone 90
+expect par11.s1k3 30
+expect par11.s1x1 80
+expect par11.s1x2 50
+expect par11.s1x3 40
+expect par11.s1x4 20
+expect par11.cmix 90
+expect epar11.cmix 90
+expect par11.fenv 30
+expect par11.cut 110
+expect par11.send2 45
+expect par11.engine 0
+expect par11.e1 0
+expect par11.x1 0
+expect par11.level 100
+expect par12.ctype 18
+expect par12.camt 90
+expect par12.ctone 30
+expect par12.s1k3 50
+expect par12.s1x1 0
+expect par12.s1x2 100
+expect par12.cmix 80
+expect epar12.s1x2 100
+projsave 1 v28_saved
+reboot
+wait 400
+expect par11.s1x4 20
+expect par12.s1x2 100
+# a format 29 project (tests/fixtures/make_v29.xy): the master color tape (amount 70, tone 40, mix 100) is Master FX's
+# tape (the catalog's 7), its knobs and mix where they were, knob 3 and the extras at their defaults; the EQ, the comp
+# and the level beside it kept; kept by a save
+storeload tests/fixtures/store_v29.bin
+reboot
+wait 400
+expect tempo 117
+expect mst.color 7
+expect mst.camount 70
+expect mst.ctone 40
+expect mst.cmix 100
+expect mst.ck3 0
+expect mst.cx1 0
+expect mst.cx4 0
+expect mst.lo 80
+expect mst.comp 50
+expect mst.level 110
+expect mst.dfilt 64
+expect mst.melf 64
+expect mst.mfilt 64
+expect mst.fres 0
+projsave 1 v29_saved
+reboot
+wait 400
+expect mst.color 7
+expect mst.camount 70
+expect mst.cmix 100
+expect mst.level 110
+# a format 30 project (tests/fixtures/make_v30.xy), from before the master filter (format 31): Master FX's slot, its
+# knob 3 and extras (format 30's last values) where they were; the filters off (64, resonance 0); kept by a save
+mst dfilt 10
+mst fres 90
+storeload tests/fixtures/store_v30.bin
+reboot
+wait 400
+expect tempo 113
+expect mst.color 3
+expect mst.camount 70
+expect mst.ck3 33
+expect mst.cx2 5
+expect mst.cmix 90
+expect mst.lo 80
+expect mst.comp 50
+expect mst.level 110
+expect mst.dfilt 64
+expect mst.melf 64
+expect mst.mfilt 64
+expect mst.fres 0
+mst mfilt 30
+mst melf 77
+projsave 1 v30_saved
+reboot
+wait 400
+expect mst.ck3 33
+expect mst.cx2 5
+expect mst.mfilt 30
+expect mst.melf 77
+expect mst.dfilt 64
+# a format 31 project (tests/fixtures/make_v31.xy), from before the MOD track (format 32): its notes, its lock, its
+# scenes, song and master where they were; the MOD track empty (no lanes, each pattern 16 steps a sixteenth, no scene
+# playing one); a MOD pattern set up, saved, kept
+storeload tests/fixtures/store_v31.bin
+reboot
+wait 400
+expect tempo 121
+expect note 2 1 1 48
+expect note 2 1 5 52
+expect lock 2 1 5 cut 30
+expect note 2 2 3 55
+expect used 3
+expect spat2.2 2
+expect songlen 2
+expect mst.mfilt 40
+expect smod1 0
+expect smod2 0
+expect modlanes 1 0
+expect lanes 1
+scene 2
+wait 40
+expect mute 1
+modpat 2 8 4
+modlane 2 2 cut glide
+modval 2 2 cut 1 20 5 90
+scenemod 2 2
+projsave 1 v31_saved
+reboot
+wait 400
+expect smod2 2
+expect modlanes 2 1
+expect modglide 2 1 1
+expect modval 2 2 cut 5 90
+expect modval 2 2 cut 3 255
+expect lock 2 1 5 cut 30
+# a format 32 project (tests/fixtures/make_v32.xy), from before the arp's 1/4D and the three master filters (format 33):
+# every arp speed one further (T2's 1/8 3 -> 4, its locks 1/4 0 -> 1 and 1/64 10 -> 11; T3's 1/4 0 -> 1), the notes
+# where they were; the drums' filter where it was, the second value (the drums' resonance, 0) now the melodic filter:
+# off; the fourth (the mix's resonance) now the three's
+storeload tests/fixtures/store_v32.bin
+reboot
+wait 400
+expect tempo 117
+expect par2.p1 4
+expect lock 2 1 5 p1 1
+expect lock 2 1 9 p1 11
+expect par3.p1 1
+expect note 2 1 1 48
+expect mst.dfilt 30
+expect mst.melf 64
+expect mst.mfilt 64
+expect mst.fres 90
+# (and from before the Mix page's audio mutes, format 34: every track on at the mixer)
+expect mix1 0
+expect mix2 0
+expect mixk1 0
+expect amute 0
+expect awet 0
+projsave 1 v32_saved
+reboot
+wait 400
+expect par2.p1 4
+expect lock 2 1 9 p1 11
+# a format 34 project and its presets (format 17), from before the delay's 1/4D (tests/fixtures/make_v34.xy): a delay's
+# TIME at 122..127 (1/4 then, 1/4D now) loads as 121, still 1/4: a track's slot, its lock, FX I, Master FX, the user
+# preset; a time below them as it was
+storeload tests/fixtures/store_v34.bin
+reboot
+wait 400
+expect tempo 100
+expect par2.itype 16
+expect par2.i1 121
+expect lock 2 1 5 i1 121
+expect par3.i1 110
+expect par11.camt 121
+expect mst.camount 121
+preset 4 U1
+expect par4.itype 16
+expect par4.i1 121

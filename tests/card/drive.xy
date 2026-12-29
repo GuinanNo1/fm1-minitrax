@@ -1,0 +1,143 @@
+# USB PORT and CARD in SETTINGS (fm1-base usb_drive): the m-card, then a USB drive on the port (the port a host), the drive pulled and
+# plugged in again, the m-card again; then a start with CARD set to the USB drive: the FM-1 a computer's device first,
+# the drive looked for 3 s later. The m-card is card.img (256 files listed), the drive a fresh copy of it with one more
+wait 2000
+expect sd_present 1
+expect cardlist 256 1
+expect usbh 0
+# the USB drive chosen, nothing on the port yet: the m-card let go, the port a host
+drive usb
+wait 200
+expect sd_present 0
+expect usbh 1
+# the drive plugged in: found, started, its files listed (the simulator times the drive as the FM-1's: its start's
+# reads, one command each, hold the main loop most of a second here)
+usbdrive build/gen/usb.img
+wait 2000
+expect sd_present 1
+cardlist
+expect cardlist 257 2
+# pulled: the card gone; plugged in again: back
+usbdrive out
+wait 200
+expect sd_present 0
+usbdrive build/gen/usb.img
+wait 2000
+expect sd_present 1
+# the m-card again: the port a device
+drive mcard
+wait 1000
+expect usbh 0
+expect sd_present 1
+cardlist
+expect cardlist 256 2
+# CARD saved as the USB drive; a start with a computer on the cable: the port stays a device, the m-card left alone
+drive usb
+wait 600
+expect sd_present 1
+projsave 1
+reboot
+wait 4000
+expect usbh 0
+expect sd_present 0
+# standard then, the computer still there: the m-card read at once (the drive never was the card; until 0.31 not before
+# a restart, 2026-12-12); and the USB drive again, with a start, for what follows
+drive mcard
+wait 1000
+expect usbh 0
+expect sd_present 1
+drive usb
+wait 600
+projsave 1
+reboot
+wait 4000
+expect usbh 0
+expect sd_present 0
+# the computer unplugged afterwards: the drive looked for once none has been on the port for 3 s (CARD not touched)
+usb unplug
+wait 1000
+expect usbh 0
+wait 3000
+expect usbh 2
+expect sd_present 1
+usb plug
+# a start with no computer: a device for the grace, then the drive's host
+usb unplug
+reboot
+wait 1000
+expect usbh 0
+expect sd_present 0
+wait 3000
+expect usbh 2
+expect sd_present 1
+# USB PORT host with CARD on the m-card (0.31): the port a host for USB-MIDI devices, the m-card still the card;
+# standard again: a device
+usbdrive out
+drive mcard
+wait 1000
+expect usbh 0
+expect sd_present 1
+drive host
+wait 1000
+expect usbh 1
+expect sd_present 1
+# kept: a start with no computer, the m-card at once, the host after the grace
+projsave 1
+reboot
+wait 1000
+expect usbh 0
+expect sd_present 1
+wait 3000
+expect usbh 1
+expect sd_present 1
+drive mcard
+wait 500
+expect usbh 0
+expect sd_present 1
+# host with the m-card, a drive plugged in (said: set CARD to USB drive), then CARD to the USB drive: the drive the
+# card at once (no second message comes for it); and the other order: CARD first, then the drive
+drive host
+wait 500
+usbdrive build/gen/usb.img
+wait 2000
+expect sd_present 1
+expect usbh 2
+drive usb
+wait 2000
+expect sd_present 1
+cardlist
+expect cardlist 257 2
+drive mcard
+usbdrive out
+wait 1000
+drive host
+wait 500
+drive usb
+wait 500
+usbdrive build/gen/usb.img
+wait 2000
+expect sd_present 1
+cardlist
+expect cardlist 257 2
+drive mcard
+usbdrive out
+wait 500
+# USB PORT changed in SETTINGS, then the FM-1 restarted at once: kept (saved as it is changed; until 0.33 the autosave's
+# 3 s after the list closes were needed first, 2026-12-12)
+projsave 1
+tap GLO
+wait 200
+tap SEL
+wait 200
+spin SELECT 1
+wait 200
+tap SEL
+wait 200
+shot settings_port
+turn ALGO 1
+wait 50
+expect usbh 1
+reboot
+wait 4000
+expect usbh 1
+expect sd_present 1
