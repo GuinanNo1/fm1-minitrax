@@ -78,7 +78,7 @@ Candidates, roughly biggest first. Check each before removing it.
 
 - **Pattern direction** (forward/reverse/ping-pong/random) isn't in `tpat_t` or the sequencer; adding it needs a field and a seq change.
 - **Drum row names** should show the pack's sample names when the bank is loaded; this hasn't been checked on the emulator yet.
-- **The `FM-1_13` device identity** is a placeholder.
+- The identity is `FM-1_07` (SD: `FM-1_09`) since 0.9.2; `FM-1_13` and `FM-1_43` before.
 - **Docs:** update the MANUAL as each stage lands.
 
 ## The morning build (27 Dec 2026)
