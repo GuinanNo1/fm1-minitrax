@@ -11,9 +11,9 @@ whatever its length, packed to 4 bits a sample as the FM-1 packs a long one itse
 holds 32 of them.
 
   samples/PACK/NN_name.csp       NN the pack's sample slot, from 1
-  FM1/FM-1_43/PROJ/SnKk          the projects, written by the firmware's own code (app/lproj.c)
-  FM1/FM-1_43/PROJ/NEWn          project n is new: the FM-1 takes it over its own copy, once, and deletes this file
-  FM1/FM-1_43/TAB/PROJn          which file each of project n's sample numbers holds (fm1-base's lib/cards)
+  FM1/FM-1_09/PROJ/SnKk          the projects, written by the firmware's own code (app/lproj.c)
+  FM1/FM-1_09/PROJ/NEWn          project n is new: the FM-1 takes it over its own copy, once, and deletes this file
+  FM1/FM-1_09/TAB/PROJn          which file each of project n's sample numbers holds (fm1-base's lib/cards)
 
 Needs the card build's host simulator (./build.sh --card --host), mtools and node.
 """
@@ -31,7 +31,7 @@ import ct2mtx as C  # noqa: E402
 import ctpack  # noqa: E402
 
 HOST = os.path.join(C.REPO, "app", "build", "host", "minitrax-sd_host")
-IDDIR = "FM1/FM-1_43"                    # the card build's own folder (its id prefix, tools/card_conf.py)
+IDDIR = "FM1/FM-1_09"                    # the card build's own folder (its id prefix, tools/card_conf.py)
 NPROJ = 16
 NCARD = 32                               # card samples a project (base/lib/cards CS_NSLOT)
 

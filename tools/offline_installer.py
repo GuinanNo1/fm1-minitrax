@@ -33,11 +33,11 @@ def page_of(package, version, backup=False):
     """the installer with PACKAGE and its resources inside (backup: the site's, with its backup page beside it)"""
     raw = package.read_bytes()
     product = M.product_of(raw)
-    if not re.fullmatch(r"FM-1_(13|43)\d*", product):
+    if not re.fullmatch(r"FM-1_(07|09)\d*", product):
         raise SystemExit(f"{package}: identity {product!r}: not a MiniTraxFM package")
     if b"FELUCCA-LOADER-1" not in raw:
         raise SystemExit(f"{package}: no update loader in it")
-    name = "MiniTraxFM SD" if product.startswith("FM-1_43") else "MiniTraxFM"
+    name = "MiniTraxFM SD" if product.startswith("FM-1_09") else "MiniTraxFM"
     meta = {"version": version, "product": product, "pkg": data_url(raw), "backup": backup}
     res = package.with_name(package.stem + "-res.bin")
     if res.exists():

@@ -18,8 +18,8 @@ and the site (`.github/workflows/pages.yml`, `tools/make_pages.py`).
 projects and the samples they play. See [tools/ct2mtx/README.md](tools/ct2mtx/README.md).
 
 Status: early, in testing. It builds for the FM-1 on GitHub (the shared FM-1 builder), and in fm1-base's host
-simulator converted songs play note for note (`tools/ct2mtx/verify.py`). The package identity `FM-1_13` is a
-placeholder until one is agreed with the other firmwares. Some of LOOM-8's test scenarios still assume its own
+simulator converted songs play note for note (`tools/ct2mtx/verify.py`). The package identity is `FM-1_07`
+(SD: `FM-1_09`), MiniTraxFM's own: both are free in The Firmware Hub's list. Some of LOOM-8's test scenarios still assume its own
 layout (a kit on track 1) and fail; they are next to be rewritten.
 
 What follows is LOOM-8's own README, which still describes most of the firmware.
