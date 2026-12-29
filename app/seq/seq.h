@@ -168,6 +168,12 @@ typedef struct {
                                        * a bar line that many bars from the last such (counted from the start) */
     volatile uint8_t song_on;         /* the song decides the scenes */
     volatile uint8_t song_pos, song_rep;
+    volatile uint16_t scene_bar;                 /* bars since the scene playing was launched (0: its first) */
+    volatile uint8_t song_wait;                  /* a scene chain made while playing: bars left of the scene now, this one counted */
+    volatile uint8_t leave;                      /* a project chain: stop as this project's cycle ends (its song's end, or, no song,
+                                                  * after leave_bars bars) and say so in left */
+    volatile uint16_t leave_bars;
+    volatile uint8_t left;
     volatile uint8_t ppat[NSEQT];     /* each track's pattern (the scene's, or cued per track) */
     volatile uint8_t chain[NSEQT];    /* the chain it is one of (pattern.h CH_MK) */
     uint16_t bring;                  /* MiniTraxFM: tracks the scene mutes, brought in on the mixer till another scene (bits) */
@@ -305,7 +311,7 @@ void seq_cue_scene(seq_t *s, int scene, int at);   /* at the next bar line (at 0
 int seq_cue_left(const seq_t *s);              /* sixteenths before the cued scene's (0: the next), -1 none */
 void seq_set_scene(seq_t *s, int scene);       /* now: the scene's patterns, mutes, brain */
 void seq_bar_go(seq_t *s, int trk, int go, int from, int to);   /* jump to step GO and play the loop FROM .. TO (to 0 = all), at the next bar line (at once while stopped) */
-void seq_song_next(seq_t *s);           /* the song from its first slot at the next bar line, whatever plays now */
+void seq_song_next(seq_t *s, int bars);           /* the song from its first slot at the next bar line, whatever plays now */
 void seq_cue_pattern(seq_t *s, int trk, int pat);   /* one track's pattern at its wrap */
 float seq_tempo(const seq_t *s);
 float seq_song_six(const seq_t *s, uint32_t round);   /* the song's place now in sixteenths, round and round; -1: stopped, counting

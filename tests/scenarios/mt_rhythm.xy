@@ -35,7 +35,7 @@ expect par1.0 8
 uiparam 4 0 0
 expect par4.0 8
 # the mixer: a fader a track
-tap GLO
+tap ARP
 wait 200
 expect page Mixer
 turn K1 -10

@@ -159,3 +159,27 @@ about 2 KB of flash and no RAM. Ian's choice of page changes comes in a later bu
 
 Also in 0.5: LFO's second page can be reached again. `PAGE_BTN` (app/pages.c) gave FX six pages from `P_CHARACTER`, which took
 `P_LFO` in, so LFO was labelled FX and SELECT went on to the sends; it is five now. Test: `lfopages.xy`.
+
+## Pages for performance, stage 1 (29 Dec 2026, standard 0.6, SD 0.5)
+
+Ian's plan (agreed page by page): large type, no clutter, a button's first press its most used page, pressed again the
+next, round. This build has the new order and the pages HOME (Scenes, Projects, Scene chain), EDIT (Track, Track mix) and
+ARP (Mixer). `app/perf.c` draws them (included twice by pages.c: first its state, `PERF_STATE`), `app/perf_ui.c` is what
+their keys, knobs, SELECT, SEL and OCT do; the times (a value full screen, the highlight) stand together at perf.c's top.
+
+- `page_group` is a table, `grp_pages` each button's list; the step lock editor keeps the old lists (`lock_pages`).
+- SEL is the shift key (`home_held` tests it): SEL+REC undo, SEL+GLO redo, SEL+PLAY all notes off, SEL+knob clears its
+  recorded movement or else resets it, SEL+a scene's or project's key at once, SEL+black on the Mixer solo.
+- The keys play on Track, and on SEQ's pages while SEQ is held or recording (free play is gone). Elsewhere white keys are
+  scenes and black keys mute (`keys_scenes`); `key_plays` follows it.
+- Track's knobs are other pages' (`perf_alias`): what they do, say, record and send is still written once.
+- Sequencer: a scene chain made while playing waits for the scene's end (`song_wait`); a project chain stops the
+  sequencer as the project's cycle ends (`leave`, `leave_bars`, `left`), and the UI loads and starts the next. A project of one
+  scene plays 8 times its longest pattern first (`PERF_ONE_SCENE`).
+- Swing: one %, on every pattern; patterns straight in a project whose others swing stay straight (`sw_straight`, kept in
+  RAM: worked out as a project loads).
+- Projects is on the standard build only. The converter keeps every scene under its Tracks number (1.3).
+
+To come: stage 2, Master FX on the white keys and saving only on purpose (autosave and SAVE are still as in 0.5); then the
+extras pages (SEL still opens the 0.5 lists), the Mod env page, GLO's MIDI tracks page, the other pages in large type.
+Tests: `mt6_scenes.xy`, `mt6_projects.xy`; `goto PAGE` in a scenario opens a page whichever buttons lead there.

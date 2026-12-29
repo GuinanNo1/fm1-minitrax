@@ -14,8 +14,8 @@ knob 3 lx cutoff
 knob 3 lx2 square
 knob 3 lamt 127
 knob 3 lspeed 1
-tap ENV
-turn SELECT 1
+goto Amp_env
+goto Filter
 expect page Filter
 expect modview 1
 wait 100
@@ -94,7 +94,7 @@ knob 3 a 90
 knob 3 d 90
 knob 3 s 64
 knob 3 r 90
-turn SELECT -1
+goto Amp_env
 expect page Amp_env
 wait 100
 expect envdot -1
@@ -119,7 +119,7 @@ shot mod_env_release.png
 wait 6000
 expect envdot -1
 # Setup's MOD VIEW row (the FM-1's setting, as the theme): off, and the Filter page's curve stays at the knob
-tap GLO
+goto Mixer
 tap SEL
 listen
 row SHOW MODULATION
@@ -130,9 +130,9 @@ expect modview 0
 shot mod_setup_off.png
 tap HOME
 wait 100
-tap EDIT
-tap ENV
-turn SELECT 1
+goto Engine
+goto Amp_env
+goto Filter
 expect trk 3
 expect page Filter
 knob 3 ltype wave
@@ -157,7 +157,7 @@ expect dirty 0
 reboot
 wait 400
 expect modview 0
-tap GLO
+goto Mixer
 tap SEL
 row SHOW MODULATION
 wait 50

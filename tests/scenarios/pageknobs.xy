@@ -5,7 +5,7 @@ projnew
 spin ALGO 1
 expect trk 2
 forget
-tap EDIT
+goto Engine
 expect page Engine
 # channel 16 (BF) and another track's channel (4: B3) both reach T2's page: KNOB 1 is its first engine knob
 midi BF 71 00
@@ -17,15 +17,15 @@ expect par2.1 >100
 expect ccouts 0
 # another page: on ENV's Filter, KNOB 1 is the cutoff
 forget
-tap ENV
-turn SELECT 1
+goto Amp_env
+goto Filter
 expect page Filter
 midi BF 71 40
 wait 20
 expect par2.cut 64
 shot pageknobs_filter.png
 # endless: a turn of 1 (CC IN, SETTINGS > MIDI in GLO's list)
-tap GLO
+goto Mixer
 tap SEL
 row CC IN
 turn ALGO 1
@@ -34,8 +34,8 @@ spin ALGO -1
 spin ALGO 1
 expect trk 2
 forget
-tap ENV
-turn SELECT 1
+goto Amp_env
+goto Filter
 expect page Filter
 midi BF 71 41
 wait 20

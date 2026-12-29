@@ -1,31 +1,55 @@
-# MiniTraxFM: EDIT on a converted synth opens Macros 5-8 each time; SELECT left is Macros 1-4, right Voice (Ian,
-# 27 Dec 2026). Other tracks' EDIT pages as they were
+# MiniTraxFM: EDIT opens Track, on macros 5-8 for a converted synth; SELECT to the left is macros 1-4; EDIT again Track
+# mix, Voice, Output and round. The knobs are the sound's own. A drum's: its filter, and to the left its sample
 wait 200
 param 1 0 15
 wait 100
 track 1
 tap EDIT
 wait 50
-expect page Macros_5-8
+expect page Track
 shot edit_circuit.png
-turn SELECT 1
+param 1 x1 20
+turn K1 5
+wait 50
+expect par1.x1 25
+turn SELECT -1
+param 1 e1 20
+turn K1 5
+wait 50
+expect par1.e1 25
+expect par1.x1 25
+tap EDIT
+wait 50
+expect page Track_mix
+turn K4 -5
+turn K3 2
+turn K1 9
+turn K2 8
+wait 50
+expect par1.level 95
+expect par1.pan 66
+expect par1.send1 9
+expect par1.send2 8
+tap EDIT
 wait 50
 expect page Voice
-tap HOME
+tap EDIT
 tap EDIT
 wait 50
-expect page Macros_5-8
-turn SELECT -1
-wait 50
-expect page Macros_1-4
-tap EDIT
-wait 50
-expect page Macros_5-8
+expect page Track
 # to a drum track and back
 turn ALGO -1
 tap EDIT
 wait 50
-expect page Engine
+expect page Track_mix
+turn K4 -4
+turn K1 3
+wait 50
+expect par8.level 96
+expect par8.d2.send1 3
+tap EDIT
+wait 50
+expect page Sample
 turn ALGO 1
 wait 50
-expect page Macros_5-8
+expect page Track

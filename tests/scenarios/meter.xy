@@ -9,7 +9,7 @@ tapkey w0
 wait 100
 tapkey w13
 wait 100
-tap HOME
+goto Scenes
 wait 200
 expect page Scenes
 listen
@@ -28,34 +28,34 @@ said 3/4
 tap HOME
 wait 300
 shot meter_34.png
-tap SEQ
+goto Notes
 wait 300
 expect plen1 12
 shot meter_steps.png
 # undone: 4/4 and 16 steps, the step past the end there still; redone
-press HOME
+press SEL
 tap REC
-release HOME
+release SEL
 wait 300
 expect plen1 16
 shot meter_undone.png
-press HOME
-tap PLAY
-release HOME
+press SEL
+tap GLO
+release SEL
 wait 300
 expect plen1 12
 # a song: two scenes, a bar of 12 each (120 bpm: 1.5 s)
-tap HOME
+goto Scenes
 wait 200
 tapkey w1
 wait 200
 song 1:1 2:1
 songloop 1
-tap HOME
+goto Patterns
 wait 200
-tap HOME
+goto Scene_chain
 wait 50
-expect page Song
+expect page Scene_chain
 tap PLAY
 wait 1300
 expect songpos 1
@@ -70,7 +70,7 @@ wait 200
 projsave 1
 reboot
 wait 500
-tap HOME
+goto Scenes
 wait 200
 tap SEL
 wait 200
@@ -83,6 +83,6 @@ turn ALGO -1
 wait 200
 tap HOME
 wait 200
-tap SEQ
+goto Notes
 wait 300
 expect plen1 16

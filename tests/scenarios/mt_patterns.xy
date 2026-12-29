@@ -17,10 +17,10 @@ mtscene 3 3 2 1 1 1 1 1 1
 mtsong 0 1
 mtstart 1
 wait 300
-tap HOME
+goto Scenes
 wait 50
 expect page Scenes
-tap HOME
+goto Patterns
 wait 50
 expect page Patterns
 shot mt_patterns.png
@@ -76,10 +76,10 @@ wait 30
 key b0 up
 tap PLAY
 wait 200
-tap HOME
+goto Scene_chain
 wait 50
-expect page Song
-tap HOME
+expect page Scene_chain
+goto Scenes
 wait 50
 expect page Scenes
 shot mt_scenes.png
@@ -126,7 +126,7 @@ key w0 down
 wait 50
 key w0 up
 wait 50
-tap HOME
+goto Patterns
 key w1 down
 key w3 down
 wait 50

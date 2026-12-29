@@ -13,6 +13,7 @@
  *   step T PAT S NOTE VEL        write one note on step S (NOTE 0 clears the step)
  *   chord T PAT S LEN N1 N2 [N3 [N4]]  notes together on step S, LEN quarter steps long
  *   scene N                      switch to scene N now
+ *   goto PAGE                    the page by its name ('_' for a space), whichever buttons lead there
  *   bpm N                        the project's tempo (a decimal allowed: 0.1 BPM steps)
  *   projnew                      a new project (Setup's NEW PROJECT)
  *   projsave SLOT [NAME]         the project saved into slot SLOT (1..3), named NAME ('_' for a space) if given
@@ -27,7 +28,7 @@
  *                                upload would leave it (empty at boot)
  *   upload FILE                  an upload's SysEx frames (tools/loom_samples.py syx), each through samples.c as from
  *                                USB; a frame not answered, or answered with an error, fails the run
- *   expect WHAT VALUE            besides fm1-base's: playing, scene, mute (the tracks' bits), songpos, chloop, used (the scenes' bits), voices, drumhits (the kit's hits),
+ *   expect WHAT VALUE            besides fm1-base's: playing, scene, mute (the tracks' bits), songpos, chloop, hi, songwait, swing, scenepg, projslot, pjn, used (the scenes' bits), voices, drumhits (the kit's hits),
  *                                guard, cores, dirty, ask, mem (the last save's
  *                                share of a project slot, %), model_avg /
  *                                model_peak (the last meter's, %), tempo, trk, user / userbytes / rateN (the user bank's
@@ -836,6 +837,18 @@ int app_expect(const char *what, int *got)
     else if (!strncmp(what, "kmute", 5))           /* kmute (the first kit's) or kmuteK (kit K's, from 1): the scene's
                                                      * kit sounds muted (bit k: sound k + 1) */
         *got = seq.kmute[(what[5] ? atoi(what + 5) - 1 : 0) & (NKITM - 1)];
+    else if (!strcmp(what, "hi"))                   /* what SELECT is on (Scenes, Projects), from 1; 0 nothing */
+        *got = ui.hi;
+    else if (!strcmp(what, "songwait"))             /* the bars a new scene chain still waits */
+        *got = seq.song_wait != 0;
+    else if (!strcmp(what, "swing"))                /* % */
+        *got = swing_now();
+    else if (!strcmp(what, "scenepg"))              /* the white keys' scenes: 0 1-16, 1 17-32 */
+        *got = ui.scene_pg;
+    else if (!strcmp(what, "projslot"))
+        *got = proj_slot + 1;
+    else if (!strcmp(what, "pjn"))                  /* the projects chained */
+        *got = pj.n;
     else if (!strcmp(what, "songpos"))              /* the song slot playing, from 1 */
         *got = seq.song_pos + 1;
     else if (!strcmp(what, "chloop"))               /* a change looping (SEQ + PLAY on Song): its bars before, 0 none */
@@ -3005,6 +3018,25 @@ int app_host_cmd(const char *cmd, const char *a, const char *b, const char *c, c
         pat_stw(&pats, tp, s)->len = (uint8_t)atoi(d);
     } else if (!strcmp(cmd, "scene"))
         engine_scene((atoi(a) - 1) & (NSCENE - 1), 0);
+    else if (!strcmp(cmd, "goto")) {               /* goto PAGE: the page itself, whichever buttons lead there */
+        int n = -1;
+        for (int i = 0; i < NPAGES && n < 0; i++) {
+            const char *p = page_name_of(i, sel_trk());
+            int j = 0;
+            while (p[j] && p[j] == (a[j] == '_' ? ' ' : a[j]))
+                j++;
+            if (!p[j] && !a[j])
+                n = i;
+        }
+        if (n < 0) {
+            printf("goto: no page %s\n", a);
+            exit(2);
+        }
+        ui.page = (uint8_t)n;
+        ui.touched = -1;
+        ui.held = 0;
+        lst.open = 0;
+    }
     else if (!strcmp(cmd, "bpm"))
         set_tempo_x10((int)(atof(a) * 10.0 + 0.5));     /* the project's tempo (saved with it), as SELECT turns it */
     else if (!strcmp(cmd, "projnew"))              /* as Setup's NEW PROJECT */

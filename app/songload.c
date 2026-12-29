@@ -27,19 +27,19 @@ static int ld_name(char *o, const uint8_t *h, uint32_t n)   /* a project's name 
     if (!proj_head(h, n, o))
         return 0;
     if (!*o)
-        s_cat(o, "a song");
+        s_cat(o, "a project");
     return 1;
 }
 static const char *ld_why(int rc)                    /* what went wrong, up to three lines (backup.c RS_E_*; 100 on: the samples') */
 {
     switch (rc) {
-    case 1: case 3: case 4: return "This isn't a MiniTraxFM song,|or it's for another version.";
+    case 1: case 3: case 4: return "This isn't a MiniTraxFM project,|or it's for another version.";
     case 2: return "The computer stopped sending.|Check the cable,|then send it again.";
-    case 5: case 6: return "The song arrived damaged.|Send it again.";
+    case 5: case 6: return "The project arrived damaged.|Send it again.";
     case 13: return "Nobody answered in time.|Send it again when you're ready.";
-    case 14: return "There's no room for it.|Send fewer songs at once.";
-    case 100: return "The samples stopped arriving.|Some sounds will be missing:|send the song again.";
-    case 101: return "The samples arrived damaged.|Some sounds will be missing:|send the song again.";
+    case 14: return "There's no room for it.|Send fewer projects at once.";
+    case 100: return "The samples stopped arriving.|Some sounds will be missing:|send the project again.";
+    case 101: return "The samples arrived damaged.|Some sounds will be missing:|send the project again.";
     default: return "The FM-1 couldn't store it.|Send it again.";
     }
 }
@@ -55,7 +55,7 @@ static const char *ld_line(const char *s, int k, char *o)   /* line k of s (o[48
 }
 static void ld_draw(void)
 {
-    static const char *const TITLE[] = {"", "Song arriving", "Load this song?", "Loaded", "Loading samples", "Ready to play", "Not loaded"};
+    static const char *const TITLE[] = {"", "Project arriving", "Load this project?", "Loaded", "Loading samples", "Ready to play", "Not loaded"};
     const uint32_t sig = hash_u(hash_u(hash_tag(0xF0u), (uint32_t)ld.on | (uint32_t)ld.pct << 8 | (uint32_t)ld.have << 16 | (uint32_t)ld.chg << 24),
                                 (uint32_t)ld.kb | (uint32_t)ld.rc << 16);
     char t[48];
@@ -66,7 +66,7 @@ static void ld_draw(void)
     for (int s = 0; s < NPLACE; s++)
         n += ld.chg >> s & ld.have >> s & 1;
     cv_begin(240, 40, K_BG);                         /* (bands of 40 lines: the canvas's room) */
-    ui_t(12, 12, ld.on == LD_ASK && n > 1 ? "Load these songs?" : ld.on == LD_FAIL && ld.rc >= 100 ? "Samples missing" : TITLE[ld.on], FSPEC(FT_B, AL_L, ld.on == LD_FAIL ? CK_REC : CK_TEXT));
+    ui_t(12, 12, ld.on == LD_ASK && n > 1 ? "Load these projects?" : ld.on == LD_FAIL && ld.rc >= 100 ? "Samples missing" : TITLE[ld.on], FSPEC(FT_B, AL_L, ld.on == LD_FAIL ? CK_REC : CK_TEXT));
     cv_blit(0, 0);
     const int many = ld.on != LD_FAIL && (ld.have | ld.had) >> 3;
     for (int i = 0; many && i < 4; i++) {            /* a pack of more than three, or one there: two columns of four */
@@ -113,7 +113,7 @@ static void ld_draw(void)
         ui_r(12 + (int32_t)(ld.kb / 4u % 9u) * 24, 12, 24, HRC(10, 5, CK_NOW));
     } else if (ld.on == LD_ASK)
         ui_t(12, 10, ld.presets && ld.dirty ? "Replaces your presets and unsaved changes" : ld.presets ? "Replaces your saved presets too"
-                     : ld.dirty ? "Changes you haven't saved will be lost" : many && ld.had ? "Replaces the songs here now" : "", FSPEC(FT_XS, AL_L, CK_TEXT));
+                     : ld.dirty ? "Changes you haven't saved will be lost" : many && ld.had ? "Replaces the projects here now" : "", FSPEC(FT_XS, AL_L, CK_TEXT));
     else if (ld.on == LD_FAIL && ld.rc < 100)
         ui_t(12, 10, "What was on the FM-1 is still there.", FSPEC(FT_XS, AL_L, CK_DIM));
     else if (ld.on == LD_DONE && (ld.have >> ld.slot & 1u)) {

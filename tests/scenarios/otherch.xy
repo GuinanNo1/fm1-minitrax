@@ -4,7 +4,7 @@ wait 300
 projnew
 spin ALGO 1
 expect trk 2
-tap EDIT
+goto Engine
 expect page Engine
 # selected track: channel 16's note plays T2, its CC 74 and CC 113 move T2
 midi 9F 3C 64
@@ -20,7 +20,7 @@ midi BF 71 00
 wait 20
 expect par2.1 0
 # ignore
-tap GLO
+goto Mixer
 tap SEL
 row OTHER CHANNELS
 shot otherch_default.png
@@ -29,7 +29,7 @@ tap GLO
 spin ALGO -1
 spin ALGO 1
 expect trk 2
-tap EDIT
+goto Engine
 expect page Engine
 midi 9F 3C 64
 wait 20
@@ -49,7 +49,7 @@ midi 81 3C 00
 midi B1 71 7F
 wait 20
 expect par2.1 >100
-tap GLO
+goto Mixer
 tap SEL
 row OTHER CHANNELS
 shot otherch_setup.png

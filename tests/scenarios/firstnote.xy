@@ -3,7 +3,7 @@
 wait 300
 turn ALGO 1
 expect trk 2
-tap SEQ
+goto Notes
 press REC
 turn K2 3
 wait 60

@@ -5,7 +5,7 @@ spin ALGO 2
 expect trk 3
 param 3 0 7
 param 3 1 17
-tap EDIT
+goto Engine
 wait 300
 expect audition 1
 spin K1 -1

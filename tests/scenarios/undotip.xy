@@ -2,7 +2,7 @@
 # 2026-12-04): CLEAR NOTES on Steps, then the usual hints again; undo brings the notes back
 wait 300
 hits 1 1 1 x...x...x...x...
-tap SEQ
+goto Notes
 tap SEL
 row CLEAR
 tap SEL

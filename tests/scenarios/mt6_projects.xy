@@ -1,0 +1,98 @@
+# MiniTraxFM 0.6: projects from the white keys: loaded when stopped, queued while playing till the project's cycle ends,
+# at once on a second press, a chain by holding one and pressing another
+wait 200
+mtclear
+mtstep 1 1 1 4 100 0 60
+mtscene 1 1 1 1 1 1 1 1 1
+mtstart 1
+wait 50
+bpm 200
+wait 50
+projsave 1 ONE
+wait 50
+bpm 201
+wait 50
+projsave 2 TWO
+wait 50
+bpm 202
+wait 50
+projsave 3 THREE
+wait 50
+wait 200
+tap HOME
+tap HOME
+expect page Projects
+tapkey w0
+wait 200
+expect projslot 1
+expect tempo 200
+expect playing 0
+shot mt6_projects.png
+tap PLAY
+wait 200
+expect playing 1
+# queued: it comes after eight turns of the one scene (a bar is 1.2 s here)
+tapkey w1
+wait 100
+expect projslot 1
+wait 8500
+expect projslot 1
+wait 1500
+expect projslot 2
+expect playing 1
+expect tempo 201
+# queued, then pressed again: at once
+tapkey w2
+wait 100
+expect projslot 2
+tapkey w2
+wait 200
+expect projslot 3
+expect playing 1
+# SEL held and the one playing: loaded again as it was saved
+bpm 150
+wait 50
+press SEL
+wait 30
+tapkey w2
+release SEL
+wait 200
+expect tempo 202
+expect playing 1
+tap PLAY
+wait 200
+# a chain of three, each once, then it stops
+key w0 down
+wait 30
+key w2 down
+wait 30
+key w2 up
+key w0 up
+wait 200
+expect projslot 1
+expect playing 0
+expect pjn 3
+tap PLAY
+wait 10200
+expect projslot 2
+# a scene's key: the next project waits
+tap HOME
+tap HOME
+expect page Scenes
+tapkey w0
+wait 10500
+expect projslot 2
+expect playing 1
+tap PLAY
+wait 200
+expect playing 0
+# SELECT highlights, PLAY starts it
+tap HOME
+expect page Projects
+turn SELECT 1
+wait 50
+expect hi 3
+tap PLAY
+wait 200
+expect projslot 3
+expect playing 1

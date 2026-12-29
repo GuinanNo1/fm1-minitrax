@@ -235,14 +235,15 @@ static uint16_t col_mix(uint16_t a, uint16_t b, uint32_t s)   /* a moved s/16 of
  * Engine and Play; the conductor Engine, Play (routing), Sub (Follow) */
 enum { P_ARRANGE, P_SONG, P_STEPS, P_BAR, P_EUC, P_ENGINE, P_PLAY, P_PLAY2, P_SUB, P_OSC2, P_KMOD, P_ENV, P_FILTER, P_ENV2, P_KITF, P_MENV1, P_MENV2, P_CHARACTER, P_INSERT, P_SENDS,
        P_FX1, P_FX2, P_LFO, P_LFO2, P_MIX, P_MASTER, P_MASTER2, P_MFILT, P_MASTER3, P_GLFO, P_SETUP,
-       P_VOICES, P_STATUS, P_MOD, P_NOFX, P_FXS, P_PATS, NPAGES };   /* (P_MOD: the MOD track's one page, SEQ's when it is picked; P_NOFX: FX on
+       P_VOICES, P_STATUS, P_MOD, P_NOFX, P_FXS, P_PATS, P_PROJ, P_TRACK, P_TMIX, NPAGES };   /* (P_MOD: the MOD track's one page, SEQ's when it is picked; P_NOFX: FX on
                                                  * COND, which takes no effects) */
-static const char *const PAGE_NAME[NPAGES] = {"Scenes", "Song", "Steps", "Feel", "Euclid", "Engine", "Voice", "Output", "Sub", "Osc 2", "Mod",
+static const char *const PAGE_NAME[NPAGES] = {"Scenes", "Scene chain", "Steps", "Feel", "Euclid", "Engine", "Voice", "Output", "Sub", "Osc 2", "Mod",
                                               "Amp env",
                                               "Filter", "Filter env", "Kit filter", "Mod env 1", "Mod env 2", "Insert 1", "Insert 2", "Sends", "FX I",
                                               "FX II", "LFO", "LFO 2", "Mix",
-                                              "Master EQ", "Master FX", "Master filter", "Master out", "LFO", "Setup",
-                                              "Voices", "Debug", "Lanes", "Effects", "Sends", "Patterns"};
+                                              "Master EQ", "Master FX", "Master filter", "Master out", "Shared LFO", "Global",
+                                              "Voices", "Debug", "Lanes", "Effects", "Sends", "Patterns", "Projects", "Track",
+                                              "Track mix"};
 static char *s_cat(char *b, const char *s);
 static char *num_s(uint32_t v, char *b);
 static const char *const DIR_NAME[NDIR] = {"forward", "reverse", "ping-pong", "random"};   /* (Steps' KNOB 4) */
@@ -284,24 +285,28 @@ static void mst_par(uint8_t *par)
     for (int j = 0; j < SL_N; j++)
         par[TP_SLOT[0][j]] = proj.master[MS_SLOT[j]];
 }
-static const struct { uint8_t btn, first, n; } PAGE_BTN[] = {
-    {B_HOME, P_ARRANGE, 2}, {B_SEQ, P_STEPS, 3}, {B_EDIT, P_ENGINE, 6}, {B_ENV, P_ENV, 6}, {B_FX, P_CHARACTER, 5},
-    {B_LFO, P_LFO, 2}, {B_GLO, P_MIX, 9}, {B_SEQ, P_MOD, 1}};   /* (ranges; FX I and FX II
-                                                     * are GLO's: page_group) */   /* (the last: the MOD track's,
-                                                     * page_button) */
-#define NPAGE_BTN (sizeof PAGE_BTN / sizeof PAGE_BTN[0])
-#define G_GLO 6                                      /* (PAGE_BTN's GLO, EDIT) */
-#define G_EDIT 2
-#define G_FX 4
+/* the page buttons (MiniTraxFM 0.6: each goes round its own pages, grp_pages; a first press opens the first) */
+enum { G_HOME, G_SEQ, G_EDIT, G_ENV, G_FX, G_LFO, G_GLO, G_MOD, G_ARP, NPAGE_BTN };
+static const struct { uint8_t btn, first; } PAGE_BTN[NPAGE_BTN] = {
+    {B_HOME, P_ARRANGE}, {B_SEQ, P_STEPS}, {B_EDIT, P_TRACK}, {B_ENV, P_ENV}, {B_FX, P_FXS}, {B_LFO, P_LFO}, {B_GLO, P_SETUP},
+    {B_SEQ, P_MOD}, {B_ARP, P_MIX}};                 /* (G_MOD: the MOD track's, page_button) */
 static int page_group(int p)
 {
-    if (p == P_FX1 || p == P_FX2 || p == P_FXS || p == P_NOFX)   /* (MiniTraxFM: the reverb, the delay and their sends: FX's) */
-        return G_FX;
-    for (uint32_t i = 0; i < NPAGE_BTN; i++)
-        if (p >= PAGE_BTN[i].first && p < PAGE_BTN[i].first + PAGE_BTN[i].n)
-            return (int)i;
-    return 0;
+    static const uint8_t G[NPAGES] = {
+        [P_ARRANGE] = G_HOME, [P_PROJ] = G_HOME, [P_SONG] = G_HOME,
+        [P_STEPS] = G_SEQ, [P_PATS] = G_SEQ, [P_BAR] = G_SEQ, [P_EUC] = G_SEQ,
+        [P_TRACK] = G_EDIT, [P_TMIX] = G_EDIT, [P_ENGINE] = G_EDIT, [P_PLAY] = G_EDIT, [P_PLAY2] = G_EDIT, [P_SUB] = G_EDIT,
+        [P_OSC2] = G_EDIT, [P_KMOD] = G_EDIT,
+        [P_ENV] = G_ENV, [P_FILTER] = G_ENV, [P_ENV2] = G_ENV, [P_KITF] = G_ENV, [P_MENV1] = G_ENV, [P_MENV2] = G_ENV,
+        [P_CHARACTER] = G_FX, [P_INSERT] = G_FX, [P_SENDS] = G_FX, [P_FX1] = G_FX, [P_FX2] = G_FX, [P_NOFX] = G_FX,
+        [P_FXS] = G_FX, [P_MASTER2] = G_FX,
+        [P_LFO] = G_LFO, [P_LFO2] = G_LFO, [P_GLFO] = G_LFO,
+        [P_SETUP] = G_GLO, [P_VOICES] = G_GLO, [P_STATUS] = G_GLO, [P_MOD] = G_MOD,
+        [P_MIX] = G_ARP, [P_MASTER] = G_ARP, [P_MFILT] = G_ARP, [P_MASTER3] = G_ARP};
+    return p >= 0 && p < NPAGES ? G[p] : G_HOME;
 }
+/* the pages drawn over the whole screen under the header, in large type of their own (perf.c) */
+static int full_page(int p) { return p == P_ARRANGE || p == P_PROJ || p == P_TRACK || p == P_TMIX || p == P_MIX; }
 #define DEBUG_PAGE (DEBUG_BUILD && LOOM_DEBUGPG)
 static int group_n(int g);                           /* the pages a button has now (the track decides) */
 static const char *const BTN_LABEL[NB] = {"FX", "SEL", "ENV", "LFO", "EDIT", "GLO", "HOME", "SAVE", "ARP", "SEQ",
@@ -349,7 +354,7 @@ static const uint8_t BLACK_K[11] = {1, 3, 5, 8, 10, 13, 15, 17, 20, 22, 25};
 #define KEY_BASE 53                                  /* F3 at octave 0 */
 enum { KM_NONE, KM_PLAY, KM_STEP, KM_SCENE, KM_MUTE, KM_SOUND,
        KM_TRACK, KM_SAVE, KM_SOLO, KM_SCALE, KM_STEPSOUND, KM_IDLE, KM_BARK,
-       KM_STEPCHORD, KM_PATT };   /* KM_IDLE: does nothing */   /* what a held key does */
+       KM_STEPCHORD, KM_PATT, KM_PROJ };   /* KM_IDLE: does nothing */   /* what a held key does */
 
 /* the input's and the screen's state */
 static struct {
@@ -381,6 +386,11 @@ static struct {
                                                       * drums', 2 the synths' pans, 3 the drums' */
     uint8_t fxs_pg;                                  /* FX's sends (P_FXS), its four pages: 0 the synths' to the reverb,
                                                       * 1 the drums', 2 the synths' to the delay, 3 the drums' */
+    uint8_t trk_pg;                                  /* EDIT's Track page: 1 its first four knobs (macros 5-8, a kit's filter), 0 the
+                                                      * four a turn of SELECT to the left (macros 1-4, a kit's sound) */
+    uint8_t hi;                                      /* Scenes, Projects: the one SELECT has moved to, + 1 (0: none), until hi_t */
+    uint8_t big;                                     /* a value over the whole screen (BIG_*), until big_t */
+    uint32_t hi_t, big_t;
     int8_t roll_ofs;                                 /* SEQ's piano roll: moved up (+) or down by PRESETS, semitones */
     int8_t oct;                                      /* the keys' octave -4..4 */
     uint8_t rem[SN], nrem;                           /* the remembered notes (the last keys held together) */
@@ -958,9 +968,10 @@ static int32_t segs(int32_t x, int32_t y, const felucca_font_t *f, const char *s
  * encoders' line, the footer). Large type (Setup > SEL > LARGE TYPE, gfx_loom.c loom_type) gives the header, the
  * tag and the knobs more room and the picture less; the hints stay where and as they are */
 typedef struct { int16_t hdr_h, main_y, main_h, tag_y, tag_h, knb_y, knb_h, enc_y, foot_y; } bands_t;
-static const bands_t BANDS[3] = {{24, 24, 120, 144, 14, 158, 50, 208, 224},
+static const bands_t BANDS[4] = {{24, 24, 120, 144, 14, 158, 50, 208, 224},
                                  {30, 30, 82, 112, 24, 136, 72, 208, 224},
-                                 {30, 30, 98, 128, 24, 152, 72, 224, 224}};   /* (large, Steps: one hint row) */
+                                 {30, 30, 98, 128, 24, 152, 72, 224, 224},
+                                 {24, 24, 198, 144, 14, 158, 50, 224, 224}};   /* (large, Steps: one hint row) */
 static const bands_t *band = &BANDS[0];
 static uint8_t large_on;                             /* the band is not BANDS[0] (a byte: 400 B smaller than comparing) */
 #define HDR_H (band->hdr_h)
@@ -1047,7 +1058,7 @@ static const char *page_name_of(int p, int trk)
     if (p == P_BAR && trk < NTRK)
         return "Pattern";
     static const struct { uint8_t eg, pg; const char *name; } OV[] = {
-        {EG_DRUMLINE, P_PLAY, "Sound"}, {EG_DRUMLINE, P_PLAY2, "Sends"},
+        {EG_DRUMLINE, P_ENGINE, "Sample"}, {EG_DRUMLINE, P_PLAY, "Sound"}, {EG_DRUMLINE, P_PLAY2, "Sends"},
         {EG_DRUMLINE, P_SUB, "Engine 2"}, {EG_MIDI, P_SUB, "Engine 2"}, {EG_SAMPLE, P_SUB, "Loop"},
         {EG_KNIT, P_SUB, "Levels"}, {EG_CIRCUIT, P_ENGINE, "Macros 1-4"}, {EG_CIRCUIT, P_SUB, "Macros 5-8"},
     };
@@ -1105,7 +1116,9 @@ static int page_btn_held(int b);
 static int kit_edit_steps(void)
 {
     int t = sel_trk();
-    return is_drum(t) && PAGE_BTN[page_group(ui.page)].btn == B_EDIT && !recording() && !page_btn_held(B_EDIT);
+    (void)t;                                         /* (MiniTraxFM 0.6: the white keys start scenes there; the steps are
+                                                      * Steps') */
+    return 0;
 }
 static int step_shown(int i) { return ui.bar * 16 + i; }
 /* the page shown, by what its knobs edit: "Step 5" or "3 steps" while held (the knobs show the first's) */
@@ -1125,7 +1138,8 @@ static step_t *chord_step(int t, int i)              /* chord mode's held cell i
 {
     return pstw(&pats.pat[is_seqt(t) ? t : 0][ui.chord_pat % NPATT], (ui.chord_bar * 16 + i) % NSTEP);
 }
-static int home_held(void) { return ui.btn >> B_HOME & 1u; }
+/* the shift key: SEL held (MiniTraxFM 0.6; HOME before) */
+static int home_held(void) { return ui.btn >> B_SEL & 1u; }
 /* REC's MODE: 0 auto (no bit: a project saved before it was there opens in it), 1 overdub (proj.rsv[3] REC_OVERDUB),
  * 2 replace (rsv[2] bit 0), 3 extend (rsv[3] REC_EXTEND): seq.rec_auto, rec_replace, rec_extend */
 static int rec_mode(void)
@@ -1144,7 +1158,7 @@ static void rec_mode_set(int m)
  * the page's own, recorded as they turn (a punch-in of motion, as the keys punch in notes) */
 static int rec_settings(void)
 {
-    return (ui.btn >> B_REC & 1u) && !home_held() && (!playing() || steps_page(ui.page));
+    return (ui.btn >> B_REC & 1u) && !home_held() && (!playing() || steps_page(ui.page)) && (!full_page(ui.page) || ui.page == P_TRACK);
 }
 static int kit_slot(int t)                           /* a kit track's place among the kits (scene_t kmute), -1 none */
 {
@@ -1200,48 +1214,66 @@ static int x_page(int t)                             /* the engine has a second 
 /* Page list and count for button group g on the current track (single source of truth for group_n & grp_page). */
 static __attribute__((noinline)) int grp_pages(int g, const uint8_t **out)
 {
-    static const uint8_t P_ENG1[] = {P_ENGINE};
-    static const uint8_t P_BRN[] = {P_ENGINE};
-    static const uint8_t P_KNP[] = {P_ENGINE, P_OSC2, P_KMOD, P_SUB, P_PLAY, P_PLAY2};
-    static const uint8_t P_SUB4[] = {P_ENGINE, P_SUB, P_PLAY, P_PLAY2};
-    static const uint8_t P_ENP[] = {P_ENV, P_FILTER, P_ENV2, P_MENV1, P_MENV2};
-    /* (MiniTraxFM: the Circuit's FX view first, the sends to the reverb and to the delay, then those two; then the
-     * instrument's own two effects) */
-    static const uint8_t P_FXP[] = {P_FXS, P_FXS, P_FXS, P_FXS, P_FX2, P_FX1, P_CHARACTER, P_INSERT};
-    static const uint8_t P_HOP[] = {P_ARRANGE, P_PATS, P_SONG};   /* (MiniTraxFM: the scenes, the patterns, the song) */
+    static const uint8_t P_HOP[] = {P_ARRANGE, P_PROJ, P_SONG}, P_SQP[] = {P_STEPS, P_PATS, P_BAR, P_EUC};
+    static const uint8_t P_CIR[] = {P_TRACK, P_TMIX, P_PLAY, P_PLAY2};
+    static const uint8_t P_KNP[] = {P_TRACK, P_TMIX, P_PLAY, P_PLAY2, P_ENGINE, P_OSC2, P_KMOD, P_SUB};
+    static const uint8_t P_KIT[] = {P_TRACK, P_TMIX, P_ENGINE, P_PLAY, P_PLAY2};   /* (the last: one sound's own sends) */
+    static const uint8_t P_ENP[] = {P_ENV, P_ENV2, P_FILTER, P_MENV1, P_MENV2};   /* (the two mod envelopes: LOOM-8's synth's) */
+    static const uint8_t P_FXP[] = {P_FXS, P_FX2, P_FX1, P_CHARACTER, P_INSERT, P_MASTER2};
+    static const uint8_t P_LFP[] = {P_LFO, P_LFO2, P_GLFO}, P_LF1[] = {P_LFO, P_GLFO};
+    static const uint8_t P_GLP[] = {P_SETUP,
 #if FM1B_SD
-    static const uint8_t P_GLP[] = {P_MIX, P_MIX, P_MIX, P_MIX, P_MASTER, P_MASTER2, P_MFILT, P_MASTER3, P_GLFO, P_VOICES, P_STATUS};
-#else
-    static const uint8_t P_GLP[] = {P_MIX, P_MIX, P_MIX, P_MIX, P_MASTER, P_MASTER2, P_MFILT, P_MASTER3, P_GLFO, P_STATUS};
+                                    P_VOICES,
 #endif
-    const int trk = sel_trk(), b = PAGE_BTN[g].btn;
-    *out = 0;
-    switch (b) {
-    case B_HOME:
-        *out = P_HOP; return (int)sizeof P_HOP;
-    case B_SEQ:
-        return PAGE_BTN[g].n;
-    case B_EDIT:
-        if (trk == AUX_BRAIN) { *out = P_BRN; return 1; }
-        if (is_aux(trk)) return 2;
-        if (is_knit(trk)) { *out = P_KNP; return 6; }
-        if (x_page(trk)) { *out = P_SUB4; return 4; }
-        return 3;
-    case B_ENV:
-        if (is_midi(trk)) { *out = P_ENG1; return 1; }
-        if (is_drum(trk)) return 4;
-        *out = P_ENP; return 5;
-    case B_LFO:
-        if (!is_aux(trk) && proj.trk[trk].par[TP_LTYPE] == LT_OFF) return 1;
-        return PAGE_BTN[g].n;
-    case B_FX:
-        *out = P_FXP; return (int)sizeof P_FXP;
-    case B_GLO:
-        *out = P_GLP;
-        return DEBUG_PAGE ? (int)sizeof P_GLP : (int)sizeof P_GLP - 1;
-    default:
-        return PAGE_BTN[g].n;
+                                    P_STATUS};
+    static const uint8_t P_ARP[] = {P_MIX, P_MFILT, P_MASTER3}, P_LAN[] = {P_MOD};
+    const int trk = sel_trk();
+#define PGS(a, n) (*out = (a), (int)(n))
+    switch (g) {
+    case G_HOME:
+#if LOOM_CARD                                        /* (the card build's sixteen slots: GLO's list, as before) */
+        { static const uint8_t H2[] = {P_ARRANGE, P_SONG}; return PGS(H2, sizeof H2); }
+#endif
+        return PGS(P_HOP, sizeof P_HOP);
+    case G_SEQ: return PGS(P_SQP, sizeof P_SQP);
+    case G_EDIT:
+        if (is_drum(trk)) return PGS(P_KIT, sizeof P_KIT);
+        if (is_knit(trk)) return PGS(P_KNP, sizeof P_KNP);
+        return PGS(P_CIR, sizeof P_CIR);
+    case G_ENV: return PGS(P_ENP, is_knit(trk) ? 5 : 3);
+    case G_LFO:
+        if (!is_aux(trk) && proj.trk[trk].par[TP_LTYPE] == LT_OFF) return PGS(P_LF1, sizeof P_LF1);
+        return PGS(P_LFP, sizeof P_LFP);
+    case G_FX: return PGS(P_FXP, sizeof P_FXP);
+    case G_GLO: return PGS(P_GLP, sizeof P_GLP - !DEBUG_PAGE);
+    case G_ARP: return PGS(P_ARP, sizeof P_ARP);
+    default: return PGS(P_LAN, sizeof P_LAN);
     }
+}
+/* the lock editor's pages (a step held + EDIT, ENV, FX or LFO), from page p's button: its list, how many */
+static int lock_pages(int p, const uint8_t **out)
+{
+    static const uint8_t KN[] = {P_ENGINE, P_OSC2, P_KMOD, P_SUB, P_PLAY, P_PLAY2}, S4[] = {P_ENGINE, P_SUB, P_PLAY, P_PLAY2},
+                         K3[] = {P_ENGINE, P_PLAY, P_PLAY2}, EN[] = {P_ENV, P_FILTER, P_ENV2, P_MENV1, P_MENV2},
+                         EK[] = {P_ENV, P_FILTER, P_ENV2, P_KITF}, FX[] = {P_CHARACTER, P_INSERT, P_SENDS}, LF[] = {P_LFO, P_LFO2};
+    const int trk = sel_trk();
+    switch (page_group(p)) {
+    case G_EDIT:
+        if (is_knit(trk)) return PGS(KN, sizeof KN);
+        if (x_page(trk)) return PGS(S4, sizeof S4);
+        return PGS(K3, sizeof K3);
+    case G_ENV: return is_drum(trk) ? PGS(EK, sizeof EK) : PGS(EN, sizeof EN);
+    case G_FX: return PGS(FX, sizeof FX);
+    default: return PGS(LF, proj.trk[trk].par[TP_LTYPE] == LT_OFF ? 1 : 2);
+    }
+}
+static int lock_index(int p)
+{
+    const uint8_t *l;
+    for (int i = 0, n = lock_pages(p, &l); i < n; i++)
+        if (l[i] == p)
+            return i;
+    return 0;
 }
 static int group_n(int g)
 {
@@ -1268,24 +1300,14 @@ static int grp_page(int g, int i)
 {
     const uint8_t *p;
     const int n = grp_pages(g, &p);
-    return p ? p[i >= 0 && i < n ? i : 0] : PAGE_BTN[g].first + i;
+    return p[i >= 0 && i < n ? i : 0];
 }
-/* the page the group's button opens: its first; EDIT on a converted synth its second, Macros 5-8 (filter and resonance on
- * most patches), with 1-4 a turn of SELECT to the left and Voice one to the right */
-static int grp_open(int g)
-{
-    const int t = sel_trk();
-    return grp_page(g, PAGE_BTN[g].btn == B_EDIT && t < NTRK && proj.trk[t].par[TP_ENGINE] == EG_CIRCUIT);
-}
+static int grp_open(int g) { return grp_page(g, 0); }  /* the page the group's button opens */
 static int grp_index(int p)
 {
-    int g = page_group(p), n = group_n(g);
-    if (p == P_MIX)                                  /* (its four pages: ui.mix_pg) */
-        return ui.mix_pg & 3;
-    if (p == P_FXS)                                  /* (and FX's sends': ui.fxs_pg) */
-        return ui.fxs_pg & 3;
-    for (int i = 0; i < n; i++)
-        if (grp_page(g, i) == p)
+    const uint8_t *l;
+    for (int i = 0, n = grp_pages(page_group(p), &l); i < n; i++)
+        if (l[i] == p)
             return i;
     return -1;
 }
@@ -1549,9 +1571,12 @@ static void hdr_cut_(const felucca_font_t *f, const char *s, int32_t room)   /* 
     msg_too_wide++;
 }
 #endif
+static int perf_head(char *r, const char **dim);         /* (perf.c) */
 static __attribute__((noinline)) void draw_header(void)
 {
-    char t[40];
+    char t[40], pr[16];
+    const char *pd;
+    const int ph_on = !lst.open && !ui.card && perf_head(pr, &pd);
     int mh = 0;
     int msg = plat_ms() < ui.msg_until, rec = recording(), ext = seq.ext, ask = ui.ask, cnt = seq.count_in;
     int pk = BT_PASSKEY();                     /* a pairing's code, waiting to be typed on the phone */
@@ -1563,6 +1588,8 @@ static __attribute__((noinline)) void draw_header(void)
     h = hash_u(h, (uint32_t)cur_scene() | (uint32_t)seq.rec_wait << 8 | (uint32_t)ui.held << 16);   /* (held: page_title) */
     h = hash_u(h, ui.bar | (uint32_t)ui.mix_pg << 8 | (uint32_t)ui.fxs_pg << 10 | (uint32_t)proj.trk[AUX_FX1].par[TP_CTYPE] << 16 |
                       (uint32_t)proj.trk[AUX_FX2].par[TP_CTYPE] << 24);
+    if (ph_on)
+        h = hash_s(hash_s(h, pr), pd ? pd : "");
     if (msg)
         h = hash_u(h, ui.msg_until ^ (uint32_t)ui.msg_no << 31);
     if (ask)
@@ -1706,8 +1733,8 @@ static __attribute__((noinline)) void draw_header(void)
             draw_batt(r, plat_battery());
             r -= 5;
         }
-        r -= ui_tw(FT_S, t);
-        ui_t(r, 0, t, FCAP(FT_S, AL_L, CK_TEXT, HDR_H));
+        r -= ui_tw(ph_on ? FT_B : FT_S, ph_on ? pr : t);
+        ui_t(r, 0, ph_on ? pr : t, FCAP(ph_on ? FT_B : FT_S, AL_L, CK_TEXT, HDR_H));   /* (Scenes, Projects: perf_head) */
         r -= 6;
         if (rec) {                                   /* (before the scene: the scene gives way) */
             r -= 10;
@@ -1715,7 +1742,13 @@ static __attribute__((noinline)) void draw_header(void)
             r -= 6;
         }
         s_num(t, "S", (uint32_t)cur_scene() + 1u);   /* the scene playing, on every page */
-        if (r - ui_tw(FT_S, t) >= x + 6) {
+        if (ph_on) {
+            if (pd && r - ui_tw(FT_B, pd) >= x + 6) {
+                r -= ui_tw(FT_B, pd);
+                ui_t(r, 0, pd, FCAP(FT_B, AL_L, CK_DIM, HDR_H));
+                r -= 6;
+            }
+        } else if (r - ui_tw(FT_S, t) >= x + 6) {
             r -= ui_tw(FT_S, t);
             ui_t(r, 0, t, FCAP(FT_S, AL_L, CK_DIM, HDR_H));
             r -= 6;
@@ -2165,14 +2198,11 @@ static int mod_pages(int tgt, uint8_t *out)
         proj.trk_sel = (uint8_t)tgt;
         for (uint32_t b = 0; b < 4; b++)
             for (uint32_t g = 0; g < NPAGE_BTN; g++)
-                if (PAGE_BTN[g].btn == BT[b] && PAGE_BTN[g].first != P_MOD)
-                    for (int i = 0; i < group_n((int)g) && n < 24; i++) {
-                        int pg = grp_page((int)g, i);
-                        if (pg == P_FXS && !i)       /* (the track's own sends) */
-                            pg = P_SENDS;
-                        if (pg != P_FX1 && pg != P_FX2 && pg != P_FXS)
-                            all[n++] = (uint8_t)pg;
-                    }
+                if (PAGE_BTN[g].btn == BT[b]) {
+                    const uint8_t *l;
+                    for (int i = 0, m2 = lock_pages(b == 0 ? P_ENGINE : b == 1 ? P_ENV : b == 2 ? P_CHARACTER : P_LFO, &l); i < m2 && n < 24; i++)
+                        all[n++] = l[i];
+                }
         proj.trk_sel = keep;
     }
     for (int i = 0; i < n; i++) {
@@ -2801,6 +2831,10 @@ static __attribute__((noinline)) void kpat_cued(knob_t *k, const char *nm, const
         kn(k, nm, cur_pat(trk) + 1, NPATT);
     k->lst = 1;                                      /* (a pattern picked, not an amount) */
 }
+#define PERF_STATE
+#include "perf.c"
+#undef PERF_STATE
+static void perf_knobs(knob_t *k);
 static void page_knobs(knob_t *k)
 {
     int trk = sel_trk(), p = ui.page;
@@ -2836,11 +2870,22 @@ static void page_knobs(knob_t *k)
         return;
     }
     switch (p) {
-    case P_ARRANGE: case P_PATS:
+    case P_TRACK: case P_TMIX: perf_knobs(k); break;
+    case P_ARRANGE: case P_PATS: case P_PROJ:
         tempo_text(t);
         kv(&k[0], "TEMPO", t, (int)proj.tempo_x10 / 10 - 40, 180);
-        kname(&k[1], "GROOVE", GR_NAME, proj.groove, NGROOVE);
+        {
+            char sw[8];
+            s_cat(num_s((uint32_t)swing_now(), sw), "%");
+            kv(&k[1], "SWING", sw, swing_now() - 20, 60);
+            k[1].ctr = 1;
+        }
         k[0].glb = k[1].glb = 1;
+        if (p == P_PROJ) {
+            static const char *const AE[2] = {"stop", "loop"};
+            kname(&k[3], "AT END", AE, pj.loop, 2);
+            break;
+        }
         if (mod_sel()) {                             /* the MOD track: its pattern in this scene ("-" none) */
             static char mpn[6];
             const int m = pats.scene_mod[cur_scene()];
@@ -2851,11 +2896,6 @@ static void page_knobs(knob_t *k)
         } else if (is_seqt(trk)) {
             static char pn[12];                      /* the track's pattern in this scene ("T2 PAT"; cued: "1>2";
                                                       * THROW's name too long for a knob: "PATTERN") */
-            if (p != P_PATS) {
-                kn(&k[2], "AMOUNT", tp->groove, 198);
-                k[2].num = tp->groove + 99;
-                k[2].ctr = 1;
-            }
             pn[0] = 0;
             if (s_len(trk_name(trk)) > 3)      /* (COND PAT did not fit: the chip names the track) */
                 bpe_cat(pn, S_PATTERN);
@@ -3074,15 +3114,31 @@ static __attribute__((noinline)) void knob_bar(const knob_t *k, int32_t cx, int3
         ui_r(tx, y - 2, 2, HRC(9, 0, CK_TEXT));
     }
 }
+/* a knob's name as it is drawn (Ian, 0.6): capitals, the filter's words the same wherever they stand */
+static char *knob_caps(const char *s, char *o, uint32_t n)
+{
+    uint32_t i;
+    if (s_eq(s, "cutoff") || s_eq(s, "flt freq"))
+        s = "FREQ";
+    else if (s_eq(s, "reso"))
+        s = "RES";
+    else if (s_eq(s, "keytrack"))
+        s = "KEY TRK";
+    else if (s_eq(s, "low cut"))
+        s = "LO CUT";
+    for (i = 0; s[i] && i < n - 1u; i++)
+        o[i] = s[i];
+    o[i] = 0;
+    return upcase(o);
+}
 static void knob_large(int32_t cx, const knob_t *k, int hot, uint32_t vc)
 {
     char nm[24], a[24];
     const char *v = k->val;
     uint32_t i, sp;
     int32_t w;
-    for (i = 0; k->name[i] && i < sizeof nm - 1u; i++)
-        nm[i] = (char)(k->name[i] >= 'A' && k->name[i] <= 'Z' ? k->name[i] + 32 : k->name[i]);
-    nm[i] = 0;
+    knob_caps(k->name, nm, sizeof nm);
+    i = s_len(nm);
     if (i > 2 && nm[i - 1] == '%' && nm[i - 2] == ' ' && ui_tw(FT_XS, nm) > KL_LW - 2)
         nm[i - 2] = 0;                               /* ("new beat": the value says the %) */
     if (ui_tw(FT_XS, nm) > KL_LW - 2 && s_len(nm) > 4) {   /* a few pixels too wide: the letters 1 px closer */
@@ -3151,7 +3207,14 @@ static void knobs_paint(const knob_t *k, int now_touch)   /* the knob band (draw
             knob_large(cx, &k[i], hot, vc);
             continue;
         }
-        ui_tf(cx, -1, k[i].name, FWCAP_C(FT_XS, 46, hot ? CK_TEXT : CK_DIM, 0));   /* (1 px up: "target" clear of a
+        char nm[24];
+        knob_caps(k[i].name, nm, sizeof nm);
+        if (ui_tw(FT_XS, nm) > 54) {                 /* (a little too wide: the letters 1 px closer) */
+            loom_track = 1;
+            ui_t(cx, -1, nm, FSPEC(FT_XS, AL_C, hot ? CK_TEXT : CK_DIM));
+            loom_track = 0;
+        } else
+            ui_tf(cx, -1, nm, FWCAP_C(FT_XS, 54, hot ? CK_TEXT : CK_DIM, 0));   /* (1 px up: "target" clear of a
                                                   * two-line value's first) */
         if (upper_only(k[i].val) && ui_tw(FT_M, k[i].val) <= 48)   /* (48 px: clear of the panel's sides) */
             ui_t(cx, 12, k[i].val, FCAP(FT_M, AL_C, vc, 28));
@@ -3324,10 +3387,9 @@ static void steps_head(int trk, char *nm, char *t);
  * they come), a held step's two, its tricks' one, its locks' (the module's: ui.c input), REC's settings one */
 static void pages_now(int *n, int *d)
 {
-    if (ui.lockpg && PAGE_BTN[page_group(ui.lockpg - 1)].btn == B_FX)
-        *n = 3, *d = ui.lockpg - 1 - P_CHARACTER;    /* (the track's own: two inserts, its sends) */
-    else if (ui.lockpg)
-        *n = group_n(page_group(ui.lockpg - 1)), *d = grp_index(ui.lockpg - 1);
+    const uint8_t *lk;
+    if (ui.lockpg)
+        *n = lock_pages(ui.lockpg - 1, &lk), *d = lock_index(ui.lockpg - 1);
     else if (step_held())
         *n = 2, *d = ui.held_pg;
     if (ui.trickpg || rec_settings())
@@ -3467,7 +3529,8 @@ static __attribute__((noinline)) void draw_tag(void)
 /* a slot page's hint: what SEL has past the catalog, its effect's extras (a send's: its filter) */
 static int page_proj(void)                          /* a page of the whole project, not of a track (page_ink) */
 {
-    return ui.page == P_SONG || fx_page(ui.page) || ui.page == P_FXS || (page_group(ui.page) == G_GLO && ui.page != P_MIX);
+    return ui.page == P_SONG || fx_page(ui.page) || ui.page == P_FXS || page_group(ui.page) == G_GLO || (page_group(ui.page) == G_ARP && ui.page != P_MIX) ||
+           ui.page == P_MASTER2 || ui.page == P_GLFO || ui.page == P_PROJ;
 }
 static int fx_trk(int t) { return t == AUX_FX1 || t == AUX_FX2; }
 static void slot_hint(char *t, int pg)
@@ -3624,6 +3687,7 @@ static int page_footer_str(int trk)
         return (int)S_KEYS_PLAY_REC_HOLD_TO_RECORD;
     }
 }
+static int perf_foot(char *t);                       /* (perf.c) */
 static void page_footer(char *t)
 {
     int trk = sel_trk();
@@ -3637,6 +3701,8 @@ static void page_footer(char *t)
             bpe_cat(t, S_SEL_YES_HOME_NO);
         return;
     }
+    if (!lst.open && !ui.card && !rec_settings() && !(ui.btn >> B_REC & 1u) && !home_held() && perf_foot(t))
+        return;
     sid = page_footer_str(trk);
     if (sid >= 0) {
         bpe_cat(t, (uint16_t)sid);
@@ -3675,10 +3741,14 @@ static void enc_line(char *t)
         bpe_cat(t, n > 1 ? S_SELECT_PAGE_ALGO_CHANGE_ENGINE : S_ALGO_CHANGE_ENGINE);
         return;
     }
-    if (p == P_ARRANGE || p == P_PATS)               /* (ALGO track: with its own hints, page_footer) */
+    if (p == P_ARRANGE || p == P_PATS || p == P_PROJ || full_page(p))   /* (with their own hints, page_footer) */
         return;
+    if (p == P_FXS || p == P_SONG) {
+        s_cat(t, p == P_SONG ? "SELECT slot" : ui.fxs_pg & 1 ? "SELECT tracks 1-4" : "SELECT tracks 5-8");
+        return;
+    }
     if (n > 1 && !rec_settings())     /* SELECT names what it turns to where that is the point of the page */
-        e = bpe_cat(t, p == P_CHARACTER ? S_SELECT_INSERT_2 : p == P_INSERT ? S_SELECT_SENDS : p == P_ENV ? S_SELECT_FILTER : p == P_LFO ? S_SELECT_MORE_KNOBS : S_SELECT_PAGE);
+        e = bpe_cat(t, p == P_CHARACTER ? S_SELECT_INSERT_2 : S_SELECT_PAGE);
     if (p != P_SONG && (p < P_MASTER || p == P_NOFX) && !sl_page())   /* (Slices: no room; Arrange: its chip) */
         e = bpe_cat(e, *t ? S_ALGO_TRACK : S_ALGO_TRACK_2);
     if (p == P_MOD)
@@ -4488,7 +4558,7 @@ static void list_home(int keep)
     char scl_t[12];
     for (int i = 0; i < 2; i++)
         if ((i == 0) == (keep == P_SONG)) {
-            list_head("song");
+            list_head("scene chain");
             list_act0(A_PLAY_SONG);
             list_pick(A_LOOP_LEAD, loop_lead == 2 ? "2 bars" : loop_lead == 8 ? "8 bars" : "4 bars");
             {                                        /* the slot picked: a riser into it, its tail after (none:
@@ -4586,7 +4656,7 @@ static void list_sound(int trk)
         list_head("sound");                          /* (the engine first: it decides the presets, and a sample) */
         list_pick(A_ENGINE, EG_NAME[ui.pick_engine % NENGINE]);
         if (NPRESETS > 0)
-            list_pick(A_PRESET, proj.trk[trk].par[TP_ENGINE] == EG_CIRCUIT && ui.pick_preset == ui.preset_i ? "the song's" : PRESETS[ui.pick_preset % NPRESETS].name);
+            list_pick(A_PRESET, proj.trk[trk].par[TP_ENGINE] == EG_CIRCUIT && ui.pick_preset == ui.preset_i ? "the project's" : PRESETS[ui.pick_preset % NPRESETS].name);
         list_sample_row(trk);
         if (proj.trk[trk].par[TP_ENGINE] == EG_SLICE)   /* (one-shot or gated: synth.h TP_SLGATED) */
             list_pick(A_PLAYMODE, PM_NAME[proj.trk[trk].par[TP_SLGATED] ? PM_GATED : PM_ONESHOT]);
@@ -4857,7 +4927,7 @@ static void list_build(void)
             list_steps(trk);
     } else if (keep == P_ARRANGE || keep == P_PATS || keep == P_SONG) {
         list_home(keep);
-    } else if (b == B_GLO) {                         /* PROJECTS and SETTINGS from every GLO page, then the page's own */
+    } else if (b == B_GLO || b == B_ARP || keep == P_GLFO || keep == P_MASTER2) {   /* PROJECTS and SETTINGS from every GLO page, then the page's own */
         char pj[24];                                 /* (list_add copies a value) */
         pj[0] = 0;
         if (proj_slot < NPROJ)
@@ -4915,7 +4985,9 @@ static void list_build(void)
             if (sub)
                 list_head("knobs");
             for (int gi = 0; gi < gn; gi++) {
-                const int pg = pl ? pl[gi] : PAGE_BTN[g].first + gi;
+                const int pg = pl[gi];
+                if (full_page(pg))                   /* (Track, Track mix: other pages' knobs) */
+                    continue;
                 if (pg == P_SUB && slices_on(trk))   /* (Sub: its knobs are Slices') */
                     continue;
                 if (sub) {
@@ -8224,11 +8296,15 @@ static void draw_status(void)
  * page of the whole project (Song, GLO's but Mix, whose knobs are the track's): the same on every track (#114) */
 static uint16_t page_ink(void) { return page_proj() || ui.page == P_MIX ? theme->aux : trk_ink(page_trk(ui.page)); }
 static uint8_t screen_over;                          /* something else was drawn over the screen (ui_redraw_all) */
+static int full_now(void) { return full_page(ui.page) && !lst.open && !ui.card; }
 static void ink_follow(void)                         /* another track: its ink, every band drawn again */
 {
     int trk = sel_trk();
-    const bands_t *b = &BANDS[!loom_type(large_type()) ? 0     /* (gfx_loom.c) */
+    const int full = full_now();
+    const bands_t *b = &BANDS[full ? 3 : !loom_type(large_type()) ? 0     /* (gfx_loom.c) */
                               : steps_page(ui.page) && is_seqt(trk) ? 2 : 1];
+    if (full)
+        loom_type(0);                                /* (its own large type) */
     theme = THEME_OF_PROJ();
     if (k_th == theme && k_now == page_ink() && band == b && !screen_over)
         return;
@@ -8237,7 +8313,7 @@ static void ink_follow(void)                         /* another track: its ink, 
         lcd_fill(0, 0, 240, 240, K_BG);
     screen_over = 0;
     band = b;
-    large_on = band != &BANDS[0];
+    large_on = band == &BANDS[1] || band == &BANDS[2];
     k_th = theme;
     k_now = page_ink();
     k_tint = ink_mix(k_now, theme->tint);
@@ -8427,6 +8503,7 @@ static __attribute__((noinline)) void draw_mod(void)
     main_blit();
 }
 static void draw_main(int trk);
+#include "perf.c"
 static void draw_page(void)
 {
     if (ui.card) {
@@ -8441,6 +8518,10 @@ static void draw_page(void)
 #endif
     if (lst.open) {
         draw_list();
+        return;
+    }
+    if (full_page(ui.page)) {
+        draw_full();
         return;
     }
     main_r0 = 0;                                     /* the first strip decides; the rest, if it drew */
@@ -8484,7 +8565,6 @@ static __attribute__((noinline)) void draw_euclid(int trk)
 static void draw_main(int trk)
 {
     switch (ui.page) {
-    case P_ARRANGE: draw_arrange(); break;
     case P_PATS: draw_pats(); break;
     case P_SONG: draw_song(); break;
     case P_EUC: draw_euclid(trk); break;
@@ -8539,7 +8619,6 @@ static void draw_main(int trk)
         else
             draw_lfo();
         break;
-    case P_MIX: draw_mix(); break;
     case P_FXS: draw_fxs(); break;
     case P_NOFX: draw_nofx(); break;
     case P_MOD: draw_mod(); break;

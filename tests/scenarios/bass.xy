@@ -2,15 +2,16 @@
 wait 200
 spin ALGO 2
 expect trk 3
-tap EDIT
+goto Engine
 expect page Engine
 wait 40
 shot bass_engine.png
 turn PRESET 1
 wait 40
 shot bass_preset.png
+goto Track
 tapkey 0
-tap SEQ
+goto Notes
 tapkey w0
 tapkey w3
 tapkey w6
@@ -53,10 +54,10 @@ shot bass_done.png
 tap PLAY
 wait 2500
 tap PLAY
-press HOME
+press SEL
 tap REC
-release HOME
-press HOME
+release SEL
+press SEL
 tap PLAY
-release HOME
+release SEL
 expect playing 0

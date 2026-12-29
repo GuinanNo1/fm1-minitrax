@@ -6,7 +6,7 @@ wait 300
 param 2 engine knit
 spin ALGO 1
 expect trk 2
-tap EDIT
+goto Engine
 tap SEL
 expect listopen 1
 rowval OSC 1 LEVEL = 100%
@@ -15,9 +15,9 @@ row OSC 1 LEVEL
 turn ALGO -10
 expect par2.k1cut 10
 rowval OSC 1 LEVEL = 92%
-press HOME
+press SEL
 turn ALGO 3
-release HOME
+release SEL
 rowval OSC 1 LEVEL = 100%
 expect par2.k1cut 0
 expect listopen 1

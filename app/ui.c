@@ -422,7 +422,8 @@ static void mix_put(int t, int st)
     proj.mixm[t] = (uint8_t)st;
     mark_dirty();
 }
-static int glo_mutes(void) { return (ui.btn >> B_GLO & 1u) && ui.page != P_MIX; }   /* GLO held off Mix: its mutes */
+static int glo_mutes(void) { return (ui.btn >> B_ARP & 1u) && ui.page != P_MIX; }   /* ARP held off Mix: its mutes (0.6: GLO's
+                                                                                     * before) */
 static void mix_sound(int t, int snd)            /* a kit's key muted at the mixer, or back */
 {
     const int m = mix_keys(t) ^ 1 << snd;
@@ -997,6 +998,14 @@ static void rec_off(void)
     if (seq.rec || seq.rec_wait)
         rec_end();
 }
+static int perf_play(void);                          /* (perf_ui.c) */
+static int play_slot(void);
+static void swing_turn(int32_t e);
+static int scene_left(void);
+static void pj_hold(void);
+static void engine_scene_off(void);
+static int perf_sel(void);
+static int perf_oct(int d);
 static void play_press(void)
 {
     uint32_t now = plat_ms();
@@ -1031,11 +1040,16 @@ static void play_press(void)
     }
     /* MiniTraxFM: a project with a song (a converted Circuit scene chain) plays it from any page, as the Circuit plays
      * its chain; the Song page as before (from the slot picked); a project without one plays its scene */
-    if (ui.page != P_SONG && pats.song.len > 1 && (!twice || now < PLAY_TWICE_MS)) {   /* (a first press at boot) */
+    if (perf_play())                             /* (the project SELECT is on, a chain that ended: loaded first) */
+        now = ui.play_t = plat_ms(), twice = 0;
+    const int at = play_slot();                  /* the chain's part to start from: a scene picked while stopped, else its
+                                                  * first; -1: a scene outside it, alone */
+    if (ui.page != P_SONG && pats.song.len > 1 && at >= 0 && (!twice || now < PLAY_TWICE_MS)) {   /* (a first press at boot) */
         seq.song_on = 1;
-        seq.song_pos = 0;
+        seq.song_pos = (uint8_t)at;
         seq.song_rep = 0;
-        song_scene(0);
+        seq.song_wait = 0;
+        song_scene(at);
     } else if (ui.page == P_SONG) {
         if (!pats.song.len) {
             say_no_bb(S_NO_SONG, S_PRESS_A_WHITE_KEY);
@@ -2089,25 +2103,6 @@ static void scene_key(int k, int w, int when)    /* a white key on Arrange; agai
     }
     scene_go(w, when);
 }
-/* a scene's key held to clear it: what its press did is taken back first, so the scene playing stays while LOOM-8
- * asks (a cue withdrawn; a scene the press made, a copy, empty again and the one before it back). 1: nothing to ask */
-static int scene_hold(int w)
-{
-    int from = ui.scene_from;
-    char t[8];
-    if (seq.cue == w)
-        engine_scene(cur_scene(), SCENE_BAR);    /* (the scene playing again: the cue is off) */
-    if (!ui.scene_made)
-        return 0;
-    if (cur_scene() == w && from < NSCENE && from != w) {
-        engine_scene(from, SCENE_NOW);           /* (a copy of it: nothing changes to the ear) */
-        proj.scene = (uint8_t)from;
-    }
-    pats.scene[w].used = 0;
-    s_num(t, "S", (uint32_t)w + 1u);
-    say("EMPTY", t);
-    return 1;
-}
 static void track_select(int t)
 {
     const int was_mod = mod_sel(), was_first = ui.page == P_ENGINE && grp_open(G_EDIT) == P_ENGINE;
@@ -2356,7 +2351,7 @@ static int mix_key(int k, int b, int w)
         ui.knote[k] = T[b];
         if (T[b] < NTRK && home_held()) {         /* HOME held: its solo on or off (it stays: SOLO; several: together) */
             ui.kmode[k] = KM_IDLE;
-            ui.btn_used |= 1u << B_HOME;          /* (HOME's own release: nothing) */
+            ui.btn_used |= 1u << B_SEL;           /* (SEL's own release: nothing) */
             ui.solo ^= (uint16_t)(1u << T[b]);
             ui.solo_lat = ui.solo;
             if (ui.solo >> T[b] & 1u)
@@ -2364,12 +2359,6 @@ static int mix_key(int k, int b, int w)
             else
                 say_b(S_SOLO_OFF);
             return 1;
-        }
-        if (T[b] < NTRK && (ui.btn >> B_SEL & 1u)) {   /* SEL held: wet only (again: on), at once */
-            ui.kmode[k] = KM_IDLE;
-            ui.solo_tap_trk = 0xFF;
-            mix_put(T[b], proj.mixm[T[b]] == MIX_WET ? MIX_ON : MIX_WET);
-            mix_say(T[b]);
         }
         return 1;
     }
@@ -2460,8 +2449,12 @@ static int scene_pair(int k, int w)
         say_no(t, "is empty");
         return 1;
     }
+    const int left = scene_left();               /* (the bars the scene playing still has) */
     undo_arr();
     seq.song_on = 0;
+    seq.song_wait = 0;
+    sc_pick = 0;
+    pj_hold();
     for (int i = a; ; i += w > a ? 1 : -1) {
         if (pats.scene[i].used) {
             sg->slot[n].scene = (uint8_t)i;
@@ -2476,8 +2469,10 @@ static int scene_pair(int k, int w)
     sg->len = (uint8_t)n;
     sg->loop = 1;
     ui.name_slot = 0;
-    if (playing())
-        seq_song_next(&seq);
+    if (playing()) {                             /* at the scene's end, its first scene flashing till then */
+        engine_scene_off();
+        seq_song_next(&seq, left);
+    }
     mark_dirty();
     s_num(s_num(t, "S", (uint32_t)a + 1u), " to S", (uint32_t)w + 1u);
     say_bs(S_CHAIN, t);
@@ -2513,6 +2508,7 @@ static __attribute__((noinline)) void held_first_fix(void)
             break;
         }
 }
+#include "perf_ui.c"
 static void key_down(int k)
 {
     int trk = sel_trk(), w = ordinal(WHITE_K, 16, k), b = ordinal(BLACK_K, 11, k), p = ui.page;
@@ -2529,7 +2525,7 @@ static void key_down(int k)
         ui.knote[k] = (uint8_t)(w < 0 ? 255 : w);
         return;
     }
-    if (ui.btn >> B_GLO & 1u) {                  /* GLO held: Mix's keys from any page, the page and the track kept (#71);
+    if (ui.btn >> B_ARP & 1u) {                  /* ARP held: Mix's keys from any page, the page and the track kept (#71);
                                                   * the others nothing: no sound, no step */
         mix_key(k, b, w);
         return;
@@ -2538,10 +2534,15 @@ static void key_down(int k)
         keyboard_down(k);
         return;
     }
-    if (home_held()) {                           /* (HOME shifts the knobs and buttons, not the keys; on Mix, HOME +
-                                                  * a black key solos: mix_key) */
+    if (home_held()) {                           /* SEL held: a scene or a project at once; on the Mixer, a black key solos */
         if (p == P_MIX && b >= 0)
             mix_key(k, b, w);
+        else if (w >= 0)
+            perf_now_key(k, w);
+        return;
+    }
+    if (p == P_PROJ) {
+        proj_key(k, w, b);
         return;
     }
     if (p == P_GLFO && w >= 0 && w < NDRUM + 1) {   /* the shared LFO on a kit: white keys 1-11 its sound, 12 every one */
@@ -2560,7 +2561,9 @@ static void key_down(int k)
         pats_key(k, w, b);
         return;
     }
-    if (p == P_ARRANGE || p == P_SONG) {
+    if (p == P_MIX && mix_key(k, b, w))
+        return;
+    if (keys_scenes(p) || p == P_SONG) {
         if (w >= 0) {
             if (p == P_SONG) {
                 song_t *sg = &pats.song;
@@ -2589,7 +2592,7 @@ static void key_down(int k)
             }
             {
                 int kh = kit_mute_hold();
-                if (p == P_ARRANGE && kh >= 0) {   /* a kit's black key held: white keys 1-11 its sounds' mutes */
+                if (p != P_SONG && kh >= 0) {   /* a kit's black key held: white keys 1-11 its sounds' mutes */
                     ui.knote[kh] |= 0x80;            /* (its release then leaves the track as it is) */
                     if (w < NDRUM)
                         kit_sound_mute(ui.knote[kh] & 0x7F, w);
@@ -2598,12 +2601,21 @@ static void key_down(int k)
             }
             if (scene_pair(k, ui.scene_pg * 16 + w))
                 return;
+            if (!pats.scene[ui.scene_pg * 16 + w].used && (p != P_ARRANGE || playing())) {   /* (none made by a slip; stopped,
+                                                  * Scenes' own keys make one, a copy, as before) */
+                char t[8];
+                ui.kmode[k] = KM_IDLE;
+                s_num(t, "S", (uint32_t)(ui.scene_pg * 16 + w) + 1u);
+                say_no(t, "is empty");
+                return;
+            }
+            scene_by_hand(ui.scene_pg * 16 + w);
             scene_key(k, ui.scene_pg * 16 + w, scene_when());
         } else if (b >= 0 && b < NTRK) {
             ui.kmode[k] = KM_MUTE;
             ui.knote[k] = (uint8_t)b;
             if (!is_drum(b))                        /* a kit: muted when let go, unless its sounds were (kit_mute_hold) */
-                toggle_mute(b);
+                perf_mute(b);
         }
         return;
     }
@@ -2700,13 +2712,6 @@ static void key_down(int k)
         ui.kmode[k] = KM_IDLE;                   /* (the other tracks' black keys: nothing, ALGORITHM picks a track) */
         return;
     }
-    if (p == P_MIX) {
-        if (mix_key(k, b, w))
-            return;
-        keyboard_down(k);                        /* (the white keys play: the keys play wherever a page gives them no
-                                                  * job of their own) */
-        return;
-    }
     if (p >= P_MASTER) {                         /* (the master pages, Setup: the keys play) */
         keyboard_down(k);
         return;
@@ -2729,14 +2734,14 @@ static int key_plays(int k, int *tr, int *nt)
 {
     int trk = sel_trk(), w = ordinal(WHITE_K, 16, k), b = ordinal(BLACK_K, 11, k), p = ui.page;
     const int recording = (ui.btn >> B_SEQ & 1u) || ui.rec_armed || seq.rec || seq.rec_wait;
-    if (ui.ask || (ui.btn & (1u << B_SAVE | 1u << B_GLO)))   /* (GLO held: Mix's mutes, silent) */
+    if (ui.ask || (ui.btn & (1u << B_SAVE | 1u << B_ARP)))   /* (ARP held: Mix's mutes, silent) */
         return 0;
     if (!lst.open) {
         if (home_held())
             return 0;
         if (p == P_GLFO && ((w >= 0 && w < NDRUM + 1) || (b >= 0 && b < NTRK)))
             return 0;
-        if (p == P_ARRANGE || p == P_SONG || p == P_PATS || p == P_MOD)
+        if (keys_scenes(p) || p == P_PROJ || p == P_SONG || p == P_PATS || p == P_MOD)
             return 0;
         if (steps_page(p) && is_seqt(trk) && free_keys()) {
             /* (free play: keyboard_down's) */
@@ -2746,9 +2751,6 @@ static int key_plays(int k, int *tr, int *nt)
             if (b >= 0 && is_drum(trk) && (ui.btn >> B_SEQ & 1u) && !ui.held && !ui.rec_armed && !seq.rec &&
                 !seq.rec_wait)
                 return 0;                        /* (a kit, SEQ held: a black key picks its sound, silent: key_down) */
-        } else if (p == P_MIX) {
-            if (b >= 0 || (w >= 0 && mix_kit_hold() >= 0))
-                return 0;
         } else if (p < P_MASTER) {
             if (w >= 0 && kit_edit_steps())
                 return 0;
@@ -2776,7 +2778,7 @@ static void key_up(int k)
     case KM_MUTE: {                               /* a kit track's black key on Arrange: its mute, if no sound was */
         int b = ui.knote[k] & 0x7F;
         if (!(ui.knote[k] & 0x80) && b < NSEQT && is_drum(b))
-            toggle_mute(b);
+            perf_mute(b);
         break;
     }
     case KM_PLAY:
@@ -2878,14 +2880,9 @@ static void page_button(int b)
         ui.held = 0;
         return;
     }
-    if (b == B_SEQ && ui.page == P_STEPS && !ui.held && is_seqt(sel_trk()) && !is_aux(sel_trk())) {
-        ui.freeplay = (uint8_t)!ui.freeplay;     /* free play: the keys play, the steps stay shown (SEQ blinks) */
-        say_bb(S_FREE_PLAY, ui.freeplay ? S_ON_2 : S_OFF);
-        return;
-    }
     if (mod_sel() && (b == B_ENV || b == B_FX || b == B_LFO))
         track_select(ui.last_inst);              /* (as the conductor's: the track played last) */
-    if (b != B_GLO && is_fx(sel_trk()) && !mod_sel())   /* (FX I and FX II are Mix's strips: elsewhere the instrument
+    if (b != B_GLO && b != B_ARP && is_fx(sel_trk()) && !mod_sel())   /* (FX I and FX II are Mix's strips: elsewhere the instrument
                                                        * again) */
         track_select(ui.last_inst);
     if (is_aux(sel_trk()) && (b == B_ENV || b == B_LFO))
@@ -2895,22 +2892,19 @@ static void page_button(int b)
         say_no_bb(S_NO_ENVELOPE, S_ON_A_MIDI_TRACK);
     for (uint32_t i = 0; i < NPAGE_BTN; i++)
         if (PAGE_BTN[i].btn == b) {
-            const int on = page_group(ui.page) == (int)i, last = ui.pg_last[i & 7u];
+            const int on = page_group(ui.page) == (int)i, at = grp_index(ui.page);
             ui.alg_from = 0;                         /* (P_NOFX, if it comes, by hand: ALGORITHM stays on it) */
-            const int first = grp_open((int)i);
-            if (b != B_HOME && !on && last && first == grp_page((int)i, 0) && page_group(last) == (int)i && grp_index(last) >= 0) {
-                ui.page = (uint8_t)last;             /* the button's page last turned to, if the track has it; on one of
-                                                      * its pages, its first. HOME: Scenes, then Patterns, then Song.
-                                                      * EDIT on a converted synth: Macros 5-8 each time (grp_open) */
-            } else {
-                ui.page = (uint8_t)(b == B_HOME && on ? grp_page((int)i, (grp_index(ui.page) + 1) % group_n((int)i)) : first);
-                if (ui.page == P_MIX)
-                    ui.mix_pg = 0;
-                if (ui.page == P_FXS)
-                    ui.fxs_pg = 0;
-                if (on)
-                    ui.pg_last[i & 7u] = ui.page;
-            }
+            /* its first page; on one of its pages, the next, round (MiniTraxFM 0.6: SELECT's turns are the page's own) */
+            ui.page = (uint8_t)grp_page((int)i, on && at >= 0 ? (at + 1) % group_n((int)i) : 0);
+            if (ui.page == P_MIX)
+                ui.mix_pg = 0;
+            if (ui.page == P_FXS)
+                ui.fxs_pg = 0;
+            if (ui.page == P_TRACK)
+                ui.trk_pg = 1;
+            if (ui.page == P_PROJ)
+                pj.seen = 0;
+            ui.hi = ui.big = 0;
             ui.touched = -1;
             ui.held = 0;
             ui.trickpg = 0;
@@ -2933,12 +2927,6 @@ static void page_turn(int d)
     ui.alg_from = 0;
     i = ((i < 0 ? 0 : i + d) % n + n) % n;
     ui.page = (uint8_t)grp_page(g, i);
-    if (ui.page == P_MIX)
-        ui.mix_pg = (uint8_t)(i & 3);            /* (the mixer's four pages come first) */
-    if (ui.page == P_FXS)
-        ui.fxs_pg = (uint8_t)(i & 3);            /* (as the sends' four on FX) */
-    if (g < 8)
-        ui.pg_last[g] = ui.page;
     ui.touched = -1;
 }
 static void button_down(int b)
@@ -2972,6 +2960,8 @@ static void button_up(int b)
 #endif
         else if (lst.open)
             list_sel();
+        else if (perf_sel())                     /* the scene or project SELECT is on */
+            break;
         else if (ui.page == P_MOD && ui.held)    /* the MOD page, steps held: their values gone */
             mod_clear_held();
         else
@@ -3002,6 +2992,8 @@ static void button_up(int b)
     case B_OCTDN: case B_OCTUP: {
         int d = b == B_OCTUP ? 1 : -1;
         char t[12];
+        if (perf_oct(d))                         /* (what OCT is on the page: perf_ui.c) */
+            break;
         if (!(ui.chordmode && ui.page == P_STEPS)) {   /* chord mode: fall through to keyboard octave */
             if (ui.held && steps_page(ui.page) && is_seqt(sel_trk())) {   /* a step held: to the step before or after */
                 step_move(d);
@@ -3033,11 +3025,6 @@ static void button_up(int b)
             }
             if (ui.page == P_PATS && !home_held())   /* (nothing plays there: the octave stays) */
                 break;
-            if ((ui.page == P_ARRANGE || ui.page == P_SONG) && !home_held()) {   /* white keys' scenes: 1-16, 17-32 */
-                ui.scene_pg = (uint8_t)(d > 0);
-                say_bb(S_SCENES_2, ui.scene_pg ? S_N_17_TO_32 : S_N_1_TO_16);
-                break;
-            }
             if ((steps_page(ui.page) && !(ui.btn >> B_SEQ & 1u) && !ui.freeplay) || ui.page == P_MOD) {
                 ui.bar_cut = 0xFF;
                 ui.bar = (uint8_t)clampi(ui.bar + d, 0, ui.page == P_MOD ? (md_len(&pats.mod[mod_pat_now()]) - 1) / 16 : bar_last());
@@ -3063,33 +3050,13 @@ static void holds(void)
 {
     uint32_t now = plat_ms();
     for (int b = 0; b < NB; b++)
-        if (ui.btn == 1u << b && !ui.keys && b != B_HOME && !(ui.btn_used >> b & 1u) &&
+        if (ui.btn == 1u << b && !ui.keys && b != B_SEL && !(ui.btn_used >> b & 1u) &&
             now - ui.btn_t[b] >= CARD_MS) {
             ui.card = (uint8_t)(b + 1);
             ui.btn_used |= 1u << b;
         }
-    if (home_held() && now - ui.btn_t[B_HOME] >= CARD_MS)
-        ui.btn_used |= 1u << B_HOME;
-    for (int k = 0; k < NKEYS; k++)
-        if ((ui.keys >> k & 1u) && ui.kmode[k] == KM_SCENE && now - ui.key_t[k] >= KEY_LONG_MS) {
-            char q[32];
-            ui.kmode[k] = KM_NONE;
-            if (scene_hold(ui.knote[k]))
-                continue;
-            ui.ask_arg = ui.knote[k];
-            bpe_num(q, S_CLEAR_SCENE, (uint32_t)ui.ask_arg + 1u);
-            s_cat(q + s_len(q), "?");
-            {
-                uint32_t i;
-                for (i = 0; i < sizeof ui.ask_q - 1u && q[i]; i++)
-                    ui.ask_q[i] = q[i];
-                ui.ask_q[i] = 0;
-            }
-            ui.ask = 1;
-            ui.ask_yes = act_clear_scene;
-            ui.ask_no = 0;
-            ui.msg_until = now;
-        }
+    if (home_held() && now - ui.btn_t[B_SEL] >= CARD_MS)   /* (the shift key held long: its release opens no list) */
+        ui.btn_used |= 1u << B_SEL;
 }
 
 /* -------------------------------------------------------------- knobs --- */
@@ -3114,18 +3081,12 @@ static void arrange_knob(int k, int32_t e)
     if (k == 0)
         set_tempo_x10((int)proj.tempo_x10 + (home_held() ? (int)e : (int)e * 10));
     else if (k == 1)
-        set_groove_type(proj.groove + (int)e);
+        swing_turn(e);
     else if (k == 2 && ui.page == P_PATS) {      /* MiniTraxFM: the chain's length, from its first pattern */
         const int c = cued_chain(trk);
         if (is_seqt(trk) && !pat_none(trk))
             pattern_chain(trk, CH_P(c), clampi(CH_N(c) + e, 1, NPATT - CH_P(c)));
-    } else if (k == 2) {
-        if (!is_seqt(trk))
-            return;
-        undo_keep();
-        tpat(trk)->groove = (int8_t)clampi(tpat(trk)->groove + e, -99, 99);
-        mark_dirty();
-    } else if (is_seqt(trk))                     /* the selected track's pattern in this scene (ALGORITHM picks the track) */
+    } else if (k == 3 && is_seqt(trk))                     /* the selected track's pattern in this scene (ALGORITHM picks the track) */
         pattern_step(trk, e > 0 ? 1 : -1);
 }
 static void song_knob(int k, int32_t e)
@@ -3879,21 +3840,22 @@ static void lfo_unlock(int trk, int pt, int p, int s)
 }
 /* SEL held, a knob turned: that knob's automation (its motion and locks) cleared, from the pattern, or from the steps
  * held (the lock editor's knob) */
-static void knob_clear(int k)
+static int knob_clear(int k)                         /* 0: it has none */
 {
     int trk = ui.page == P_MIX ? mix_trk(k) : sel_trk(), pt, p, ln, n = 0;
     if (!is_seqt(trk))
-        return;
+        return 0;
     pt = cur_pat(trk);
     p = ui.held && ui.lockpg ? tp_page_param(ui.lockpg - 1, k, trk) : tp_page_param(ui.page, k, trk);
     if (p < 0)
-        return;
+        return 0;
     ln = lfind(trk, pt, p, step_shown(0));
     for (int q = 0; q < NQUART && ln < 0 && !ui.held; q++)
         ln = lfind(trk, pt, p, q * PAGE_STEPS);   /* (none held: the lane on any page) */
     if (ln < 0) {
-        say_no_bs(S_NO_AUTOMATION, tp_info_par(p, proj.trk[trk].par)->name);
-        return;
+        if (ui.held)
+            say_no_bs(S_NO_AUTOMATION, tp_info_par(p, proj.trk[trk].par)->name);
+        return ui.held != 0;
     }
     undo_keep();
     if (ui.held) {
@@ -3917,6 +3879,7 @@ static void knob_clear(int k)
     }
     mark_dirty();
     say_bs(n ? S_CLEARED : S_NOTHING_TO_CLEAR, tp_info_par(p, proj.trk[trk].par)->name);
+    return 1;
 }
 /* AUDITION (SETTINGS > PLAYING): the sample a turn stops on is heard as it is, HEAR_MS after the last turn, whatever
  * the track's settings (engine.c aud_mix). The card build streams its file, in the browser and under the knob, before
@@ -4340,13 +4303,11 @@ static void knob_do(int k, int32_t e)
     const int32_t one = e;
     e = accel(EN_K1 + k, e);
     touch(k);
-    if (home_held())                             /* (HOME as shift: its release opens no page) */
-        ui.btn_used |= 1u << B_HOME;
-    if ((ui.btn >> B_SEL & 1u) && !lst.open && !ui.ask && ui.page != P_MOD) {   /* SEL held: the knob's automation
-                                                                                * cleared */
-        knob_clear(k);
+    if (home_held())                             /* (SEL as shift: its release opens no list) */
+        ui.btn_used |= 1u << B_SEL;
+    if (home_held() && !lst.open && !ui.ask && ui.page != P_MOD && knob_clear(k))   /* SEL held: the knob's recorded
+                                                                                * movement cleared, if it has any */
         return;
-    }
     if (home_held() && !lst.open && !ui.ask && !ui.lockpg && !ui.trickpg && !(steps_page(ui.page) && ui.held) &&
         knob_reset(k))                           /* HOME held: the knob's default (not a held step's: SEL clears) */
         return;
@@ -4440,8 +4401,11 @@ static void knob_do(int k, int32_t e)
     if (seq.rec && playing() && !is_aux(sel_trk()))
         seq_rec_knob(&seq, trk, p, proj.trk[trk].par[p]);
 }
+static int perf_knob(int k, int32_t e);
 static void knob(int k, int32_t e)               /* a knob turned by hand: what it changes goes out as its CC */
 {
+    if (perf_knob(k, e))                         /* (the performance pages': perf_ui.c) */
+        return;
     uint8_t was = cc_hand;
     int tg, p = seq.mod_own && !home_held() && !(ui.btn >> B_SEL & 1u) ? knob_target(k, &tg) : -1, v;
     if (p >= 0 && (v = seq_mod_value(&seq, tg, p)) >= 0) {   /* a MOD lane holds it: the knob takes over from the
@@ -4466,7 +4430,16 @@ static void presets(int32_t e)
         sl_step(d);
         return;
     }
+    if (ui.page == P_TRACK || ui.page == P_TMIX) {   /* (Track: its sound, as on its other pages) */
+        const uint8_t was = ui.page;
+        ui.page = P_ENGINE;
+        presets(e);
+        ui.page = was;
+        return;
+    }
     switch (ui.page) {
+    case P_PROJ:
+        break;
     case P_ARRANGE:
         scene_go(scene_next(d), scene_when());
         break;
@@ -5808,6 +5781,12 @@ static void act_save_slot(int slot)
 }
 static void after_load(void)
 {
+    swing_seen();
+    seq.leave = seq.left = 0;
+    seq.song_wait = 0;
+    sc_pick = 0;
+    ui.hi = 0;
+    pj.seen = 0;
     bt_keep(bt.want);                            /* (Bluetooth stays as it is, whichever project) */
     project_apply();
     apply_brain();
@@ -5869,7 +5848,8 @@ static void do_load_proj(void)
         project_device_put();
         s_num(t, "slot ", (uint32_t)slot + 1u);
         say_bs(S_LOADED, t);
-        project_touch(slot);                     /* (the slot loaded last opens at power-on) */
+        if (!pj_live)                            /* (not on the way from one project to the next: a flash write is heard) */
+            project_touch(slot);                 /* (the slot loaded last opens at power-on) */
     }
     if (proj_slot < NPROJ)                       /* (an older format's project: project_load left no slot) */
         proj_slot = (uint8_t)slot;
@@ -6632,9 +6612,9 @@ static void input(void)
                 ui.btn_used |= m;
                 continue;
             }
-            if ((i == B_REC || i == B_PLAY) && home_held() && !ui.ask) {
-                do_undo(i == B_PLAY);
-                ui.btn_used |= m | 1u << B_HOME;
+            if ((i == B_REC || i == B_GLO) && home_held() && !ui.ask) {   /* SEL + REC: undo, SEL + GLO: redo */
+                do_undo(i == B_GLO);
+                ui.btn_used |= m | 1u << B_SEL;
                 continue;
             }
             if (i == B_PLAY && (ui.btn >> B_SEL & 1u) && !ui.ask) {   /* SEL held + PLAY: every sound stops at once
@@ -6747,21 +6727,9 @@ static void input(void)
     }
     if (e && ui.lockpg && !lst.open) {           /* the lock editor: the module's other pages (the
                                                   * track's own); a list open over it keeps SELECT for its rows */
-        int g = page_group(ui.lockpg - 1), f = PAGE_BTN[g].first, n = group_n(g), pg = ui.lockpg - 1 - f;
-        if (PAGE_BTN[g].btn == B_FX) {           /* the track's own: Character, Insert and Sends */
-            f = P_CHARACTER;
-            n = 3;
-            pg = ui.lockpg - 1 - f;
-        }
-        if (PAGE_BTN[g].btn == B_EDIT || PAGE_BTN[g].btn == B_ENV) {   /* EDIT's and ENV's in the track's own
-                                                  * order and set (knit: Osc 2 second) */
-            pg = grp_index(ui.lockpg - 1);
-            pg = ((pg < 0 ? 0 : pg + (e > 0 ? 1 : -1)) % n + n) % n;
-            ui.lockpg = (uint8_t)(grp_page(g, pg) + 1);
-        } else {
-            pg = ((pg + (e > 0 ? 1 : -1)) % n + n) % n;
-            ui.lockpg = (uint8_t)(f + pg + 1);
-        }
+        const uint8_t *l;
+        const int n = lock_pages(ui.lockpg - 1, &l), i2 = lock_index(ui.lockpg - 1);
+        ui.lockpg = (uint8_t)(l[((i2 + (e > 0 ? 1 : -1)) % n + n) % n] + 1);
         e = 0;
     }
     if (e) {
@@ -6773,7 +6741,7 @@ static void input(void)
 #endif
         else if (lst.open)
             list_move(e);
-        else
+        else if (!perf_select(e > 0 ? 1 : -1))
             page_turn(e > 0 ? 1 : -1);
     }
     if ((e = ev[EN_ALGO]) != 0) {
@@ -6832,7 +6800,7 @@ static void leds(void)
 {
     uint32_t b = 0, k = 0, dim = 0, mid = 0, i;
     int trk = sel_trk(), rec = recording(), mixk = ui.page == P_MIX;
-    const int kh = ui.page == P_ARRANGE ? kit_mute_hold() : -1;
+    const int kh = keys_scenes(ui.page) && !mixk ? kit_mute_hold() : -1;
     const int mkh = mixk ? mix_kit_hold() : -1, gkh = mix_kit_hold();   /* (gkh: Mix's, or GLO held elsewhere) */
     eng_hit_trk = (int8_t)(kh >= 0 ? ui.knote[kh] & 0x7F : gkh >= 0 ? ui.knote[gkh] & 0x7F : proj.trk_sel);
     drum_fade();
@@ -6843,8 +6811,6 @@ static void leds(void)
     if (ui.dirty)
         b |= 1u << B_SAVE;
     b |= 1u << PAGE_BTN[page_group(ui.page)].btn;
-    if (ui.freeplay && (plat_ms() / 250u & 1u))
-        b &= ~(1u << B_SEQ);                     /* free play: SEQ blinks */
     if (proj.lights) {
         if ((steps_page(ui.page) || kit_edit_steps()) && is_seqt(trk)) {   /* (a kit's EDIT pages: its steps too) */
             const tpat_t *tp = tpat(trk);
@@ -6914,7 +6880,23 @@ static void leds(void)
                     else
                         mid |= 1u << BLACK_K[i];
                 }
-        } else if (ui.page == P_ARRANGE) {       /* the page of scenes on the white keys (scene_pg) */
+        } else if (mkh >= 0) {                   /* a kit's black key held on Mix: its keys heard */
+            k |= kit_held_keys(mix_keys(ui.knote[mkh] & 0x7F)) | 1u << mkh;
+        } else if (ui.page == P_PROJ) {          /* the projects on white keys 1-8 */
+            const int nx = playing() ? pj_next() : -1;
+            for (i = 0; i < NPLACE; i++) {
+                if (project_exists((int)i))
+                    dim |= 1u << WHITE_K[i];
+                for (int q = 0; q < pj.n; q++)
+                    if (pj.q[q] == i)
+                        mid |= 1u << WHITE_K[i];
+                if (i == proj_slot || ((int)i == nx && (proj_soon_fast() ? (seq.step_tick & 1u) == 0 : beat_on())))
+                    k |= 1u << WHITE_K[i];
+            }
+            for (i = 0; i < NTRK; i++)
+                if (!perf_muted((int)i))
+                    mid |= 1u << BLACK_K[i];
+        } else if (keys_scenes(ui.page)) {       /* the page of scenes on the white keys (scene_pg) */
             int f = ui.scene_pg * 16;
             const uint32_t chained = scenes_chained() >> f;   /* (the chain brighter than the other scenes made) */
             for (i = 0; i < 16; i++)
@@ -6924,24 +6906,24 @@ static void leds(void)
                     dim |= 1u << WHITE_K[i];
             if (cur_scene() / 16 == ui.scene_pg)
                 k |= 1u << WHITE_K[cur_scene() % 16];
-            if (playing() && seq.cue < NSCENE && seq.cue / 16 == ui.scene_pg && seq.cue != cur_scene() &&
-                (seq.step_tick & 3u) < 2u)
-                k |= 1u << WHITE_K[seq.cue % 16];        /* the scene cued blinks on the beat */
-            for (i = 0; i < NTRK; i++)               /* a track's black key: off muted, full the selected, mid the rest */
+            {
+                const int soon = scene_soon();
+                if (soon >= 0 && soon / 16 == ui.scene_pg && beat_on())
+                    k |= 1u << WHITE_K[soon % 16];   /* the scene that comes blinks on the beat */
+            }
+            for (i = 0; i < NTRK && !mixk; i++)               /* a track's black key: off muted, full the selected, mid the rest */
                 if (kit_slot((int)i) >= 0 && part_dark((int)i, seq.kmute[kit_slot((int)i)]))
                     continue;
-                else if (!(seq.mute >> i & 1u)) {
+                else if (!perf_muted((int)i)) {
                     if ((int)i == trk && !mod_sel())
                         k |= 1u << BLACK_K[i];
                     else
                         mid |= 1u << BLACK_K[i];
                 }
-        } else if (mkh >= 0) {                   /* a kit's black key held on Mix: its keys heard */
-            k |= kit_held_keys(mix_keys(ui.knote[mkh] & 0x7F)) | 1u << mkh;
         } else {
             k |= ui.keys;
         }
-        if (glo_mutes() && plat_ms() - ui.btn_t[B_GLO] >= 250u) {   /* GLO held (not a tap): the mixer's mutes */
+        if (glo_mutes() && plat_ms() - ui.btn_t[B_ARP] >= 250u) {   /* ARP held (not a tap): the mixer's mutes */
             k &= ~BLACK_MASK;
             mid &= ~BLACK_MASK;
             dim &= ~BLACK_MASK;
@@ -7631,8 +7613,8 @@ static void speak_dump(void)
         {"INSERTED", "S2"}, {"T3", 0}, {"SOUND", "snare"}, {"KEY", "snare"}, {"SCALE", "1/2"}, {"BAR", "2"}, {"CURSOR", "5"},
         {"OCTAVE", "+1"}, {"PRESET", "U3 knit"}, {"EFFECT", "delay"}, {"CLEARED", "notes"}, {"COPIED", "pattern"},
         {"PASTED", "pattern"}, {"ROTATED", "forward"}, {"DUPLICATED", "bar"}, {"NO ROOM", "four bars at most"},
-        {"SCRAMBLED", 0}, {"PRESET SAVED", "U2"}, {"RESET", "knit"}, {"SONG FULL", "64 slots at most"}, {"NO SLOT HERE", 0},
-        {"NO SONG", "press a white key"}, {"LOADED", "slot 2"}, {"EMPTY SLOT", "defaults loaded"}, {"OLD FORMAT", "defaults loaded"},
+        {"SCRAMBLED", 0}, {"PRESET SAVED", "U2"}, {"RESET", "knit"}, {"CHAIN FULL", "64 slots at most"}, {"NO SLOT HERE", 0},
+        {"NO CHAIN", "press a white key"}, {"LOADED", "slot 2"}, {"EMPTY SLOT", "defaults loaded"}, {"OLD FORMAT", "defaults loaded"},
         {"NEW PROJECT", "unsaved"}, {"RANDOMIZED", "T2 to T8"}, {"SCENE IN USE", "choose another first"}, {"ALL NOTES OFF", 0},
         {"STOP FIRST", "to switch projects"}, {"EIGHT PROJECTS", "use keys 1 to 8"}, {"ENGINE", "jacquard"}, {"LIST", "nothing here"},
         {"DELETED", "slot"}, {"REMOVED", 0}, {"NO EFFECT YET", "choose one on EDIT first"}, {"NO SEGMENT YET", "choose one on EDIT first"},
@@ -7644,7 +7626,7 @@ static void speak_dump(void)
         {"choose one and press SEL", 0}, {"none found. Turn on pairing", 0}, {"Press SEL to disconnect", 0},
         {"connecting...", 0}, {"looking for MIDI devices...", 0}, {"none found yet. Is it on?", 0}};
     static const char *const ASK[] = {"CLEAR SCENE 3?", "REPLACE USER PRESET 2?", "REPLACE PROJECT 2?", "REPLACE KIT K2?",
-                                      "LOSE UNSAVED CHANGES?", "NEW PROJECT?", "CLEAR THE SONG?",
+                                      "LOSE UNSAVED CHANGES?", "NEW PROJECT?", "CLEAR THE CHAIN?",
                                       "NEW SOUNDS ON T2 TO T8?", "FORGET Speaker?"};
     uint8_t keep_page = ui.page, keep_trk = proj.trk_sel, keep_lst = lst.open, keep_card = ui.card;
     knob_t k[4];
@@ -7762,6 +7744,7 @@ void ui_init(void)
     apply_brain();
     engine_tempo(proj.tempo_x10);
     engine_groove(proj.groove);
+    swing_seen();
 #if FM1B_MAPPS
     sampler_back();
 #endif
@@ -7807,6 +7790,7 @@ void ui_frame(void)
         return;
     }
     input();
+    pages_tick();
 #if FM1B_MAPPS
     sampler_take();
 #endif
@@ -7881,7 +7865,7 @@ void ui_frame(void)
     mod_take();                                  /* (MOD VIEW: the engine's values for this frame's pictures) */
     draw_header();
     draw_page();
-    if (!(lst.open && !ui.card) && !(ui.card && LARGE)) {   /* (large type: a card over them too) */
+    if (!(lst.open && !ui.card) && !(ui.card && LARGE) && !full_now()) {   /* (large type: a card over them too) */
         draw_tag();
         draw_knobs();
     }

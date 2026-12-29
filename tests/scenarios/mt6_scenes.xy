@@ -1,0 +1,109 @@
+# MiniTraxFM 0.6: scenes from the white keys, a chain made while playing starts at the scene's end, SELECT and SEL,
+# SEL + a key at once, the knobs' first small move only shows, swing on every pattern but the straight ones
+wait 200
+mtclear
+mtstep 1 1 1 4 100 0 60
+mtstep 1 2 1 4 100 0 62
+mtscene 1 1 1 1 1 1 1 1 1
+mtscene 2 2 1 1 1 1 1 1 1
+mtscene 3 1 1 1 1 1 1 1 1
+mtscene 5 2 1 1 1 1 1 1 1
+mtstart 1
+wait 100
+tap HOME
+wait 50
+expect page Scenes
+expect scene 1
+# SELECT moves the highlight past the empty ones, SEL takes it
+turn SELECT 3
+wait 50
+expect hi 5
+expect scene 1
+tap SEL
+wait 50
+expect scene 5
+expect hi 0
+# the highlight goes back by itself
+turn SELECT 1
+wait 50
+expect hi 1
+wait 5200
+expect hi 0
+# an empty scene's key while playing makes none
+tap PLAY
+wait 300
+tapkey w6
+wait 50
+expect used 23
+tapkey w0
+wait 2500
+expect scene 1
+# a chain made while playing waits for the scene's end
+key w1 down
+wait 30
+key w2 down
+wait 30
+key w2 up
+key w1 up
+wait 60
+expect scene 1
+expect songwait 1
+wait 2200
+expect scene 2
+expect songwait 0
+wait 2000
+expect scene 3
+wait 2000
+expect scene 2
+# SEL held and a key: at once
+press SEL
+wait 30
+tapkey w4
+release SEL
+wait 30
+expect scene 5
+expect page Scenes
+tap PLAY
+wait 100
+# KNOB 1: the first small move only shows the tempo
+bpm 120
+turn K1 1
+wait 30
+expect tempo 120
+turn K1 1
+wait 30
+expect tempo 121
+wait 1300
+# KNOB 2: swing, straight at 50 %
+turn K2 1
+wait 30
+expect swing 50
+turn K2 4
+wait 30
+expect swing 54
+# the buttons go round their pages; SELECT is the page's own
+tap HOME
+expect page Projects
+tap HOME
+expect page Scene_chain
+tap HOME
+expect page Scenes
+tap EDIT
+expect page Track
+tap EDIT
+expect page Track_mix
+tap ARP
+expect page Mixer
+tap OCT+
+expect page Pan
+tap OCT-
+expect page Mixer
+tap ARP
+expect page Master_filter
+# SEL held + OCT: the white keys' scenes, from any page; the octave stays
+press SEL
+wait 30
+tap OCT+
+release SEL
+wait 50
+expect scenepg 1

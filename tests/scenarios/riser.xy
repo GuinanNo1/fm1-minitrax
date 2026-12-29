@@ -9,11 +9,11 @@ scenedef 1 1 1 1 1 1 1 1 1 1
 scenedef 2 1 1 1 1 1 1 1 1 1
 song 1:2 2:2
 songloop 0
-tap HOME
-tap HOME
-tap HOME
+goto Scenes
+goto Patterns
+goto Scene_chain
 wait 50
-expect page Song
+expect page Scene_chain
 turn K1 1
 wait 50
 tap SEL

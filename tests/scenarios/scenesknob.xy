@@ -1,7 +1,7 @@
 # PRESETS on Arrange (and HOME held + PRESETS anywhere) steps through the scenes in use only: a turn makes no new
 # scene (a white key does), and past the last scene in use it comes round to the first (#28)
 wait 200
-tap HOME
+goto Scenes
 expect page Scenes
 expect scene 1
 expect used 1
@@ -27,10 +27,10 @@ wait 40
 expect scene 1
 expect used 9
 # from another page, HOME held
-tap SEQ
-press HOME
+goto Notes
+press SEL
 turn PRESET 1
-release HOME
+release SEL
 wait 40
 expect scene 4
 expect used 9

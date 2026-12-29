@@ -1,7 +1,7 @@
 # scenes on the Arrange page: a second scene cloned, a mute; while playing a white key waits for the bar (again: now),
 # SEL's SCENES SWITCH at the pattern's end: a key waits for track 1's end; the song
 wait 200
-tap HOME
+goto Scenes
 expect page Scenes
 expect scene 1
 tapkey w1
@@ -40,27 +40,10 @@ tap SEL
 turn ALGO -1
 tap HOME
 tap PLAY
-# holding a scene's key asks CLEAR SCENE?; another scene's key, or that key again, is no
-key w1 down
-wait 1100
-expect ask 1
-tapkey w0
-key w1 up
-wait 40
-expect ask 0
-expect scene 2
-key w1 down
-wait 1100
-expect ask 1
-key w1 up
-tapkey w1
-wait 40
-expect ask 0
-expect scene 2
-turn SELECT 1
-tap HOME
+goto Patterns
+goto Scene_chain
 wait 50
-expect page Song
+expect page Scene_chain
 tapkey w0
 tapkey w1
 tapkey w1
@@ -76,17 +59,17 @@ wait 1500
 shot song_playing.png
 tap PLAY
 # Mix: HOME + a black key solos, a tap mutes (at the mixer: the audio; the scene's note mutes as they were)
-tap GLO
-press HOME
+goto Mixer
+press SEL
 tapkey b2
-release HOME
+release SEL
 wait 40
 expect amute 251
 expect mute 0
 shot mix_solo.png
-press HOME
+press SEL
 tapkey b2
-release HOME
+release SEL
 wait 40
 expect amute 0
 tapkey b1
@@ -96,19 +79,19 @@ expect mix2 1
 expect mute 0
 shot mix_mute.png
 # Mix: HOME + two black keys solo both; one taken out, the other stays soloed; both out, the mutes as they were
-press HOME
+press SEL
 tapkey b1
 tapkey b2
-release HOME
+release SEL
 wait 40
 expect amute 249
-press HOME
+press SEL
 tapkey b1
-release HOME
+release SEL
 wait 40
 expect amute 251
-press HOME
+press SEL
 tapkey b2
-release HOME
+release SEL
 wait 40
 expect amute 2

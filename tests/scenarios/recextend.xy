@@ -6,12 +6,12 @@ bpm 120
 master 0
 turn ALGO 1
 expect trk 2
-tap EDIT
+goto Track
 wait 50
 press REC
 turn K4 3
 wait 50
-expect page Engine
+expect page Track
 release REC
 wait 50
 expect plen2 16
@@ -43,7 +43,7 @@ expect note 2 1 36 62
 # notes in bar 1 only (on T3): grown to 48 while it plays, cut back to 16 when it ends
 turn ALGO 1
 expect trk 3
-tap EDIT
+goto Track
 press REC
 tap PLAY
 release REC
@@ -74,7 +74,7 @@ turn K4 -3
 release REC
 turn ALGO 2
 expect trk 5
-tap EDIT
+goto Track
 press REC
 tap PLAY
 release REC
@@ -103,7 +103,7 @@ expect plen5 32
 # grow it from there
 turn ALGO 1
 expect trk 6
-tap EDIT
+goto Track
 press REC
 tap PLAY
 release REC

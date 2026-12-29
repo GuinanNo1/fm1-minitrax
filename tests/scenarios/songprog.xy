@@ -1,13 +1,13 @@
 # the Song page while a song plays: the playing slot's bar fills through its bars (S1 four bars, then S2 one)
 wait 300
 tapkey w0
-tap HOME
+goto Scenes
 tapkey w1
-tap HOME
+goto Patterns
 wait 100
-tap HOME
+goto Scene_chain
 wait 50
-expect page Song
+expect page Scene_chain
 tapkey w0
 tapkey w1
 turn K1 -2

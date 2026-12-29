@@ -191,8 +191,14 @@ def tied_notes(pr):
     """the notes a tie goes on into, by the pack's step (its id): {id: {note number}}. A tied note carries on into the same
     note where it ends (or up to a step later), in the next pattern or scene too, so that one isn't struck again. Parts
     whose track is muted hold nothing"""
-    into, parts = {}, song_part_scenes(pr)
-    runs = [[chain_sequence(pr.ncs, t, a, b, lambda s: None) for t, (a, b) in enumerate(chains)] for chains, _ in parts]
+    into = {}
+    all_parts(pr, lambda parts: tie_run(pr, parts, into) or parts)
+    return into
+
+
+def tie_run(pr, parts, into):
+    """tied_notes for parts played one after another, round and round"""
+    runs = [[chain_sequence(pr.ncs, t, a, b, lambda s: None) for t, (a, b) in enumerate(chains)] for chains, *_ in parts]
     for t in range(4):
         held, at = {}, 0.0                       # held: note -> where its tie ends
         for i in list(range(len(parts))) * 2:    # (the song goes round)
@@ -216,7 +222,6 @@ def tied_notes(pr):
                         if n.gate & 0x80:
                             held[n.note_number] = pos + (n.gate & 0x7F) / 6.0 * k16
             at += dur
-    return into
 
 
 def synth_events(seq, scale16, root, stats, nsteps, tied):
@@ -338,7 +343,7 @@ class Layout:
         self.rep = rep
         self.pats = [[] for _ in range(8)]          # per track: (len, scale, evs, straight) in slot order
         self.keys = [{} for _ in range(8)]          # per track: pattern content hash -> slot
-        self.scenes = []                            # (8 slots (0-based), the tracks muted (bits))
+        self.scenes = {}                            # its number (from 0): (8 slots (0-based), the tracks muted (bits))
         self.song = []                              # (scene index, bars)
         self.full = set()
 
@@ -357,20 +362,26 @@ class Layout:
         self.keys[t][h] = len(self.pats[t]) - 1
         return self.keys[t][h]
 
-    def scene(self, slots, mute, bars):
-        sc = (tuple(slots), mute)
-        if sc in self.scenes:
-            i = self.scenes.index(sc)
-        elif len(self.scenes) < NSCENE:
-            self.scenes.append(sc)
-            i = len(self.scenes) - 1
+    def scene(self, part, slots, bars, first):
+        """a scene of the project under its own number, or (first False) more of a long one, in 17 to 32; the chain's go in the song"""
+        _, mute, number, extra = part
+        if first:
+            at = number or 0
         else:
-            self.rep(f"  ! more than {NSCENE} scenes: the song stops early")
-            return False
+            free = 1 if number is None else 16
+            at = next((k for k, sc in self.scenes.items() if k >= free and sc == (tuple(slots), mute)),
+                      max([free] + [k + 1 for k in self.scenes]))
+            if at >= NSCENE:
+                self.rep(f"  ! scene {(number or 0) + 1} is too long for the scenes left: its end is missing")
+                return False
+            self.rep(f"  ! scene {(number or 0) + 1} is longer than a pattern can be: more of it in scene {at + 1}")
+        self.scenes[at] = (tuple(slots), mute)
+        if extra:
+            return True
         if len(self.song) >= NSONG:
-            self.rep(f"  ! the song is longer than {NSONG} parts: cut there")
+            self.rep(f"  ! the scene chain is longer than {NSONG} parts: cut there")
             return False
-        self.song.append((i, max(1, min(64, bars))))
+        self.song.append((at, max(1, min(64, bars))))
         return True
 
 
@@ -386,7 +397,8 @@ def build_layout(pr, key_maps, rep, stats):
 
     lay = Layout(rep)
     key_maps = [*key_maps, tied_notes(pr)]           # (after the four drum tracks' maps)
-    for (chains, mute), drum in zip(song_part_scenes(pr), drum_parts(pr)):
+    for part, drum in zip(all_parts(pr), drum_parts(pr)):
+        chains = part[0]
         seqs = [chain_sequence(ncs, t, a, b, warn) for t, (a, b) in enumerate(chains)]
         seqs = seqs[:4] + [(steps, seqs[4 + d][1]) for d, steps in enumerate(drum)]
         dur16 = [len(s) * SYNC_16THS[r] for s, r in seqs]
@@ -402,15 +414,13 @@ def build_layout(pr, key_maps, rep, stats):
                     continue
                 k16 = SYNC_16THS[r]
                 slots.append(lay.pattern(t, *grid_events(t, s, k16, k16, max(1, len(s)) * k16, root, key_maps, stats)))
-            if not lay.scene(slots, mute, int(math.ceil(span / 16.0))):
-                break
+            lay.scene(part, slots, int(math.ceil(span / 16.0)), True)
         else:
             # longer than a pattern can be: everything on a sixteenth grid in 4-bar blocks, each track looping its own run
             blocks = int(math.ceil(span / 64.0))
             for t, (s, r) in enumerate(seqs):
                 if r not in (1, 3, 5, 7):
                     warn(f"{TRACK_NAMES[t]}: rate {SYNC_NAME[r]} in a long chain set on sixteenths")
-            ok = True
             for bk in range(blocks):
                 n16 = int(min(64, math.ceil(span - bk * 64)))
                 slots = []
@@ -425,11 +435,8 @@ def build_layout(pr, key_maps, rep, stats):
                     m1 = int(math.ceil((bk * 64 + n16) / k16 - 1e-9))
                     sub = [s[m % len(s)] for m in range(m0, m1)]
                     slots.append(lay.pattern(t, *grid_events(t, sub, k16, 1.0, n16, root, key_maps, stats)))
-                if not lay.scene(slots, mute, int(math.ceil(n16 / 16.0))):
-                    ok = False
+                if not lay.scene(part, slots, int(math.ceil(n16 / 16.0)), not bk):
                     break
-            if not ok:
-                break
     return lay
 
 
@@ -455,19 +462,36 @@ def trim(frames, rate):
     return out
 
 
+def scene_parts(pr, order):
+    return [([(pr.ncs.scenes[i].track_chains[t].start, pr.ncs.scenes[i].track_chains[t].end) for t in range(8)],
+             pr.scene_mute(i), i, False) for i in order]
+
+
+def stored_scenes(pr):
+    return [i for i in range(len(pr.ncs.scenes)) if pr.scene_saved(i)]
+
+
 def song_part_scenes(pr):
     """the Circuit's parts in playing order (each scene of the scene chain, or the pattern chains alone): 8 chains each,
-    and the tracks muted in it (bits)"""
-    ncs = pr.ncs
-    stored = [i for i in range(len(ncs.scenes)) if pr.scene_saved(i)]
+    the tracks muted in it (bits), its scene's number (None: no scenes) and False (all_parts)"""
+    ncs, stored = pr.ncs, stored_scenes(pr)
     if stored:
         a, b = ncs.scene_chain.start, ncs.scene_chain.end
         if b < a:
             a, b = b, a
-        order = [i for i in range(a, b + 1) if i in stored] or stored[:1]
-        return [([(ncs.scenes[i].track_chains[t].start, ncs.scenes[i].track_chains[t].end) for t in range(8)],
-                 pr.scene_mute(i)) for i in order]
-    return [([(c.start, c.end) for c in ncs.pattern_chains], 0)]
+        return scene_parts(pr, [i for i in range(a, b + 1) if i in stored] or stored[:1])
+    return [([(c.start, c.end) for c in ncs.pattern_chains], 0, None, False)]
+
+
+def all_parts(pr, run=lambda parts: parts):
+    """every scene the project stores: the chain's (song_part_scenes), then the others, their last item True. What goes on from
+    one part into the next (a tie, a held knob) is worked out in the order they play by run(parts), one result a part: the
+    chain, and for the others all the scenes left to right"""
+    chain, stored = song_part_scenes(pr), stored_scenes(pr)
+    has = {p[2] for p in chain}
+    line = [(*p[:3], p[2] not in has) for p in scene_parts(pr, stored)]
+    more = [x for x, p in zip(run(line), line) if p[3]] if any(p[3] for p in line) else []
+    return [*run(chain), *more]
 
 
 def drum_rate(pitch):
@@ -499,10 +523,15 @@ def key_decay(decay):
 def drum_parts(pr):
     """the song's parts, each the four drum tracks' steps with what every hit plays: step.play, (sample slot, Pitch,
     Decay). A recorded knob move holds until the next one, across steps, patterns and scenes, as on the Circuit"""
+    return all_parts(pr, lambda parts: drum_run(pr, parts))
+
+
+def drum_run(pr, parts):
+    """drum_parts for parts played one after another"""
     ncs = pr.ncs
     held = [{"pitch": c.pitch, "decay": c.decay} for c in ncs.drum_configs[:4]]
     out = []
-    for chains, mute in song_part_scenes(pr):
+    for chains, mute, *_ in parts:
         seqs = [chain_sequence(ncs, t, a, b, lambda x: None) for t, (a, b) in enumerate(chains)]
         span = max(len(sq) * SYNC_16THS[r] for sq, r in seqs) or 16
         part = []
@@ -533,7 +562,7 @@ def drum_parts(pr):
 
 
 def drum_plays(pr, d, parts=None):
-    """drum track d's (slot, Pitch, Decay) -> hits in the song's parts"""
+    """drum track d's (slot, Pitch, Decay) -> hits in the scenes"""
     n = {}
     for part in parts or drum_parts(pr):
         for st in part[d]:
@@ -568,14 +597,14 @@ def audible_seconds(projects):
     for pr in projects:
         ncs = pr.ncs
         ms16 = 60000.0 / max(40, min(240, ncs.timing.tempo)) / 4.0
-        parts = song_part_scenes(pr)
-        drums = drum_parts(pr)
-        for d in range(4):
+        rounds = []
+        all_parts(pr, lambda parts: rounds.append((parts, drum_run(pr, parts))) or parts)
+        for d, (parts, drums) in ((d, x) for d in range(4) for x in rounds):
             t = 4 + d
             hits = []                    # (ms, slot, speed)
             at16 = 0.0
             for rnd in range(2):
-                for (chains, mute), drum in zip(parts, drums):
+                for (chains, mute, *_), drum in zip(parts, drums):
                     seqs = [chain_sequence(ncs, k, a, b, lambda x: None) for k, (a, b) in enumerate(chains)]
                     span = max(len(sq) * SYNC_16THS[r] for sq, r in seqs) or 16
                     part16 = math.ceil(span / 16.0) * 16 if len(parts) > 1 else span
@@ -720,7 +749,10 @@ def plan_bank(pack, projects, max_len, alt, rep, fill=False, budget_cut=0, rates
             continue
         cands.append((slot, hits, name, *kept(slot, s, frames), ""))
     cands += longs
-    cands.sort(key=lambda c: not c[1])       # (a track's own sample that no step plays: only if there is room)
+    chain = {play[0] for pr in projects for d in range(4) for play in drum_plays(pr, d, drum_parts(pr)[:len(song_part_scenes(pr))])}
+    late = {c[0] for c in longs}
+    # (what only scenes outside the chain play goes after the others; a track's own sample that no step plays: only if there is room)
+    cands.sort(key=lambda c: (not c[1], c[0] not in chain, c[0] in late))
 
     def add_alt(slot, name, why):
         nonlocal used_bytes
@@ -866,10 +898,11 @@ def sound_lines(pr, slot_to, peaks, key_maps, rep):
         cfg = ncs.drum_configs[d]
         default = pr.default_drums[d]
         plays = drum_plays(pr, d, parts)
-        order = sorted(plays, key=lambda p: (p[0] != default, -plays[p], p))
+        chain = drum_plays(pr, d, parts[:len(song_part_scenes(pr))])      # (what the chain plays first, if not all fit)
+        order = sorted(plays, key=lambda p: (p[0] != default, p not in chain, -plays[p], p))
         if not order or order[0][0] != default:
             order.insert(0, (default, cfg.pitch, cfg.decay))
-        order = order[:1] + sorted(order[1:], key=lambda p: (-plays[p], p))
+        order = order[:1] + sorted(order[1:], key=lambda p: (p not in chain, -plays[p], p))
         km, keys = {}, []                       # keys: (bank sample, semitones, decay)
         for play in order:
             slot, pitch, decay = play
@@ -944,13 +977,17 @@ def project_script(pr, slot, slot_to, peaks, rep, stats):
                     lines.append(f"mtkit {t + 1} {i + 1} {st + 1} {e.key} {e.vel} {e.nudge} {e.comp} {e.cval}")
                 if e.cond:
                     lines.append(f"mtcond {t + 1} {i + 1} {st + 1} {e.cond}")
-    for i, (slots, mute) in enumerate(lay.scenes):
+    if 0 not in lay.scenes:
+        lay.scenes[0] = ((0,) * 8, 0xFF)             # (the FM-1 always has a scene 1: silent)
+    for i, (slots, mute) in sorted(lay.scenes.items()):
         lines.append(f"mtscene {i + 1} " + " ".join(str(p + 1) for p in slots) + (f" {mute}" if mute else ""))
     if len(lay.song) > 1:
         lines.append(f"mtsong {len(lay.song)} 1")
         for i, (sc, bars) in enumerate(lay.song):
             lines.append(f"mtslot {i + 1} {sc + 1} {bars}")
-    lines.append("mtstart 1")
+    lines.append(f"mtstart {lay.song[0][0] + 1}")
+    if lay.song[0][0]:
+        lines.append("wait 20")                      # (projsave keeps the scene the sequencer is on: it goes there in its own time)
     rep(f"  {sum(len(p) for p in lay.pats)} patterns, {len(lay.scenes)} scene{'s' if len(lay.scenes) != 1 else ''}"
         + (f", a song of {len(lay.song)} parts ({sum(b for _, b in lay.song)} bars)" if len(lay.song) > 1 else ""))
     rep()

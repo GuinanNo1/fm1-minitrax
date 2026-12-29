@@ -2,7 +2,7 @@
 # T1's pattern, not the next bar (#54); 120 BPM, T1 two bars
 wait 300
 pat 1 1 32
-tap HOME
+goto Scenes
 expect page Scenes
 tapkey w1
 wait 30
@@ -14,12 +14,12 @@ tap SEL
 row SWITCH SCENES AT
 turn ALGO 1
 tap HOME
-tap SEQ
+goto Notes
 tap PLAY
 wait 100
-press HOME
+press SEL
 turn PRESET 1
-release HOME
+release SEL
 wait 2200
 expect scene 1
 wait 2000

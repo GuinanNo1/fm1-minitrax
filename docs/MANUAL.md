@@ -17,6 +17,7 @@ LOOM-8's own reference, edited for MiniTraxFM.
 - [Playing a converted song](#playing-a-converted-song)
 - [The tracks](#the-tracks)
 - [Cheat sheet](#cheat-sheet)
+- [The pages in 0.6](#the-pages-in-06)
 - [Getting around](#getting-around)
 - [Steps](#steps)
 - [Recording](#recording)
@@ -34,6 +35,36 @@ LOOM-8's own reference, edited for MiniTraxFM.
 
 The [quick start](https://guinanno1.github.io/fm1-minitrax/quickstart/) takes you from a Circuit Tracks pack to a song playing on the FM-1, or in
 the [emulator](https://guinanno1.github.io/fm1-minitrax/emu/) if you have no FM-1 at hand.
+
+## The pages in 0.6
+
+This version puts playing first. **Where the rest of this guide says otherwise, this section is right**; the guide is
+brought up to date as the new pages are finished. Press a button for its first page, and again for the next, round.
+
+| Button | Pages |
+| --- | --- |
+| HOME | Scenes, Projects, Scene chain |
+| SEQ | Notes or Steps, Patterns, Pattern, Euclid |
+| EDIT | Track, Track mix, then the sound's own pages |
+| FX | Sends, Reverb, Delay, Insert 1, Insert 2, Master FX |
+| LFO | LFO, LFO 2, Shared LFO |
+| ENV | Amp env, Filter env, Filter |
+| ARP | Mixer, Master filter, Master out |
+| GLO | Global |
+
+- **Scenes**: white keys start scenes, black keys mute. Hold one scene and press another to chain them; while playing, the
+  chain starts when the scene playing ends, and flashes till then. **KNOB 1** is the tempo, **KNOB 2** the swing, **KNOB 4** the
+  track's pattern: the first click only shows it.
+- **Projects**: white keys 1 to 8. Stopped, a project is loaded, ready for PLAY. Playing, it waits for this one to end: the end of
+  its scene chain, or, with one scene, eight times its longest pattern. Press it again to go at once. Hold one and press another
+  to chain them; **KNOB 4** says whether the chain stops or loops at its end. A scene picked by hand makes the next project wait.
+- **SELECT** highlights a scene or a project, **SEL** chooses it, **PLAY** starts it when stopped.
+- **Track**: the keys play. SELECT turns between its two sets of four knobs, OCT moves the keys an octave.
+- **Mixer**: OCT+ is the pans, OCT- the levels, SELECT tracks 1-4 or 5-8. On FX's sends, OCT+ is the delay, OCT- the reverb.
+- **On most other pages** the white keys start scenes and the black keys mute. Hold **ARP** anywhere and press black keys to mute.
+- **Hold SEL**: REC undoes, GLO redoes, PLAY stops every sound, a knob goes back to its default (or loses its recorded
+  movement), a scene's or project's key goes at once, a black key on the Mixer solos, OCT turns to scenes 17-32.
+- **Changes not saved** are gone when another project is loaded; MiniTraxFM doesn't ask.
 
 ## From Circuit Tracks to MiniTraxFM
 

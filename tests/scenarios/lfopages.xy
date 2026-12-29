@@ -1,34 +1,33 @@
-# LFO's two pages: SELECT turns from one to the other and back, and FX keeps its own (pages.c PAGE_BTN: FX's range once took
-# LFO's first page in, so SELECT went to the sends and the second page was out of reach)
+# LFO's button goes round its pages (off: no second one), and SELECT turns them too; FX's round, and back to LFO's first
 wait 200
 tap LFO
 wait 100
 expect page LFO
-# off: one page
-turn SELECT 1
+# off: no second page
+tap LFO
+wait 100
+expect page Shared_LFO
+tap LFO
 wait 100
 expect page LFO
 turn K1 1
 wait 100
-turn SELECT 1
+tap LFO
 wait 100
 expect page LFO_2
 turn SELECT 1
 wait 100
-expect page LFO
+expect page Shared_LFO
 turn SELECT -1
 wait 100
 expect page LFO_2
 tap FX
 wait 100
 expect page Reverb_send
-turn SELECT 5
+tap FX
+tap FX
 wait 100
 expect page Delay
-# (each button comes back to its page last turned to)
-tap LFO
-wait 100
-expect page LFO_2
 tap LFO
 wait 100
 expect page LFO

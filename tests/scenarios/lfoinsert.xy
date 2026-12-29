@@ -6,7 +6,7 @@ master 0
 turn ALGO 1
 param 2 ctype 11
 param 2 itype 16
-tap LFO
+goto LFO
 turn K1 1
 param 2 ldest 1
 param 2 lx 3
@@ -41,11 +41,12 @@ turn K4 -1
 expect par2.lx 5
 param 2 itype 16
 param 2 lx 8
-tap FX
-turn SELECT 6
-turn SELECT 1
+goto Reverb_send
+goto Insert_1
+goto Track
 wait 60
 key w5 down
+goto Insert_2
 wait 400
 expect modticks 4
 key w5 up

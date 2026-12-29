@@ -1,0 +1,381 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+/* What the knobs, keys and buttons do on MiniTraxFM 0.6's performance pages (perf.c draws them). Included by ui.c. */
+
+static void knob(int k, int32_t e);
+static void arrange_knob(int k, int32_t e);
+static void song_knob(int k, int32_t e);
+static void perf_mute(int t)                         /* a track off, or back however it was muted (its scene's or the Mixer's) */
+{
+    if (!perf_muted(t) || ui.solo)
+        toggle_mute(t);
+    else {
+        if (seq.mute >> t & 1u)
+            set_mute(t, 0);
+        if (proj.mixm[t] == MIX_MUTE)
+            mix_put(t, MIX_ON);
+        say_bs(S_UNMUTED, trk_name(t));
+    }
+}
+
+/* ---- scenes */
+static void pj_hold(void)                            /* a scene picked by hand while projects wait: they wait on */
+{
+    if (playing() && pj_next() >= 0)
+        pj.wait = 1;
+}
+static void scene_by_hand(int n)
+{
+    if (playing())
+        pj_hold();
+    else
+        sc_pick = (uint8_t)(n + 1);
+}
+static int scene_left(void)                          /* the bars the scene playing still has, this one counted */
+{
+    const int len = scene_bars(cur_scene());
+    if (!playing())
+        return 1;
+    if (seq.song_on && !seq.song_wait && pats.song.len > 1)
+        return seq.song_rep > 1 ? seq.song_rep : 1;
+    return len - seq.scene_bar % len;
+}
+static void engine_scene_off(void)                   /* a scene cued by hand: no longer */
+{
+    if (seq.cue < NSCENE)
+        engine_scene(cur_scene(), SCENE_BAR);
+}
+static int play_slot(void)
+{
+    const int want = sc_pick ? sc_pick - 1 : -1;
+    int at = want < 0 ? 0 : -1;
+    sc_pick = 0;
+    for (int i = 0; want >= 0 && i < pats.song.len && at < 0; i++)
+        if (pats.song.slot[i].scene == want)
+            at = i;
+    if (at < 0)
+        seq.song_on = 0;
+    return at;
+}
+
+/* ---- projects: one after the other. The sequencer stops as the project's cycle ends (seq.leave), and the next is loaded
+ * and started at once */
+static void do_load_proj(void);
+static uint8_t pj_start;                             /* loaded, to be started once the one before has stopped */
+static void pj_started(void)
+{
+    if (!pj_start || playing())
+        return;
+    pj_start = 0;
+    ui.play_t = plat_ms() - 5000u;
+    ui.name_slot = 0;
+    play_press();
+}
+static void proj_go(int slot, int play)
+{
+    ui.ask_arg = (uint8_t)slot;
+    pj_live = (uint8_t)play;
+    do_load_proj();
+    pj_live = 0;
+    pj.wait = 0;
+    pj.ended = 0;
+    ui.msg_until = plat_ms();                        /* (the page shows it) */
+    pj_start = (uint8_t)play;
+    pj_started();
+}
+static void pj_step(void)                            /* the list on to its next project */
+{
+    pj.pos = (uint8_t)(pj.pos == 0xFF || pj.pos + 1 >= pj.n ? 0 : pj.pos + 1);
+}
+static void pj_settle(void)                          /* projects queued one by one: the last of them plays on, the list done */
+{
+    if (!pj.chain && pj.pos != 0xFF && pj.pos + 1 >= pj.n) {
+        pj.n = 0;
+        pj.pos = 0xFF;
+    }
+}
+static void pj_none(void)
+{
+    pj.n = pj.chain = pj.wait = pj.ended = 0;
+    pj.pos = 0xFF;
+}
+static void proj_now(int slot)                       /* at once: SEL held, or the queued one's key again */
+{
+    if (pj.n && pj_next() == slot)
+        pj_step();
+    else
+        pj_none();
+    proj_go(slot, playing());
+    pj_settle();
+}
+static void proj_press(int k, int w)                 /* a project's key (k < 0: SEL on the highlighted one) */
+{
+    char t[24];
+    int a = -1;
+    if (w >= NPLACE)
+        return;
+    if (!project_exists(w)) {
+        s_num(t, "PROJECT ", (uint32_t)w + 1u);
+        say_no(t, "is empty");
+        return;
+    }
+    for (int i = 0; k >= 0 && i < NKEYS; i++)
+        if (i != k && (ui.keys >> i & 1u) && ui.kmode[i] == KM_PROJ)
+            a = ui.knote[i];
+    if (k >= 0) {
+        ui.kmode[k] = KM_PROJ;
+        ui.knote[k] = (uint8_t)w;
+    }
+    if (a >= 0 && a != w) {                          /* one held, another pressed: a chain from the one to the other */
+        const int was = playing();
+        pj_none();
+        pj.chain = 1;
+        for (int i = a; ; i += w > a ? 1 : -1) {
+            if (project_exists(i))
+                pj.q[pj.n++] = (uint8_t)i;
+            if (i == w)
+                break;
+        }
+        if (pj.q[0] == proj_slot)
+            pj.pos = 0;
+        else if (!was) {
+            pj.pos = 0;
+            proj_go(a, 0);
+        }
+        s_num(s_num(t, "", (uint32_t)a + 1u), " to ", (uint32_t)w + 1u);
+        say("CHAIN", t);
+        return;
+    }
+    if (!playing()) {
+        pj_none();
+        proj_go(w, 0);
+        return;
+    }
+    if (pj_next() == w) {
+        proj_now(w);
+        return;
+    }
+    if (w == proj_slot) {                            /* the one playing: it plays on, nothing after it */
+        if (pj.n) {
+            pj_none();
+            say("PROJECT", "plays on");
+        }
+        return;
+    }
+    if (pj.n < PJ_MAX)
+        pj.q[pj.n++] = (uint8_t)w;
+    pj.wait = 0;
+}
+static void proj_key(int k, int w, int b)
+{
+    ui.kmode[k] = KM_IDLE;
+    if (w >= 0)
+        proj_press(k, w);
+    else if (b >= 0 && b < NTRK) {
+        ui.kmode[k] = KM_MUTE;
+        ui.knote[k] = (uint8_t)(b | 0x80);           /* (done: its release does nothing) */
+        perf_mute(b);
+    }
+}
+static void perf_now_key(int k, int w)               /* SEL held + a white key: at once */
+{
+    char t[8];
+    ui.kmode[k] = KM_IDLE;
+    ui.btn_used |= 1u << B_SEL;
+    if (ui.page == P_PROJ) {
+        if (w < NPLACE && project_exists(w))
+            proj_now(w);
+        return;
+    }
+    if (!keys_scenes(ui.page) || !pats.scene[ui.scene_pg * 16 + w].used)
+        return;
+    w += ui.scene_pg * 16;
+    scene_by_hand(w);
+    seq.song_wait = 0;
+    scene_go(w, SCENE_NOW);
+    s_num(t, "S", (uint32_t)w + 1u);
+    say(t, "at once");
+}
+static void pages_tick(void)                          /* once a frame */
+{
+    const uint32_t now = plat_ms();
+    if (ui.hi && ((int32_t)(now - ui.hi_t) >= 0 || (ui.page != P_ARRANGE && ui.page != P_PROJ)))
+        ui.hi = 0;
+    if (ui.big && ((int32_t)(now - ui.big_t) >= 0 || (ui.page != P_ARRANGE && ui.page != P_PROJ)))
+        ui.big = 0;
+    if (pj_start) {
+        pj_started();
+        return;
+    }
+    if (!playing()) {
+        const int left = seq.left, nx = pj_next();
+        seq.left = 0;
+        seq.leave = 0;
+        pj.wait = 0;
+        if (left && nx >= 0) {
+            pj_step();
+            proj_go(nx, 1);
+            pj_settle();
+        } else if (left)
+            pj.ended = 1;
+        return;
+    }
+    if (pj.wait || !(pj_next() >= 0 || (pj.chain && pj.pos != 0xFF && !pj.loop)))
+        seq.leave = 0;
+    else {
+        int used = 0;
+        for (int i = 0; i < NSCENE; i++)
+            used += pats.scene[i].used;
+        const uint32_t cyc = (uint32_t)scene_bars(cur_scene()) * (used > 1 ? 1u : PERF_ONE_SCENE), at = seq.scene_bar;
+        const uint32_t to = (at / cyc + 1u) * cyc;
+        seq.leave_bars = (uint16_t)(to > 65535u ? 65535u : to);
+        seq.leave = 1;
+    }
+}
+static int perf_play(void)                           /* PLAY, stopped: what has to be loaded first */
+{
+    if (ui.page == P_PROJ && ui.hi) {
+        const int w = ui.hi - 1;
+        ui.hi = 0;
+        pj_none();
+        if (w != proj_slot && project_exists(w)) {
+            proj_go(w, 0);
+            return 1;
+        }
+    } else if (pj.ended && pj.n) {
+        pj.pos = 0;
+        if (pj.q[0] != proj_slot) {
+            proj_go(pj.q[0], 0);
+            return 1;
+        }
+    }
+    pj.ended = 0;
+    if (ui.page == P_ARRANGE && ui.hi) {
+        const int n = ui.hi - 1;
+        ui.hi = 0;
+        scene_by_hand(n);
+        scene_go(n, SCENE_NOW);
+    }
+    return 0;
+}
+
+/* ---- the knobs */
+static void swing_turn(int32_t e)
+{
+    const int pct = clampi(swing_now() + (int)e, 20, 80), g = swing_of(pct);
+    if (proj.groove)
+        set_groove_type(0);                          /* (swing, as the Tracks: LOOM-8's other grooves are gone) */
+    for (int t = 0; t < NTRK; t++)
+        for (int p = 0; p < NPATT; p++)
+            if (!(sw_straight[t] >> p & 1u))
+                pats.pat[t][p].groove = (int8_t)g;
+    mark_dirty();
+}
+static int perf_knob(int k, int32_t e)               /* 1: done */
+{
+    if (lst.open || ui.ask)
+        return 0;
+    if ((ui.page == P_TRACK || ui.page == P_TMIX) && !rec_settings()) {
+        alias_t a;
+        const alias_was_t w = alias_in(k, &a);
+        knob(a.k, e);
+        alias_out(w);
+        ui.touched = (int8_t)k;
+        return 1;
+    }
+    if (ui.page == P_ARRANGE || ui.page == P_PROJ) {
+        const uint32_t now = plat_ms();
+        const int what = k == 0 ? BIG_TEMPO : k == 1 ? BIG_SWING : k == 2 ? BIG_NONE : ui.page == P_PROJ ? BIG_END : BIG_PAT;
+        const int shown = ui.big == what && (int32_t)(now - ui.big_t) < 0;
+        if (!what || (what == BIG_PAT && !is_seqt(sel_trk())))
+            return 1;
+        ui.big = (uint8_t)what;
+        ui.big_t = now + PERF_BIG_MS;
+        if (home_held()) {
+            ui.btn_used |= 1u << B_SEL;
+            if (what == BIG_SWING) {                 /* SEL held: straight */
+                swing_turn(50 - swing_now());
+                return 1;
+            }
+            if (what != BIG_TEMPO)
+                return 1;
+        } else if (!shown) {                         /* the first click only shows it */
+            e -= e > 0 ? 1 : -1;
+            if (!e)
+                return 1;
+        }
+        if (what == BIG_END)
+            pj.loop = e > 0;
+        else
+            arrange_knob(k, what == BIG_PAT ? e : accel(EN_K1 + k, e));
+        return 1;
+    }
+    return 0;
+}
+
+/* ---- SELECT, SEL and OCT */
+static int perf_select(int d)                        /* SELECT a step: 0 the page has no use of its own for it (the next page) */
+{
+    int n;
+    if (step_held() || ui.trickpg)
+        return 0;
+    switch (ui.page) {
+    case P_ARRANGE:
+        n = ui.hi ? ui.hi - 1 : cur_scene();
+        for (int i = 0; i < NSCENE; i++) {
+            n = (n + d + NSCENE) % NSCENE;
+            if (pats.scene[n].used)
+                break;
+        }
+        ui.scene_pg = (uint8_t)(n / 16);
+        break;
+    case P_PROJ:
+        n = ui.hi ? ui.hi - 1 : proj_slot < NPLACE ? proj_slot : 0;
+        for (int i = 0; i < NPLACE; i++) {
+            n = (n + d + NPLACE) % NPLACE;
+            if (project_exists(n))
+                break;
+        }
+        break;
+    case P_SONG: song_knob(0, d); return 1;
+    case P_TRACK: ui.trk_pg = d > 0; return 1;
+    case P_MIX: ui.mix_pg = (uint8_t)((ui.mix_pg & 2) | (d > 0)); return 1;
+    case P_FXS: ui.fxs_pg = (uint8_t)((ui.fxs_pg & 2) | (d > 0)); return 1;
+    case P_TMIX: return 1;
+    default: return 0;
+    }
+    ui.big = 0;
+    ui.hi = (uint8_t)(n + 1);
+    ui.hi_t = plat_ms() + PERF_HI_MS;
+    return 1;
+}
+static int perf_sel(void)                            /* SEL let go: the one highlighted, as its key would */
+{
+    const int n = ui.hi - 1;
+    if (n < 0 || (ui.page != P_ARRANGE && ui.page != P_PROJ))
+        return 0;
+    ui.hi = 0;
+    if (ui.page == P_PROJ)
+        proj_press(-1, n);
+    else {
+        scene_by_hand(n);
+        scene_go(n, playing() && seq.cue == n ? SCENE_NOW : scene_when());
+    }
+    return 1;
+}
+static int perf_oct(int d)                           /* OCT- or OCT+: 0 the octave, or the page's own (ui.c) */
+{
+    if (ui.held)
+        return 0;
+    if (home_held() || ui.page == P_ARRANGE || ui.page == P_SONG) {   /* the white keys' scenes: 1-16, 17-32 */
+        ui.scene_pg = (uint8_t)(d > 0);
+        say_bb(S_SCENES_2, ui.scene_pg ? S_N_17_TO_32 : S_N_1_TO_16);
+        return 1;
+    }
+    if (ui.page == P_MIX)
+        ui.mix_pg = (uint8_t)((ui.mix_pg & 1) | (d > 0 ? 2 : 0));
+    else if (ui.page == P_FXS)
+        ui.fxs_pg = (uint8_t)((ui.fxs_pg & 1) | (d > 0 ? 2 : 0));
+    else
+        return keys_scenes(ui.page) || ui.page == P_PROJ;   /* (no keys play there: the octave stays) */
+    return 1;
+}

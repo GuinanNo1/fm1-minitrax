@@ -2,9 +2,9 @@
 # slots and the user presets, as saved. A project saved at one tempo, backed up, saved again at another; the backup
 # put back: the first tempo, also after a restart. Refused while playing (STOP FIRST) and when the file is damaged.
 wait 300
-tap HOME
+goto Scenes
 expect page Scenes
-spin K1 20
+spin K1 21
 wait 40
 expect tempo 140
 tap SAVE

@@ -1,25 +1,25 @@
 # power-on opens the project saved or loaded last (the save count in its settings: project.c)
 wait 300
 # slot 2 at 90 BPM (GLO's SAVE TO), a restart opens it
-tap HOME
-spin K1 -30
+goto Scenes
+spin K1 -31
 wait 50
 expect tempo 90
-tap GLO
+goto Mixer
 tap SEL
 row SAVE TO
 turn ALGO 1
 wait 50
 tap SEL
 wait 300
-tap HOME
+goto Scenes
 reboot
 wait 400
 expect tempo 90
 # slot 1 at 100 BPM; a restart opens slot 1
-tap HOME
-spin K1 10
-tap GLO
+goto Scenes
+spin K1 11
+goto Mixer
 tap SEL
 row SAVE TO
 turn ALGO -1
@@ -33,7 +33,7 @@ reboot
 wait 400
 expect tempo 100
 # slot 2 loaded (not changed): a restart opens slot 2
-tap GLO
+goto Mixer
 tap SEL
 row PROJ 2
 tap SEL

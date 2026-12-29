@@ -11,11 +11,11 @@ scenedef 2 1 1 1 1 1 1 1 1 1
 scenedef 3 1 1 1 1 1 1 1 1 1
 song 1:4 2:2 3:4
 songloop 0
-tap HOME
-tap HOME
-tap HOME
+goto Scenes
+goto Patterns
+goto Scene_chain
 wait 50
-expect page Song
+expect page Scene_chain
 tap PLAY
 wait 100
 expect playing 1
@@ -44,7 +44,7 @@ expect songpos 1
 midi FC
 wait 50
 # Arrange, no song: T1 at the step the place falls on
-tap HOME
+goto Scenes
 expect page Scenes
 midi F2 15 00
 midi FB

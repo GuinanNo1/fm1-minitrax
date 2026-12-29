@@ -23,9 +23,9 @@ expect slot 1 1200 2
 backup out:export.bkp
 # the song from the top (HOME's PLAY SONG), recorded to its end and the tails after it
 wav export_ref.wav
-tap HOME
+goto Scenes
 tap SEL
-row PLAY SONG
+row PLAY CHAIN
 tap SEL
 expect playing 1
 bars 4

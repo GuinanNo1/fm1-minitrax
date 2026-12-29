@@ -12,7 +12,7 @@ knob 2 e1 10
 expect par2.e1 10
 spin ALGO 1
 expect trk 2
-tap EDIT
+goto Engine
 expect page Engine
 turn K1 5
 expect par2.e1 10
