@@ -42,12 +42,12 @@ wait 50
 expect playing 0
 expect chloop 0
 # the lead-in on HOME's list: 2 bars (S2's), the loop 4 bars
-tap SEL
+sub CHAIN
 row LOOP LEAD-IN
 turn ALGO -1
 wait 50
 shot loop_lead.png
-tap SEL
+goto Scene_chain
 press SEQ
 tap PLAY
 release SEQ

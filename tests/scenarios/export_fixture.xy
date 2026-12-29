@@ -23,10 +23,10 @@ expect slot 1 1200 2
 backup out:export.bkp
 # the song from the top (HOME's PLAY SONG), recorded to its end and the tails after it
 wav export_ref.wav
-goto Scenes
-tap SEL
-row PLAY CHAIN
-tap SEL
+goto Scene_chain
+spin K1 -8
+tap PLAY
+wait 20
 expect playing 1
 bars 4
 # ("bars" returns at the last sixteenth's start; the song's end stops the transport at the bar line after it, before

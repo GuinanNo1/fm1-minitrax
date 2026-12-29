@@ -1,7 +1,7 @@
 # MiniTraxFM 0.6: projects from the white keys: loaded when stopped, queued while playing till the project's cycle ends,
 # at once on a second press, a chain by holding one and pressing another
 wait 200
-goto Notes
+goto Steps
 mtclear
 mtstep 1 1 1 4 100 0 60
 mtscene 1 1 1 1 1 1 1 1 1
@@ -77,6 +77,7 @@ tap PLAY
 wait 10200
 expect projslot 2
 # a scene's key: the next project waits
+tap HOME
 tap HOME
 tap HOME
 expect page Scenes

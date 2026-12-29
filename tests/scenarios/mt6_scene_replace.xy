@@ -1,6 +1,6 @@
 # MiniTraxFM 0.8: SAVE + a scene's key, SAVE: that scene takes the patterns playing now
 wait 200
-goto Notes
+goto Steps
 mtclear
 mtstep 1 1 1 4 100 0 60
 mtstep 1 2 1 4 100 0 62

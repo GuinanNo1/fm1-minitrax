@@ -26,7 +26,7 @@ expect par2.cut 64
 shot pageknobs_filter.png
 # endless: a turn of 1 (CC IN, SETTINGS > MIDI in GLO's list)
 goto Mixer
-tap SEL
+sub MIDI
 row CC IN
 turn ALGO 1
 tap GLO

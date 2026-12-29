@@ -7,7 +7,7 @@ tap GLO
 wait 100
 listen
 # SEL, then SETTINGS and BLUETOOTH: BT MIDI first
-tap SEL
+sub BT
 row BT MIDI
 wait 300
 said BT MIDI on
@@ -15,7 +15,7 @@ shot bt_setup.png
 shot bt_glo_list.png
 tap GLO
 # BT MIDI off: no advertising, MIDI DEVICE says so and SEL there does nothing
-tap SEL
+sub BT
 row BT MIDI
 turn ALGO -1
 wait 200
@@ -42,7 +42,7 @@ expect ble 0
 tap GLO
 wait 100
 listen
-tap SEL
+sub BT
 row BT MIDI
 wait 100
 shot bt_after_reboot.png
@@ -69,7 +69,7 @@ said CONNECTED BLE MIDI
 expect ble_dev 4
 wait 100
 shot bt_setup_device.png
-tap SEL
+sub BT
 row MIDI DEVICE
 tap SEL
 wait 200
@@ -81,7 +81,7 @@ expect ble_dev 0
 # a computer connected: no devices, said plainly
 ble connect
 wait 100
-tap SEL
+sub BT
 row MIDI DEVICE
 wait 100
 said MIDI DEVICE computer connected

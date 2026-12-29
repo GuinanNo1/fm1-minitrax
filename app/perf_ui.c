@@ -386,9 +386,12 @@ static void perf_now_key(int k, int w)               /* SEL held + a white key: 
     s_num(t, "S", (uint32_t)w + 1u);
     say(t, "at once");
 }
+static void list_open(int sm);
 static void pages_tick(void)                          /* once a frame */
 {
     const uint32_t now = plat_ms();
+    if (ui.page == P_SETUP && !lst.open && !ui.ask && !ui.card && !ui.sv)   /* (GLO's first page is a list, always) */
+        list_open(SM_SETTINGS);
     if (ui.hi && ((int32_t)(now - ui.hi_t) >= 0 || (ui.page != P_ARRANGE && ui.page != P_PROJ && ui.page != P_PATS)))
         ui.hi = 0;
     if (ui.big && ((int32_t)(now - ui.big_t) >= 0 || (ui.page != P_ARRANGE && ui.page != P_PROJ)))

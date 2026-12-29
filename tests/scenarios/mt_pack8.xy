@@ -23,12 +23,12 @@ wait 8500
 expect slot 4 1010 1
 shot pack8_five_empty.png
 expect slot 8 1020 1
-# the Projects list: eight, and SAVE with a white key saves to the eighth
-tap GLO
-tap SEL
-row PROJ 8
+# the Projects page: eight, SEL + the eighth key opens it
+goto Projects
 wait 100
 shot pack8_list.png
-tap SEL
+press SEL
+tapkey w7
+release SEL
 wait 300
 expect projslot 8

@@ -6,7 +6,7 @@ bpm 120
 master 0
 turn ALGO 1
 expect trk 2
-goto Notes
+goto Steps
 wait 50
 expect bar 1
 tap PLAY

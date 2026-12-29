@@ -25,7 +25,7 @@ expect scene 1
 tapkey w1
 wait 40
 expect scene 2
-tap SEL
+sub HOME
 turn ALGO 1
 wait 40
 shot scene_switch_list.png
@@ -36,7 +36,7 @@ expect scene 2
 shot scene_cue.png
 wait 2500
 expect scene 1
-tap SEL
+sub HOME
 turn ALGO -1
 tap HOME
 tap PLAY

@@ -3,13 +3,7 @@
 projnew
 wait 300
 projsave 1
-tap GLO
-wait 200
-tap SEL
-wait 200
-spin SELECT 1
-wait 200
-tap SEL
+sub USB
 wait 200
 shot settings_port_std
 expect usbh 0
@@ -37,11 +31,7 @@ expect usbh 0
 wait 4000
 expect usbh 1
 # (the list opens on the row it was left on)
-tap GLO
-wait 200
-tap SEL
-wait 200
-tap SEL
+sub USB
 wait 200
 turn ALGO -1
 wait 100

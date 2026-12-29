@@ -6740,6 +6740,7 @@ static void list_sel(void)
         action_run(lst.row[lst.sel].id);
         if (sub && !lst.open && !ui.ask && ui.page == pg) {   /* (a button's extras stay: COPY, then PASTE) */
             lst.open = 1;
+            lst.bt = 0;                              /* (a device picked: back on BLUETOOTH's own) */
             lst.sub = (uint8_t)sub;
         }
     }
@@ -7968,7 +7969,7 @@ void ui_init(void)
 #define KEEP_QUIET 90u                           /* blocks of quiet (256 samples: about 0.5 s) */
 static void settings_keep(void)
 {
-    if (playing() || seq.rec || seq.rec_wait || ui.ask || ui.sv || lst.open || ui.btn || ui.keys ||
+    if (playing() || seq.rec || seq.rec_wait || ui.ask || ui.sv || (lst.open && (page_group(ui.page) != G_GLO || lst.bt)) || ui.btn || ui.keys ||
         plat_ms() - ui.act_t < KEEP_MS || eng_voices || eng_quiet < KEEP_QUIET || !project_device_changed())
         return;
 #if LOOM_CARD

@@ -1,7 +1,7 @@
 # "-" (no pattern) on T3, recording knob moves (MIDI CC 74 on channel 3) must not write a lane into
 # the hidden P1 behind it; back on P1 the same moves record one lane
 wait 350
-goto Notes
+goto Steps
 projnew
 bpm 120
 turn ALGO 2

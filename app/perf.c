@@ -194,8 +194,29 @@ static void pt_name(int32_t cx, int32_t yb, const char *s, uint16_t c)
 }
 static void pt_val(int32_t cx, int32_t yb, const char *s, uint16_t c)
 {
-    static const loom_font_t *const F[4] = {&LFONT_L, &PF_N, &PF_H, &LFONT_B};
-    const loom_font_t *f = pt_fit(s, 55, F, 4);
+    static const loom_font_t *const F[6] = {&LFONT_L, &PF_N, &PF_H, &LFONT_B, &LFONT_S, &LFONT_XS};
+    const loom_font_t *f = pt_fit(s, 56, F, 6);
+    if (text_w(f, s) > 56) {                         /* (words: two lines, "phaser" over "depth") */
+        char a[24];
+        int n = 0, cut = 0;
+        for (; s[n] && n < 23; n++) {
+            a[n] = s[n];
+            if (s[n] == ' ')
+                cut = n;
+        }
+        a[cut ? cut : n] = 0;
+        if (cut) {
+            f = pt_fit(a, 56, F + 4, 2);
+            pt(cx, yb - 11, f, a, AL_C, c);
+            s += cut + 1;
+            f = pt_fit(s, 56, F + 4, 2);
+            yb += 5;
+        }
+        if (text_w(f, s) > 56) {
+            pt_cut(cx - 28, yb, f, s, 56, c);
+            return;
+        }
+    }
     pt(cx, yb, f, s, AL_C, c);
 }
 static void seg_at(int i, int32_t y, const char *s, int on)

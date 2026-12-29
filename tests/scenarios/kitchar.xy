@@ -3,7 +3,7 @@
 wait 300
 expect trk 1
 expect par1.ctype 0
-goto Reverb_send
+goto Sends
 goto Insert_1
 expect page Insert_1
 turn PRESET 1

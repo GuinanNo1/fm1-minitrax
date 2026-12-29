@@ -1,7 +1,7 @@
-# SWITCH SCENES AT: next bar, 2 bars, 4 bars, T1 end; a scene's key then waits for the 2 or 4 bars counted from PLAY,
+# SWITCH AT: next bar, 2 bars, 4 bars, T1 end; a scene's key then waits for the 2 or 4 bars counted from PLAY,
 # pressed again it jumps; the choice is kept with the project. 120 BPM: a bar is 2 s
 wait 300
-goto Notes
+goto Steps
 tap HOME
 expect page Scenes
 tapkey w1
@@ -9,8 +9,8 @@ wait 30
 tapkey w0
 wait 30
 expect scene 1
-tap SEL
-row SWITCH SCENES AT
+sub HOME
+row SWITCH AT
 shot at_bar.png
 turn ALGO 1
 wait 60
@@ -38,8 +38,8 @@ wait 1300
 expect scene 1
 wait 500
 expect scene 2
-tap SEL
-row SWITCH SCENES AT
+sub HOME
+row SWITCH AT
 turn ALGO 1
 tap HOME
 wait 200

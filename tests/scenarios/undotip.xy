@@ -2,9 +2,9 @@
 # 2026-12-04): CLEAR NOTES on Steps, then the usual hints again; undo brings the notes back
 wait 300
 hits 1 1 1 x...x...x...x...
-goto Notes
-tap SEL
-row CLEAR
+goto Steps
+sub SEQ
+row CLEAR PATTERN
 tap SEL
 wait 100
 shot undotip.png

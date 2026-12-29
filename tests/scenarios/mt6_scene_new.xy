@@ -1,7 +1,7 @@
 # MiniTraxFM 0.8: SEL held + an empty scene's key keeps what plays now there as a new scene; the playing one goes on.
 # SEL + a scene in use still switches at once and changes nothing in it
 wait 200
-goto Notes
+goto Steps
 mtclear
 mtstep 1 1 1 4 100 0 60
 mtstep 1 2 1 4 100 0 62

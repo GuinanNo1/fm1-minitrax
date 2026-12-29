@@ -6,7 +6,7 @@ spin K1 -31
 wait 50
 expect tempo 90
 goto Mixer
-tap SEL
+sub HOME
 row SAVE TO
 turn ALGO 1
 wait 50
@@ -20,7 +20,7 @@ expect tempo 90
 goto Scenes
 spin K1 11
 goto Mixer
-tap SEL
+sub HOME
 row SAVE TO
 turn ALGO -1
 wait 50
@@ -33,10 +33,10 @@ reboot
 wait 400
 expect tempo 100
 # slot 2 loaded (not changed): a restart opens slot 2
-goto Mixer
-tap SEL
-row PROJ 2
-tap SEL
+goto Projects
+press SEL
+tapkey w1
+release SEL
 wait 300
 expect tempo 90
 reboot

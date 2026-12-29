@@ -1,0 +1,133 @@
+# MiniTraxFM 0.9: OCT+ on Projects moves on: the next project flashes and comes when the playing scene ends, again at once,
+# OCT- takes it back; from Scenes with SEL held. GLO, PLAYING: NEXT PROJECT on OCT+ alone, 1 SCENE for ever
+wait 200
+goto Steps
+mtclear
+mtstep 1 1 1 4 100 0 60
+mtscene 1 1 1 1 1 1 1 1 1
+mtstart 1
+wait 50
+bpm 200
+wait 50
+projsave 1 ONE
+wait 50
+bpm 201
+wait 50
+projsave 2 TWO
+wait 50
+bpm 202
+wait 50
+projsave 3 THREE
+wait 200
+tap HOME
+tap HOME
+expect page Projects
+tapkey w0
+wait 200
+expect projslot 1
+# nothing queued: OCT+ takes the project after this one, at the scene's end (a bar is 1.2 s)
+tap PLAY
+wait 200
+tap OCT+
+wait 60
+expect projslot 1
+shot mt9_moveon.png
+wait 2000
+expect projslot 2
+expect playing 1
+# OCT- takes it back
+tap OCT+
+wait 60
+tap OCT-
+wait 3000
+expect projslot 2
+expect playing 1
+# twice: at once
+tap OCT+
+wait 60
+tap OCT+
+wait 150
+expect projslot 3
+expect playing 1
+tap PLAY
+wait 200
+# a chain, NEXT PROJECT on OCT+: the first goes round past its eight till OCT+, the chain goes on from there
+sub PLAYING
+row NEXT PROJECT
+turn ALGO 1
+rowval NEXT PROJECT = on OCT+
+goto Projects
+key w0 down
+wait 60
+key w2 down
+wait 60
+key w2 up
+key w0 up
+wait 200
+expect projslot 1
+expect pjn 3
+tap PLAY
+wait 14000
+expect projslot 1
+goto Scenes
+press SEL
+tap OCT+
+release SEL
+wait 60
+expect page Scenes
+expect projslot 1
+shot mt9_moveon_scenes.png
+wait 2000
+expect projslot 2
+wait 12000
+expect projslot 2
+press SEL
+tap OCT+
+tap OCT+
+release SEL
+wait 200
+expect projslot 3
+expect playing 1
+tap PLAY
+wait 200
+# by itself again, one scene twice, then for ever
+sub PLAYING
+row NEXT PROJECT
+turn ALGO -1
+row 1 SCENE
+turn ALGO -2
+rowval 1 SCENE = 2x
+goto Projects
+tapkey w0
+wait 200
+expect projslot 1
+tap PLAY
+wait 200
+tapkey w1
+wait 60
+expect projslot 1
+wait 3000
+expect projslot 2
+tap PLAY
+wait 200
+sub PLAYING
+row 1 SCENE
+turn ALGO 3
+rowval 1 SCENE = forever
+goto Projects
+tap PLAY
+wait 200
+tapkey w2
+wait 14000
+expect projslot 2
+tap OCT+
+wait 2000
+expect projslot 3
+tap PLAY
+wait 6000
+# kept over a restart
+reboot
+wait 400
+sub PLAYING
+rowval 1 SCENE = forever
+rowval NEXT PROJECT = by itself

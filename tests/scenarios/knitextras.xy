@@ -7,6 +7,8 @@ param 2 engine knit
 spin ALGO 1
 expect trk 2
 goto Engine
+sub EDIT
+row Mod
 tap SEL
 expect listopen 1
 rowval OSC 1 LEVEL = 100%

@@ -3891,9 +3891,9 @@ static int ctl_is(const char *s, uint32_t n)
 static uint32_t ctl_len(const char *s)
 {
     uint32_t n = 0, a = 0;
-    if (s[0] == 'O' && s[1] == 'C' && s[2] == 'T' && (s[3] == '+' || s[3] == '-') && (s[4] == ' ' || !s[4]))
-        return 4;                                    /* "OCT+ rest": one control, its sign part of the name */
-    for (;; n++)
+    for (;; n++) {
+        if (n == a && s[n] == 'O' && s[n + 1] == 'C' && s[n + 2] == 'T' && (s[n + 3] == '+' || s[n + 3] == '-') && (s[n + 4] == ' ' || !s[n + 4]))
+            return n + 4;                            /* "OCT+ rest", "SEL+OCT+ rest": one control, its sign part of the name */
         if (s[n] == '+' || s[n] == ' ' || !s[n]) {
             if (n == a || !ctl_is(s + a, n - a))
                 return 0;
@@ -3901,6 +3901,7 @@ static uint32_t ctl_len(const char *s)
                 return n;
             a = n + 1;
         }
+    }
 }
 static int s_has_q(const char *s)                   /* a label with a Q: its tail needs the pixel below */
 {
@@ -3917,7 +3918,7 @@ static int32_t bot_part(int32_t x, int32_t y, const char *s, uint32_t n, const f
     if (c > n)
         c = 0;
     for (i = 0; c && i <= c; i++)
-        if (i == c || (s[i] == '+' && !(i == 3 && s[0] == 'O'))) {     /* ("OCT+": its sign is part of the name) */
+        if (i == c || (s[i] == '+' && i + 1 < c)) {     /* ("OCT+": its sign is part of the name) */
             uint32_t k;
             int32_t w;
             for (k = 0; k < i - a && k < sizeof b - 1u; k++)

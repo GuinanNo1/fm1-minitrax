@@ -3,7 +3,6 @@ wait 200
 tap LFO
 wait 100
 expect page LFO
-# off: no second page
 tap LFO
 wait 100
 expect page Shared_LFO
@@ -14,23 +13,22 @@ turn K1 1
 wait 100
 tap LFO
 wait 100
-expect page LFO_2
+expect page LFO,_more
 turn SELECT 1
 wait 100
 expect page Shared_LFO
 turn SELECT -1
 wait 100
-expect page LFO_2
+expect page LFO,_more
 tap FX
 wait 100
 expect page Master_FX
 tap FX
 wait 100
-expect page Reverb_send
-tap FX
+expect page Sends
 tap FX
 wait 100
-expect page Delay
+expect page Settings
 tap LFO
 wait 100
 expect page LFO

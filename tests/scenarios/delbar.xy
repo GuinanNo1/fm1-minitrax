@@ -20,8 +20,8 @@ tap OCT+
 wait 50
 expect bar 2
 listen
-tap SEL
-row DELETE BAR
+sub SEQ
+row DELETE BAR 2
 tap SEL
 wait 50
 said DELETED bar 2
@@ -47,8 +47,8 @@ tap OCT+
 tap OCT+
 wait 50
 expect bar 4
-tap SEL
-row DELETE BAR
+sub SEQ
+row DELETE BAR 4
 tap SEL
 wait 50
 expect plen2 48
@@ -59,16 +59,16 @@ tap OCT-
 tap OCT-
 wait 50
 expect bar 1
-tap SEL
-row DELETE BAR
+sub SEQ
+row DELETE BAR 1
 tap SEL
 wait 50
 expect plen2 32
 expect note 2 1 1 64
 expect lock 2 1 3 cut 40
 expect note 2 1 17 65
-tap SEL
-row DELETE BAR
+sub SEQ
+row DELETE BAR 1
 tap SEL
 wait 50
 expect plen2 16
@@ -76,8 +76,8 @@ expect note 2 1 1 65
 # one bar: cleared instead (notes and locks), still a bar long
 lock 2 1 5 cut 70
 listen
-tap SEL
-row DELETE BAR
+sub SEQ
+row DELETE BAR 1
 tap SEL
 wait 50
 said CLEARED bar 1

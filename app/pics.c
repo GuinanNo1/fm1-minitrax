@@ -182,7 +182,7 @@ static void big_pats(void)
         const int off = perf_muted(t) || pat_none(t), c = seq.chain[t], cue = pat_cued(t);
         const uint16_t ink = trk_ink(t);
         char r[4] = {'T', (char)('1' + t), 0};
-        pt(1, y + 17, &PF_H, mt_rhythm() ? r : N[t], AL_L, t == sel_trk() ? ink : off ? K_FAINT : K_DIM);
+        pt(3, y + 17, &PF_H, mt_rhythm() ? r : N[t], AL_L, t == sel_trk() ? ink : off ? K_FAINT : K_DIM);
         for (int p = 0; p < NPATT; p++) {
             const int32_t x = 29 + p * 25 + (p >= 4 ? 3 : 0);
             const int on = p == cur_pat(t) && !pat_none(t), used = pats_used[t] >> p & 1u, in = CH_N(c) > 1 && p >= CH_P(c) && p < CH_P(c) + CH_N(c);

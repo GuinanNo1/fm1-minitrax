@@ -9,10 +9,9 @@ scenedef 2 2 1 1 1 1 1 1 1 1
 scenedef 3 3 1 1 1 1 1 1 1 1
 song 1:2 2:2
 songloop 1
-goto Scenes
-tap SEL
-row PLAY CHAIN
-tap SEL
+tapkey w0
+tap PLAY
+wait 20
 expect playing 1
 expect scene 1
 goto Scenes
