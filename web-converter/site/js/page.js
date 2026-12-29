@@ -324,20 +324,45 @@ function showSizes(r) {
     meter("The FM-1's own memory", `${r.startSectors * 4} of ${r.startRoom * 4} KB`, `It holds the start of every sample so hits are on time. ${r.streamed ? `${count(r.streamed, 'sample plays', 'samples play')} the rest from the card.` : 'All of these fit in it whole.'}`, r.startSectors / r.startRoom));
 }
 
-const WHY = { out: "Doesn't fit, so its hits are silent", off: 'Left out' };
+const WHY = { out: "Doesn't fit, so its hits are silent", off: 'Left out, so its hits are silent' };
 const HZ = [[32000, '32 kHz'], [22050, '22 kHz'], [16000, '16 kHz'], [11025, '11 kHz'], [8000, '8 kHz']];
 const rateOf = (slot) => rates[slot] ?? +$('rate').value;
 
+/** a sample left out or put back: the song as it is now, played again from its start if it was playing */
+async function changed() {
+  const again = heard?.i;
+  await update();
+  if (again === undefined || heard?.i !== again || !result) return;      // (stopped since, or another change came after this one)
+  quiet(); hear(again);
+}
+$('allin').onclick = () => { for (const k of Object.keys(choice)) if (choice[k] === false) delete choice[k]; fitted.off.clear(); changed(); };
+$('order').onchange = () => showSamples();
+$('hearsong').onclick = () => { if (song !== null) hear(song); };
+
+/** the bar over the samples: the room as it is, how many are left out */
+function showBar() {
+  showHeard();
+  const off = rows.filter((x) => !x.missing && choice[x.slot] === false).length, r = result?.report;
+  $('allin').hidden = !off;
+  $('roomnow').replaceChildren(...(standard && r?.room ? [el('b', { textContent: `${kb(r.used)} of ${kb(r.room)}` }), ' used'] : []), off ? `${standard && r?.room ? ', ' : ''}${count(off, 'sample')} left out` : '');
+}
+
 function showSamples() {
+  showBar();
   $('unfit').hidden = !Object.keys(rates).length && !fitted.off.size;
   const at = document.activeElement?.closest?.('#samples li'), spot = at && [at.dataset.slot, [...at.querySelectorAll('input, select, button')].indexOf(document.activeElement)];
-  $('samples').replaceChildren(...rows.map((s) => {
+  const list = $('order').value === 'long' ? [...rows].sort((a, b) => (b.missing ? 0 : b.length / b.rate) - (a.missing ? 0 : a.length / a.rate)) : rows;
+  $('samples').replaceChildren(...list.map((s) => {
     const on = !s.missing && choice[s.slot] !== false, secs = s.missing ? 0 : s.length / s.rate;
-    const box = el('input', { type: 'checkbox', checked: on, disabled: !!s.missing, ariaLabel: `Use ${s.name}`, onchange: (e) => { choice[s.slot] = e.target.checked; e.target.closest('li').classList.toggle('off', !e.target.checked); update(); } });
+    const box = el('input', { type: 'checkbox', checked: on, disabled: !!s.missing, ariaLabel: `Use ${s.name}`, onchange: (e) => {
+      choice[s.slot] = e.target.checked; fitted.off.delete(s.slot);
+      e.target.closest('li').classList.toggle('off', !e.target.checked);
+      changed();
+    } });
     const hear = el('button', { type: 'button', className: 'hear', disabled: !!s.missing, ariaLabel: `Play ${s.name}`, onclick: () => (ear?.slot === s.slot && !ear.original ? quiet() : preview(s, false)) });
     const li = el('li', { className: on ? '' : 'off' }, box, hear,
       el('div', {}, el('b', { textContent: s.name }), el('small', { textContent: s.missing ? 'This slot is empty in the pack.' : `${s.tracks.map((t) => (pack.rhythm ? RHYTHM_TRACKS[t] : TRACKS[4 + t])).join(', ')}, ${count(s.hits, 'hit')}${s.heard !== null && s.heard > 0 && s.heard < secs - 0.01 ? `, heard for up to ${s.heard.toFixed(2)} s` : ''}` }),
-        ...(s.state === 'out' || s.state === 'alt' ? [el('small', { className: 'why', textContent: ` ${s.state === 'alt' ? `Doesn't fit, so a built-in ${s.alt === 'openhat' ? 'open hat' : s.alt} plays` : WHY.out}.` })] : []),
+        ...(!on && !s.missing ? [el('small', { className: 'why', textContent: ` ${WHY.off}.` })] : s.state === 'out' || s.state === 'alt' ? [el('small', { className: 'why', textContent: ` ${s.state === 'alt' ? `Doesn't fit, so a built-in ${s.alt === 'openhat' ? 'open hat' : s.alt} plays` : WHY.out}.` })] : []),
         ...(standard && !s.missing ? [el('div', { className: 'tone' }, quality(s), el('button', { type: 'button', textContent: 'Original', ariaLabel: `Original of ${s.name}`, onclick: () => (ear?.slot === s.slot && ear.original ? quiet() : preview(s, true)) }))] : [])),
       el('div', { className: 'size' }, s.missing ? '' : `${secs.toFixed(2)} s`, el('small', { textContent: s.missing || !s.size ? '' : kb(s.size) })));
     li.dataset.slot = s.slot;
@@ -448,10 +473,11 @@ async function preview(s, original) {
 /** what an FM-1 on the page loads to have a conversion's song in this slot open */
 const partsOf = (w, r, slot) => (r.mtx ? { wasm: w.standard, bank: r.bank, windows: r.windows, backup: r.backup, slot }
   : { wasm: w.sd, files: r.files, slot, cardMB: Math.max(64, Math.ceil(r.report.sampleBytes / 1048576) + 32) });
+const sayHeard = (text, bad) => { say('hearstate', text, bad); say('hearstate2', text, bad); };
 let heard = null;                                      // { i: the project, sound, on: playing rather than being made ready }
 function quiet() {
   hush();
-  if (heard) { heard.sound.stop(); heard = null; say('hearstate', ''); }
+  if (heard) { heard.sound.stop(); heard = null; sayHeard(''); }
   showHeard();
 }
 function hearButton(i) {
@@ -461,6 +487,8 @@ function hearButton(i) {
   return b;
 }
 function showHeard(list = document.querySelectorAll('.hear[data-song]')) {
+  $('hearsong').textContent = heard && heard.i === song ? '■ Stop' : `▶ Hear ${song === null || !pack ? 'the song' : nameOf(song)}`;
+  $('hearsong').setAttribute('aria-pressed', !!heard && heard.i === song);
   for (const b of list) { const mine = heard?.i === +b.dataset.song; b.classList.toggle('on', mine); b.classList.toggle('wait', mine && !heard.on); b.setAttribute('aria-pressed', mine); }
 }
 async function hear(i) {
@@ -469,7 +497,7 @@ async function hear(i) {
   if (again) return;
   const me = heard = { i, sound: new Sound(), on: false }, from = pack, name = nameOf(i), at = standard ? places.indexOf(i) : -1;
   showHeard();
-  say('hearstate', `Getting ${name} ready…`);
+  sayHeard(`Getting ${name} ready…`);
   try {
     // chosen and converted: as it is in the pack; else on its own, with all the room for its samples
     const ready = result && !result.at && (standard ? at >= 0 : i === song) ? result : null, loop = $('loop').checked;
@@ -483,11 +511,11 @@ async function hear(i) {
     me.on = true;
     showHeard();
     const songAt = ready ? r.report.songs?.findIndex((x) => x.slot === at + 1) : 0, out = r.mtx ? r.rows.filter((x) => x.state === 'out' && x.hits && x.songs.includes(songAt)).map((x) => x.name) : [];
-    say('hearstate', `Playing ${name}.${out.length ? ` No room for ${out.join(', ')}, so ${out.length > 1 ? 'those are' : 'that is'} silent.` : ''}`);
+    sayHeard(`Playing ${name}.${out.length ? ` No room for ${out.join(', ')}, so ${out.length > 1 ? 'those are' : 'that is'} silent.` : ''}`);
   } catch (e) {
     if (heard !== me) return;
     quiet();
-    say('hearstate', `${name} did not play: ${e.message}`, true);
+    sayHeard(`${name} did not play: ${e.message}`, true);
   }
 }
 

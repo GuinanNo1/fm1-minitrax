@@ -12,7 +12,7 @@
 <body class="simple is-standard">
 <header class="wrap">
   <h1>Circuit2MiniTrax <span>Circuit Tracks and Rhythm songs on the FM-1</span></h1>
-  <p class="version">Version <b id="version">1.1</b>, made <time id="made" datetime="2026-12-28T23:56Z">2026-12-28, 23:56 UTC</time></p>
+  <p class="version">Version <b id="version">1.2</b>, made <time id="made" datetime="2026-12-29T00:16Z">2026-12-29, 00:16 UTC</time></p>
   <p class="lede">Open a Circuit Tracks or Circuit Rhythm pack, choose up to eight of its projects, and play them on MiniTraxFM below. The page runs the real firmware, so what it saves is what your FM-1 would open.</p>
   <p class="tried">Packs of up to eight Circuit Tracks songs and Rhythm songs made here load and play on a real FM-1. The SD version's files have only been tried in the emulator so far.</p>
 </header>
@@ -86,8 +86,15 @@
         <span class="status" id="fitstate" role="status"></span></div>
     </div>
     <h3 class="sd">Samples this song plays</h3>
+    <p class="hint"><b>Untick a sample to leave it out.</b> Its hits are then silent on the FM-1, and the room it took is free for others. You can still play it here, to decide. If the song is playing, it starts again without it.</p>
+    <div class="samplebar">
+      <button class="btn" id="hearsong" type="button" aria-pressed="false">▶ Hear the song</button>
+      <span class="count" id="roomnow" role="status"></span>
+      <button class="btn" id="allin" type="button" hidden>Put them all back</button>
+      <label class="field" for="order">Order <select id="order"><option value="hits">Most played first</option><option value="long">Longest first</option></select></label>
+      <p class="status" id="hearstate2" role="status"></p>
+    </div>
     <ul class="samples" id="samples"></ul>
-    <p class="hint">Untick a sample to leave it out. Its hits are then silent.</p>
     <ul class="notes" id="notes"></ul>
   </section>
 
