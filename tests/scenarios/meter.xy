@@ -12,12 +12,12 @@ wait 100
 goto Scenes
 wait 200
 expect page Scenes
-listen
-tap SEL
+sub HOME
 wait 200
-turn SELECT 1
+listen
+row TIME SIG
 wait 300
-said TIME SIGNATURE 4/4
+said TIME SIG 4/4
 turn ALGO 4
 wait 300
 said 7/4
@@ -28,7 +28,7 @@ said 3/4
 tap HOME
 wait 300
 shot meter_34.png
-goto Notes
+goto Steps
 wait 300
 expect plen1 12
 shot meter_steps.png
@@ -72,17 +72,15 @@ reboot
 wait 500
 goto Scenes
 wait 200
-tap SEL
-wait 200
-turn SELECT -20
-wait 200
-turn SELECT 1
-wait 300
-said TIME SIGNATURE 3/4
+sub HOME
+wait 100
+row TIME SIG
+wait 100
+said TIME SIG 3/4
 turn ALGO -1
 wait 200
 tap HOME
 wait 200
-goto Notes
+goto Steps
 wait 300
 expect plen1 16

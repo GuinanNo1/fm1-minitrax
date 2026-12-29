@@ -171,7 +171,8 @@ typedef struct {
     volatile uint16_t scene_bar;                 /* bars since the scene playing was launched (0: its first) */
     volatile uint8_t song_wait;                  /* a scene chain made while playing: bars left of the scene now, this one counted */
     volatile uint8_t leave;                      /* a project chain: stop as this project's cycle ends (its song's end, or, no song,
-                                                  * after leave_bars bars) and say so in left */
+                                                  * after leave_bars bars) and say so in left; 2: as the scene
+                                                  * playing ends, moved on by hand */
     volatile uint16_t leave_bars;
     volatile uint8_t left;
     volatile uint8_t ppat[NSEQT];     /* each track's pattern (the scene's, or cued per track) */

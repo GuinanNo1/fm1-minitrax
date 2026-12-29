@@ -21,7 +21,7 @@ wait 20
 expect par2.1 0
 # ignore
 goto Mixer
-tap SEL
+sub MIDI
 row OTHER CHANNELS
 shot otherch_default.png
 turn ALGO 1
@@ -50,6 +50,6 @@ midi B1 71 7F
 wait 20
 expect par2.1 >100
 goto Mixer
-tap SEL
+sub MIDI
 row OTHER CHANNELS
 shot otherch_setup.png

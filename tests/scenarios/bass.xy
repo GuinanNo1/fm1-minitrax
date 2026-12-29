@@ -11,7 +11,7 @@ wait 40
 shot bass_preset.png
 goto Track
 tapkey 0
-goto Notes
+goto Steps
 tapkey w0
 tapkey w3
 tapkey w6

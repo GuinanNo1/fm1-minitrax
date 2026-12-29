@@ -16,14 +16,14 @@ wait 50
 expect page Scene_chain
 turn K1 1
 wait 50
-tap SEL
+sub CHAIN
 row RISER
 turn ALGO 1
 wait 50
 shot riser_list.png
 row RISER TAIL
 turn ALGO 1
-tap SEL
+goto Scene_chain
 wait 50
 shot riser_tile.png
 turn K1 -1

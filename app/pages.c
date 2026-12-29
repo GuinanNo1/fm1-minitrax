@@ -235,15 +235,15 @@ static uint16_t col_mix(uint16_t a, uint16_t b, uint32_t s)   /* a moved s/16 of
  * Engine and Play; the conductor Engine, Play (routing), Sub (Follow) */
 enum { P_ARRANGE, P_SONG, P_STEPS, P_BAR, P_EUC, P_ENGINE, P_PLAY, P_PLAY2, P_SUB, P_OSC2, P_KMOD, P_ENV, P_FILTER, P_ENV2, P_KITF, P_MENV1, P_MENV2, P_CHARACTER, P_INSERT, P_SENDS,
        P_FX1, P_FX2, P_LFO, P_LFO2, P_MIX, P_MASTER, P_MASTER2, P_MFILT, P_MASTER3, P_GLFO, P_SETUP,
-       P_VOICES, P_STATUS, P_MOD, P_NOFX, P_FXS, P_PATS, P_PROJ, P_TRACK, P_TMIX, P_MFX, NPAGES };   /* (P_MOD: the MOD track's one page, SEQ's when it is picked; P_NOFX: FX on
+       P_VOICES, P_STATUS, P_MOD, P_NOFX, P_FXS, P_PATS, P_PROJ, P_TRACK, P_TMIX, P_MFX, P_MIDI, NPAGES };   /* (P_MOD: the MOD track's one page, SEQ's when it is picked; P_NOFX: FX on
                                                  * COND, which takes no effects) */
 static const char *const PAGE_NAME[NPAGES] = {"Scenes", "Scene chain", "Steps", "Feel", "Euclid", "Engine", "Voice", "Output", "Sub", "Osc 2", "Mod",
                                               "Amp env",
-                                              "Filter", "Filter env", "Kit filter", "Mod env 1", "Mod env 2", "Insert 1", "Insert 2", "Sends", "FX I",
-                                              "FX II", "LFO", "LFO 2", "Mix",
+                                              "Filter", "Filter env", "Kit filter", "Mod env", "Mod env 2", "Insert 1", "Insert 2", "Sends", "FX I",
+                                              "FX II", "LFO 1", "LFO 2", "Mix",
                                               "Master EQ", "Master slot", "Master filter", "Master out", "Shared LFO", "Global",
                                               "Voices", "Debug", "Lanes", "Effects", "Sends", "Patterns", "Projects", "Track",
-                                              "Track mix", "Master FX"};
+                                              "Track mix", "Master FX", "MIDI tracks"};
 static char *s_cat(char *b, const char *s);
 static char *num_s(uint32_t v, char *b);
 static const char *const DIR_NAME[NDIR] = {"forward", "reverse", "ping-pong", "random"};   /* (Steps' KNOB 4) */
@@ -271,11 +271,6 @@ static uint32_t glfo_route(void)                 /* the tracks it moves: bit t *
     const uint8_t *g = proj.trk[AUX_BRAIN].par;
     return (uint32_t)(g[TP_LX] & 15u) | (uint32_t)(g[TP_LX2] & 15u) << 4;
 }
-/* a master page's knob k: its value (fx.h MS_*); Master FX's are its slot's (slot_knobs) */
-static int mst_m(int p, int k)                       /* */
-{
-    return p == P_MASTER ? MS_EQ_LO + k : p == P_MFILT ? MS_DFILT + k : MS_PERC + k;
-}
 /* Master FX's slot as a track's slot 1 (synth.h TP_SLOT[0]): its knobs' names, ranges and texts as a track's are */
 static const uint8_t MS_SLOT[SL_N] = {MS_CTYPE, MS_CAMT, MS_CTONE, MS_CK3, MS_CMIX, MS_CX1, MS_CX2, MS_CX3, MS_CX4};
 static void mst_par(uint8_t *par)
@@ -301,12 +296,13 @@ static int page_group(int p)
         [P_CHARACTER] = G_FX, [P_INSERT] = G_FX, [P_SENDS] = G_FX, [P_FX1] = G_FX, [P_FX2] = G_FX, [P_NOFX] = G_FX,
         [P_FXS] = G_FX, [P_MASTER2] = G_FX, [P_MFX] = G_FX,
         [P_LFO] = G_LFO, [P_LFO2] = G_LFO, [P_GLFO] = G_LFO,
-        [P_SETUP] = G_GLO, [P_VOICES] = G_GLO, [P_STATUS] = G_GLO, [P_MOD] = G_MOD,
+        [P_SETUP] = G_GLO, [P_MIDI] = G_GLO, [P_VOICES] = G_GLO, [P_STATUS] = G_GLO, [P_MOD] = G_MOD,
         [P_MIX] = G_ARP, [P_MASTER] = G_ARP, [P_MFILT] = G_ARP, [P_MASTER3] = G_ARP};
     return p >= 0 && p < NPAGES ? G[p] : G_HOME;
 }
 /* the pages drawn over the whole screen under the header, in large type of their own (perf.c) */
-static int full_page(int p) { return p == P_ARRANGE || p == P_PROJ || p == P_TRACK || p == P_TMIX || p == P_MIX || p == P_MFX; }
+static int big_page(int p);
+static int full_page(int p) { return p == P_ARRANGE || p == P_PROJ || p == P_TRACK || p == P_TMIX || p == P_MIX || p == P_MFX || p == P_MIDI; }
 #define DEBUG_PAGE (DEBUG_BUILD && LOOM_DEBUGPG)
 static int group_n(int g);                           /* the pages a button has now (the track decides) */
 static const char *const BTN_LABEL[NB] = {"FX", "SEL", "ENV", "LFO", "EDIT", "GLO", "HOME", "SAVE", "ARP", "SEQ",
@@ -388,6 +384,8 @@ static struct {
                                                       * 1 the drums', 2 the synths' to the delay, 3 the drums' */
     uint8_t trk_pg;                                  /* EDIT's Track page: 1 its first four knobs (macros 5-8, a kit's filter), 0 the
                                                       * four a turn of SELECT to the left (macros 1-4, a kit's sound) */
+    uint8_t fx_x;                                    /* Settings, the inserts, Master out: SELECT to the right, four more knobs */
+    uint8_t mt_k;                                    /* MIDI tracks: the row SELECT is on */
     uint8_t mfx_k, mfx_x;                            /* Master FX: the white key chosen; OCT+: its effect's extra knobs */
     uint8_t mfx_dirty;                               /* ... changed since they were saved */
     uint8_t sv;                                      /* SAVE's screens (SV_*), the last ones until sv_t */
@@ -497,7 +495,7 @@ enum { A_CLEAR_NOTES, A_CLEAR_LOCKS, A_CLEAR_BOTH, A_COPY_PAT, A_PASTE_PAT, A_DU
        A_MOD_KIND, A_MOD_TTRK, A_MOD_TPG, A_MOD_TKNOB, A_MOD_TLEARN, A_GO_FX1, A_GO_FX2, A_K1LEVEL, A_KSWTO, A_SLOT_X1, A_SLOT_X2, A_SLOT_X3, A_SLOT_X4,
        A_ME_TGT1, A_ME_SUS1, A_ME_LOOP1, A_ME_TGT2, A_ME_SUS2, A_ME_LOOP2,
        A_SL_ADD, A_SL_REMOVE, A_SL_START, A_SL_SAMPLE, A_MIDI_CH, A_LOOP_LEAD, A_RISE, A_TAIL, A_DEL_BAR, A_CLEAR_STEP,
-       A_AUDITION, A_METER, A_CLEAR_SOUND, A_KNOTE, A_SYNC,
+       A_AUDITION, A_METER, A_CLEAR_SOUND, A_KNOTE, A_SYNC, A_WET, A_ONE_SCENE, A_NEXT_PROJ, A_PORT_IN, A_PORT_OUT, A_SCALE, A_KEY,
 #if FM1B_USB_DRIVE
        A_CARD,                                      /* (LOOM-8 SD: CARD, with USB PORT host) */
 #endif
@@ -534,6 +532,8 @@ static int pick_sets(int a)
     PS_BIT(A_AUDITION, w) | PS_BIT(A_SLOT_X1, w) | PS_BIT(A_SLOT_X2, w) | PS_BIT(A_SLOT_X3, w) | \
     PS_BIT(A_SLOT_X4, w) | PS_BIT(A_ME_TGT1, w) | PS_BIT(A_ME_SUS1, w) | PS_BIT(A_ME_LOOP1, w) | \
     PS_BIT(A_ME_TGT2, w) | PS_BIT(A_ME_SUS2, w) | PS_BIT(A_ME_LOOP2, w) | PS_BIT(A_KNOTE, w) | PS_BIT(A_SYNC, w) | \
+    PS_BIT(A_WET, w) | PS_BIT(A_ONE_SCENE, w) | PS_BIT(A_NEXT_PROJ, w) | PS_BIT(A_PORT_IN, w) | PS_BIT(A_PORT_OUT, w) | \
+    PS_BIT(A_SCALE, w) | PS_BIT(A_KEY, w) | PS_BIT(A_BT_MIDI, w) | PS_BIT(A_BT_AUDIO, w) | \
     PS_CARD(w))
     static const uint32_t M[5] = {PS_WORD(0), PS_WORD(1), PS_WORD(2), PS_WORD(3), PS_WORD(4)};
 #undef PS_WORD
@@ -596,12 +596,21 @@ static struct {
     struct { list_nm_t u; char val[28]; uint8_t kind, id, off, bpe; } row[LIST_ROWS];   /* off: shown dimmed, its
                                                       * place kept (PASTE before a copy); SEL says why */
 } lst LOOM_CR;
-/* the submenus: GLO's PROJECTS and SETTINGS (BLUETOOTH, MIDI, SCREEN, PLAYING; ADVANCED in a debug build) and a
- * page's knobs (SM_PAGE + the page) under a list's actions. HOME goes up one */
-enum { SM_TOP, SM_PROJECTS, SM_SETTINGS, SM_BT, SM_MIDI, SM_SCREEN, SM_PLAYING, SM_ADVANCED, SM_LFOT, SM_PAGE = 64 };   /* (SM_LFOT: the LFO's targets) */
-static const char *const SM_NAME[SM_LFOT + 1] = {"", "Projects", "Settings", "Bluetooth", "MIDI", "Screen",
-                                                     "Playing", "Advanced", "LFO target"};
-static int sm_parent(int s) { return s >= SM_BT && s <= SM_ADVANCED ? SM_SETTINGS : SM_TOP; }
+#if LOOM_CARD
+#define LIST_FILES (cfb.on)                          /* the list is the card's files */
+#else
+#define LIST_FILES 0
+#endif
+/* the lists: SM_X a button's extras, its last press; SM_SETTINGS GLO's first page, always a list; their submenus; a page's
+ * knobs (SM_PAGE + the page); SM_TOP a held step's or the MOD page's (SEL). The button goes back */
+enum { SM_TOP, SM_X, SM_CHAIN, SM_SETTINGS, SM_BT, SM_USB, SM_MIDI, SM_SCREEN, SM_PLAYING, SM_ADVANCED, NSUBM, SM_PAGE = 64 };
+static const char *const SM_NAME[NSUBM] = {"", "Extras", "Scene chain", "Global", "Bluetooth", "USB", "MIDI", "Screen", "Playing", "Advanced"};
+static int sm_parent(int s) { return s >= SM_BT && s <= SM_ADVANCED ? SM_SETTINGS : s == SM_CHAIN || s >= SM_PAGE ? SM_X : SM_TOP; }
+static int list_keys(void)                           /* a list whose keys are a keyboard: SEQ's and EDIT's (HOME's and GLO's: the scenes
+                                                      * and mutes, as on their pages) */
+{
+    return lst.open && page_group(ui.page) != G_HOME && page_group(ui.page) != G_GLO;
+}
 static const char *list_title(void);                /* (below: the list's name, in the header) */
 
 /* the undo: one stage, whatever was changed last (HOME + REC swaps it back, HOME + PLAY swaps again: redo): a
@@ -978,6 +987,7 @@ static const bands_t BANDS[4] = {{24, 24, 120, 144, 14, 158, 50, 208, 224},
                                  {30, 30, 98, 128, 24, 152, 72, 224, 224},
                                  {24, 24, 198, 144, 14, 158, 50, 224, 224}};   /* (large, Steps: one hint row) */
 static const bands_t *band = &BANDS[0];
+static uint8_t big_on;                               /* a picture over four knobs in large type (big_page, pics.c) */
 static uint8_t large_on;                             /* the band is not BANDS[0] (a byte: 400 B smaller than comparing) */
 #define HDR_H (band->hdr_h)
 #define MAIN_Y (band->main_y)
@@ -1001,6 +1011,7 @@ static int32_t pill_o(int32_t x, int32_t y, int32_t w, const char *s, uint16_t c
     return x + w;
 }
 #define PIC_H (MAIN_H - 32)                          /* an engine's picture under its name (88 today) */
+#define BY(a, b) (big_on ? (b) : (a))                /* a coordinate today, on a picture's page (pics.c) */
 #define LY(a, b) (LARGE ? (b) : (a))                 /* a coordinate today, in large type */
 #define MY(y) (LARGE ? (y) * 82 / 120 : (y))       /* a y in the main band, scaled to large type's shorter band */
 #define F_CAP (&LFONT_XS)                            /* a page's explanation ("tracks that follow"): small in large type
@@ -1042,11 +1053,25 @@ static int sl_now(sl_t *v)                           /* 0: no such sample */
     return 1;
 }
 /* a page's name: a drum track's Play page is its Key page, its Filter env page the key's */
+/* the pages with a picture over four knobs in large type (pics.c): all but the aux tracks', chords and lanes */
+static int big_page(int p)
+{
+    const int trk = sel_trk();
+    switch (p) {
+    case P_PATS: case P_FXS: case P_FX1: case P_FX2: case P_GLFO: case P_MFILT: case P_MASTER3: return 1;
+    case P_STEPS: return trk < NTRK && !ui.chordmode;
+    case P_ENGINE: return is_drum(trk) && !ui.lockpg;
+    case P_BAR: case P_EUC: case P_PLAY: case P_PLAY2: case P_CHARACTER: case P_INSERT: case P_LFO: case P_LFO2: case P_ENV:
+    case P_ENV2: case P_FILTER: case P_KITF: case P_MENV1: return trk < NTRK && !mod_sel();
+    default: return 0;
+    }
+}
 static int step_held(void) { return steps_page(ui.page) && ui.held && is_seqt(sel_trk()); }   /* the knobs: the step's */
 static int fx_usual(int f2)                          /* MiniTraxFM: FX I is the delay and FX II the reverb, unless another is picked */
 {
     return proj.trk[f2 ? AUX_FX2 : AUX_FX1].par[TP_CTYPE] % NEF == (f2 ? EF_REVERB : EF_DELAY);
 }
+#include "ctpages.c"
 static const char *page_name_of(int p, int trk)
 {
     if (p == P_MIX)
@@ -1054,16 +1079,17 @@ static const char *page_name_of(int p, int trk)
     if (p == P_FXS || p == P_FX1 || p == P_FX2) {    /* MiniTraxFM: by the effect there now, a reverb and a delay unless
                                                       * another is picked (SEL) */
         const int f2 = p == P_FXS ? !(ui.fxs_pg & 2) : p == P_FX2;
-        if (fx_usual(f2))
-            return p == P_FXS ? (f2 ? "Reverb send" : "Delay send") : f2 ? "Reverb" : "Delay";
-        return p == P_FXS ? (f2 ? "FX II send" : "FX I send") : PAGE_NAME[p];
+        (void)f2;
+        return p == P_FXS ? "Sends" : "Settings";
     }
-    if (p == P_STEPS && trk < NTRK)                  /* MiniTraxFM: the Circuit Tracks' names */
-        return is_drum(trk) ? "Steps" : "Notes";
+    if (p == P_STEPS && trk < NTRK)
+        return "Steps";
+    if ((p == P_LFO || p == P_LFO2) && !ct_trk(trk)) /* (LOOM-8's one, on two pages; a Circuit patch has two) */
+        return p == P_LFO ? "LFO" : "LFO, more";
     if (p == P_BAR && trk < NTRK)
         return "Pattern";
     static const struct { uint8_t eg, pg; const char *name; } OV[] = {
-        {EG_DRUMLINE, P_ENGINE, "Sample"}, {EG_DRUMLINE, P_PLAY, "Sound"}, {EG_DRUMLINE, P_PLAY2, "Sends"},
+        {EG_DRUMLINE, P_ENGINE, "Sample"}, {EG_DRUMLINE, P_PLAY, "Sound"}, {EG_DRUMLINE, P_PLAY2, "Sound sends"},
         {EG_DRUMLINE, P_SUB, "Engine 2"}, {EG_MIDI, P_SUB, "Engine 2"}, {EG_SAMPLE, P_SUB, "Loop"},
         {EG_KNIT, P_SUB, "Levels"}, {EG_CIRCUIT, P_ENGINE, "Macros 1-4"}, {EG_CIRCUIT, P_SUB, "Macros 5-8"},
     };
@@ -1182,6 +1208,19 @@ static int page_trk(int p)
     return p == P_FX1 ? AUX_FX1 : p == P_FX2 ? AUX_FX2 : p == P_SENDS || p == P_CHARACTER || p == P_INSERT ? inst_trk()
                                                                                                   : sel_trk();
 }
+/* a master page's knob k: its value (fx.h MS_*); Master FX's are its slot's (slot_knobs) */
+static int mst_m(int p, int k)
+{
+    static const uint8_t MORE[4] = {MS_PUMP_BY, MS_PUMP_REL, MS_PUMP_ACC, MS_LEVEL};
+    if (p == P_MASTER3 && ui.fx_x && ui.page == P_MASTER3)   /* (SELECT to the right) */
+        return MORE[k & 3];
+    return p == P_MASTER ? MS_EQ_LO + k : p == P_MFILT ? MS_DFILT + k : MS_PERC + k;
+}
+/* a slot page's knob k: its value (synth.h SL_*), SELECT to the right the effect's extras */
+static int slot_j(int p, int k)
+{
+    return ui.fx_x && p == ui.page && p != P_MFX && !ui.lockpg ? SL_X1 + k : k == 3 ? SL_MIX : SL_K1 + k;
+}
 /* the slot pages (one layout, one code: Insert 1 and 2, FX I and II, Master FX): a page's slot (0, 1) and track, Insert
  * 1 slot 1 and Insert 2 slot 2 of the instrument, FX I / II their effect track's slot 1, Master FX the master's (trk
  * -1); slot_vals its values (Master FX's into mp, mst_par) */
@@ -1191,6 +1230,9 @@ static int slot_page(int p, int *trk)
     return p == P_INSERT;
 }
 static int slot_pg(int p) { return p == P_CHARACTER || p == P_INSERT || fx_page(p) || p == P_MASTER2 || p == P_MFX ? p : -1; }
+static int fx_io(int p) { return ui.fx_x == 2 && p == ui.page && fx_page(p) && !ui.lockpg; }   /* Settings, SELECT twice to the
+                                                      * right: what goes into the effect */
+static int fx_io_par(int p, int k) { return k == 0 ? TP_FENV : k == 1 ? TP_CUT : k == 2 && p == P_FX1 ? TP_SEND2 : -1; }
 static int fx_pg(int t) { return t == AUX_FX1 ? P_FX1 : P_FX2; }   /* an effect track's own page */
 static int list_slot_pg(void) { return slot_pg(ui.page) >= 0 ? ui.page : fx_pg(sel_trk()); }   /* (an FX track's EDIT) */
 static void mst_par(uint8_t *par);
@@ -1223,12 +1265,11 @@ static __attribute__((noinline)) int grp_pages(int g, const uint8_t **out)
 {
     static const uint8_t P_HOP[] = {P_ARRANGE, P_PROJ, P_SONG}, P_SQP[] = {P_STEPS, P_PATS, P_BAR, P_EUC};
     static const uint8_t P_CIR[] = {P_TRACK, P_TMIX, P_PLAY, P_PLAY2};
-    static const uint8_t P_KNP[] = {P_TRACK, P_TMIX, P_PLAY, P_PLAY2, P_ENGINE, P_OSC2, P_KMOD, P_SUB};
-    static const uint8_t P_KIT[] = {P_TRACK, P_TMIX, P_ENGINE, P_PLAY, P_PLAY2};   /* (the last: one sound's own sends) */
-    static const uint8_t P_ENP[] = {P_ENV, P_ENV2, P_FILTER, P_MENV1, P_MENV2};   /* (the two mod envelopes: LOOM-8's synth's) */
-    static const uint8_t P_FXP[] = {P_MFX, P_FXS, P_FX2, P_FX1, P_CHARACTER, P_INSERT};
+    static const uint8_t P_KIT[] = {P_TRACK, P_TMIX, P_ENGINE, P_PLAY};
+    static const uint8_t P_ENP[] = {P_ENV, P_ENV2, P_MENV1, P_FILTER}, P_ENK[] = {P_ENV, P_ENV2, P_FILTER};   /* (the Tracks' order) */
+    static const uint8_t P_FXP[] = {P_MFX, P_FXS, P_FX2, P_CHARACTER, P_INSERT}, P_FXD[] = {P_MFX, P_FXS, P_FX1, P_CHARACTER, P_INSERT};   /* (the third: Settings, of the send shown) */
     static const uint8_t P_LFP[] = {P_LFO, P_LFO2, P_GLFO}, P_LF1[] = {P_LFO, P_GLFO};
-    static const uint8_t P_GLP[] = {P_SETUP,
+    static const uint8_t P_GLP[] = {P_SETUP, P_MIDI,
 #if FM1B_SD
                                     P_VOICES,
 #endif
@@ -1245,13 +1286,12 @@ static __attribute__((noinline)) int grp_pages(int g, const uint8_t **out)
     case G_SEQ: return PGS(P_SQP, sizeof P_SQP);
     case G_EDIT:
         if (is_drum(trk)) return PGS(P_KIT, sizeof P_KIT);
-        if (is_knit(trk)) return PGS(P_KNP, sizeof P_KNP);
         return PGS(P_CIR, sizeof P_CIR);
-    case G_ENV: return PGS(P_ENP, is_knit(trk) ? 5 : 3);
+    case G_ENV: return is_drum(trk) || !(is_knit(trk) || ct_trk(trk)) ? PGS(P_ENK, sizeof P_ENK) : PGS(P_ENP, sizeof P_ENP);
     case G_LFO:
-        if (!is_aux(trk) && proj.trk[trk].par[TP_LTYPE] == LT_OFF) return PGS(P_LF1, sizeof P_LF1);
+        if (!is_aux(trk) && !ct_trk(trk) && proj.trk[trk].par[TP_LTYPE] == LT_OFF) return PGS(P_LF1, sizeof P_LF1);
         return PGS(P_LFP, sizeof P_LFP);
-    case G_FX: return PGS(P_FXP, sizeof P_FXP);
+    case G_FX: return ui.fxs_pg & 2 ? PGS(P_FXD, sizeof P_FXD) : PGS(P_FXP, sizeof P_FXP);
     case G_GLO: return PGS(P_GLP, sizeof P_GLP - !DEBUG_PAGE);
     case G_ARP: return PGS(P_ARP, sizeof P_ARP);
     default: return PGS(P_LAN, sizeof P_LAN);
@@ -1261,8 +1301,8 @@ static __attribute__((noinline)) int grp_pages(int g, const uint8_t **out)
 static int lock_pages(int p, const uint8_t **out)
 {
     static const uint8_t KN[] = {P_ENGINE, P_OSC2, P_KMOD, P_SUB, P_PLAY, P_PLAY2}, S4[] = {P_ENGINE, P_SUB, P_PLAY, P_PLAY2},
-                         K3[] = {P_ENGINE, P_PLAY, P_PLAY2}, EN[] = {P_ENV, P_FILTER, P_ENV2, P_MENV1, P_MENV2},
-                         EK[] = {P_ENV, P_FILTER, P_ENV2, P_KITF}, FX[] = {P_CHARACTER, P_INSERT, P_SENDS}, LF[] = {P_LFO, P_LFO2};
+                         K3[] = {P_ENGINE, P_PLAY, P_PLAY2}, EN[] = {P_ENV, P_ENV2, P_MENV1, P_FILTER},
+                         EK[] = {P_ENV, P_ENV2, P_FILTER, P_KITF}, FX[] = {P_CHARACTER, P_INSERT, P_SENDS}, LF[] = {P_LFO, P_LFO2};
     const int trk = sel_trk();
     switch (page_group(p)) {
     case G_EDIT:
@@ -1271,7 +1311,7 @@ static int lock_pages(int p, const uint8_t **out)
         return PGS(K3, sizeof K3);
     case G_ENV: return is_drum(trk) ? PGS(EK, sizeof EK) : PGS(EN, sizeof EN);
     case G_FX: return PGS(FX, sizeof FX);
-    default: return PGS(LF, proj.trk[trk].par[TP_LTYPE] == LT_OFF ? 1 : 2);
+    default: return PGS(LF, !ct_trk(trk) && proj.trk[trk].par[TP_LTYPE] == LT_OFF ? 1 : 2);
     }
 }
 static int lock_index(int p)
@@ -1309,12 +1349,14 @@ static int grp_page(int g, int i)
     const int n = grp_pages(g, &p);
     return p[i >= 0 && i < n ? i : 0];
 }
+/* a button's last press opens its extras, a list (list_build): SCENES', the pattern's, the sound's */
+static int grp_extras(int g) { return g == G_HOME || g == G_SEQ || (g == G_EDIT && !is_aux(sel_trk())); }
 static int grp_open(int g) { return grp_page(g, 0); }  /* the page the group's button opens */
 static int grp_index(int p)
 {
     const uint8_t *l;
     for (int i = 0, n = grp_pages(page_group(p), &l); i < n; i++)
-        if (l[i] == p)
+        if (l[i] == p || (fx_page(p) && fx_page(l[i])))
             return i;
     return -1;
 }
@@ -1361,9 +1403,13 @@ static int tp_page_param(int p, int k, int trk)
         return -1;
     if (p == P_MIX)
         return ui.mix_pg & 2 ? TP_PAN : TP_LEVEL;
+    if (fx_io(p))
+        return fx_io_par(p, k);
     if (fx_page(p) || ((p == P_CHARACTER || p == P_INSERT) && !is_aux(trk)))   /* a slot's three knobs and its mix (the
                                                       * effect tracks' own whatever trk is) */
-        return TP_SLOT[p == P_INSERT][k == 3 ? SL_MIX : SL_K1 + k];
+        return TP_SLOT[p == P_INSERT][slot_j(p, k)];
+    if ((p == P_MENV1 || p == P_LFO || p == P_LFO2) && ct_trk(trk))   /* a Circuit patch's own (ctpages.c) */
+        return ct_param(trk, p, k);
     if (p == P_MENV1 || p == P_MENV2) {              /* attack, decay, release, amount (TARGET, SUSTAIN, LOOP: the
                                                       * SEL list's, list_menv): sustain 0 by default, so an ADR */
         static const uint8_t MK[4] = {ME_A, ME_D, ME_R, ME_AMT};
@@ -1602,7 +1648,7 @@ static __attribute__((noinline)) void draw_header(void)
     if (ask)
         h = hash_s(h, ui.ask_q);
     meters_take();
-    if (ui.page >= P_STEPS && ui.page <= P_LFO2 && !fx_page(ui.page))
+    if (!big_on && ui.page >= P_STEPS && ui.page <= P_LFO2 && !fx_page(ui.page))
         mh = hdr_meter(page_trk(ui.page));
     h = hash_u(h, (uint32_t)mh);
 #if LOOM_CARD
@@ -1693,10 +1739,12 @@ static __attribute__((noinline)) void draw_header(void)
             int pt = ui.page == P_MOD ? AUX_BRAIN : page_trk(ui.page);
             const char *tn = ui.page == P_MOD ? "MOD" : trk_name(pt);
             int32_t tw = ui_tw(FT_XS, tn) + 10;
-            ui_r(x, py, 5, HRC(ph, 2, CK_PANEL));    /* the meter's well, then its level from the foot */
-            if (mh)
-                cv_round(x, py + ph - mh * ph / HM_H, 5, mh * ph / HM_H, 2, trk_ink(pt));
-            x += 9;
+            if (!big_on && !lst.open) {
+                ui_r(x, py, 5, HRC(ph, 2, CK_PANEL));    /* the meter's well, then its level from the foot */
+                if (mh)
+                    cv_round(x, py + ph - mh * ph / HM_H, 5, mh * ph / HM_H, 2, trk_ink(pt));
+                x += 9;
+            }
             cv_round(x, py, tw, ph, ph / 2, trk_ink(pt));
             ui_t(x + 5, cap_y(py, ph, &FONT_XS) - 1, tn, FSPEC(FT_XS, AL_L, CK_BG));
             x += tw + 5;
@@ -1960,7 +2008,7 @@ static inline void kname(knob_t *k, const char *name, const char *const *names, 
 static const char *short_name(const char *n)        /* a knob name short enough for the strip */
 {
     return s_eq(n, "frequency") ? "freq" : s_eq(n, "modulation") ? "mod" : s_eq(n, "feedback") ? "feedback"
-           : s_eq(n, "envelope") ? "env" : s_eq(n, "keytrack") ? "keytrack" : n;
+           : s_eq(n, "envelope") ? "env" : s_eq(n, "lfo amt") ? "amount" : s_eq(n, "lfo to") ? "target" : s_eq(n, "keytrack") ? "keytrack" : n;
 }
 /* a track parameter's knob: its name and value as synth.c prints them (the value v, or the track's); kpar_val: of a
  * track's values par */
@@ -2651,13 +2699,25 @@ static void slot_knobs(knob_t *k, int pg)
     int trk, q;
     const uint8_t *par = slot_vals(pg, mp, &trk, &q);
     const uint16_t *sl = TP_SLOT[q];
+    if (fx_io(pg)) {
+        static const char *const N[3] = {"LO CUT", "HI CUT", "TO REV"};
+        for (int i = 0; i < 3; i++)
+            if (fx_io_par(pg, i) >= 0) {
+                kn(&k[i], N[i], par[fx_io_par(pg, i)], 127);
+            }
+        return;
+    }
     for (int i = 0; i < 4; i++) {
-        int p = sl[i == 3 ? SL_MIX : SL_K1 + i];
+        const int j = slot_j(pg, i), p = sl[j];
+        if (j >= SL_X1 && !efx_knob_word(par[sl[SL_EF]], par[sl[SL_X1]], 3 + j - SL_X1))
+            continue;                                /* (no such extra) */
         if (trk < 0)
             kpar_val(&k[i], par, p, par[p]);
         else
             ktp(&k[i], trk, p);
     }
+    if (slot_j(pg, 0) != SL_K1)
+        return;
     if (trk >= 0 && is_fx(trk))
         k[3].name = "return";
     if (par[sl[SL_EF]] == EF_DELAY) {
@@ -2855,6 +2915,7 @@ static __attribute__((noinline)) void kpat_cued(knob_t *k, const char *nm, const
 #include "perf.c"
 #undef PERF_STATE
 static void perf_knobs(knob_t *k);
+static void ct_knobs(knob_t *k, int t);
 static void page_knobs(knob_t *k)
 {
     int trk = sel_trk(), p = ui.page;
@@ -3033,7 +3094,16 @@ static void page_knobs(knob_t *k)
                 char pt[12];
                 pump_text(proj.master[m], pt);
                 kv(&k[i], MS_NAME[m], pt, proj.master[m], 127);
-            } else
+            } else if (m == MS_PUMP_BY) {
+                char by[12];
+                kv(&k[i], "SOURCE", pump_by_text(proj.master[m], by), proj.master[m], master_max(m));
+            } else if (m == MS_PUMP_REL)
+                kn(&k[i], "RELEASE", (int32_t)(master_pump_ms(proj.master[m]) + 0.5f), 127), k[i].num = proj.master[m];
+            else if (m == MS_PUMP_ACC)
+                kname(&k[i], "ACCENT", ONOFF, proj.master[m] != 0, 2);
+            else if (m == MS_LEVEL)
+                kn(&k[i], "LEVEL", proj.master[m], 127);
+            else
                 kn(&k[i], MS_NAME[m], proj.master[m], 127);
         }
         break;
@@ -3071,6 +3141,10 @@ static void page_knobs(knob_t *k)
         k[0].lst = 1;
         break;
     default:                                         /* the sound pages: every knob through tp_info_par */
+        if (ct_trk(trk) && (p == P_LFO || p == P_LFO2)) {
+            ct_knobs(k, trk);
+            break;
+        }
         if (!is_aux(trk))
             ktp_page(k, trk, p);
         if (p == P_PLAY2 && grp_knob(trk))           /* KNOB 1: the track's group (trk_drums) */
@@ -3708,7 +3782,9 @@ static int page_footer_str(int trk)
         return (int)S_KEYS_PLAY_REC_HOLD_TO_RECORD;
     }
 }
+static int ne0(const char *e);
 static int perf_foot(char *t);                       /* (perf.c) */
+static void list_foot(char *t);
 static void page_footer(char *t)
 {
     int trk = sel_trk();
@@ -3720,6 +3796,10 @@ static void page_footer(char *t)
             upcase(t);
         } else
             bpe_cat(t, S_SEL_YES_HOME_NO);
+        return;
+    }
+    if (lst.open && lst.n && !ui.card && !LIST_FILES && !(ui.btn >> B_REC & 1u) && !home_held()) {
+        list_foot(t);
         return;
     }
     if (!lst.open && !ui.card && !rec_settings() && !(ui.btn >> B_REC & 1u) && !home_held() && perf_foot(t))
@@ -3811,9 +3891,9 @@ static int ctl_is(const char *s, uint32_t n)
 static uint32_t ctl_len(const char *s)
 {
     uint32_t n = 0, a = 0;
-    if (s[0] == 'O' && s[1] == 'C' && s[2] == 'T' && (s[3] == '+' || s[3] == '-') && (s[4] == ' ' || !s[4]))
-        return 4;                                    /* "OCT+ rest": one control, its sign part of the name */
-    for (;; n++)
+    for (;; n++) {
+        if (n == a && s[n] == 'O' && s[n + 1] == 'C' && s[n + 2] == 'T' && (s[n + 3] == '+' || s[n + 3] == '-') && (s[n + 4] == ' ' || !s[n + 4]))
+            return n + 4;                            /* "OCT+ rest", "SEL+OCT+ rest": one control, its sign part of the name */
         if (s[n] == '+' || s[n] == ' ' || !s[n]) {
             if (n == a || !ctl_is(s + a, n - a))
                 return 0;
@@ -3821,6 +3901,7 @@ static uint32_t ctl_len(const char *s)
                 return n;
             a = n + 1;
         }
+    }
 }
 static int s_has_q(const char *s)                   /* a label with a Q: its tail needs the pixel below */
 {
@@ -3837,7 +3918,7 @@ static int32_t bot_part(int32_t x, int32_t y, const char *s, uint32_t n, const f
     if (c > n)
         c = 0;
     for (i = 0; c && i <= c; i++)
-        if (i == c || (s[i] == '+' && !(i == 3 && s[0] == 'O'))) {     /* ("OCT+": its sign is part of the name) */
+        if (i == c || (s[i] == '+' && i + 1 < c)) {     /* ("OCT+": its sign is part of the name) */
             uint32_t k;
             int32_t w;
             for (k = 0; k < i - a && k < sizeof b - 1u; k++)
@@ -4212,7 +4293,7 @@ static const char *list_title(void)               /* the header's name for the l
     if (lst.sub >= SM_PAGE)
         return page_name_of(lst.sub - SM_PAGE, sel_trk());
     if (lst.sub)
-        return SM_NAME[lst.sub];
+        return lst.sub < NSUBM ? SM_NAME[lst.sub] : "";
     return page_name_of(ui.page, sel_trk());
 }
 static void proj_slot_text(int slot, char *t)     /* "Proj 2", "Proj 3 (open)", "Proj 1 (empty)": a project is its slot
@@ -4244,17 +4325,6 @@ static void kit_label(int k, char *t)              /* "Loom", "K2 deep", "K3 (em
         s_cat2(t, " ", user_kit_name[k]);
     else
         bpe_cat(t, S_EMPTY_4);
-}
-static void list_midi_ch(int trk)                  /* the track's MIDI channel: its notes and CCs out, and in */
-{
-    char v[4];
-    num_s((uint32_t)tp_midi_ch(proj.trk[trk].par, trk) + 1u, v);
-    list_pick(A_MIDI_CH, v);
-}
-static void list_midi_out(int trk)                 /* the track's notes out, on its channel (with Setup's NOTES) */
-{
-    list_pick(A_MIDI_OUT, proj.trk[trk].par[TP_CHAN] & 1u ? "on" : "off");
-    list_midi_ch(trk);
 }
 static void list_clip_step(void)                   /* a held step's list, after its notes: clear it, copy it, paste a
                                                     * step, its locks cleared */
@@ -4340,47 +4410,6 @@ static int pat_first_empty(int trk)
     return -1;
 }
 static void list_head(const char *t) { list_add(t, 0, LK_HEAD, 0); }
-/* GLO's list, first: the slots (the open one marked) with their tempo and scenes as saved, then SAVE TO and NEW
- * PROJECT */
-static void proj_summary(int slot, char *t)        /* "122 bpm, 4 scenes", "98.5 bpm", "empty" */
-{
-    uint16_t tx;
-    uint8_t ns;
-    char *e;
-    if (project_away(slot)) {                      /* (the card build, the card out) */
-        bpe_cat(t, S_ON_THE_CARD_2);
-        return;
-    }
-    if (!project_slot_info(slot, &tx, &ns)) {
-        s_cat(t, "empty");
-        return;
-    }
-    if (!LOOM_CARD && project_name(slot, t))       /* (a converted song's: by its name) */
-        return;
-    e = num_s(tx / 10u, t);
-    if (tx % 10u) {
-        *e++ = '.';
-        e = num_s(tx % 10u, e);
-    }
-    e = s_cat(e, " bpm");
-    if (ns)                                        /* (0: saved before the count was kept) */
-        bpe_cat(s_num(e, ", ", ns), ns == 1 ? S_SCENE : S_SCENES);
-}
-static void list_projects(void)
-{
-    static char row[NPROJ][16];
-    char v[24];                                    /* (list_add copies val) */
-    for (int s = 0; s < NPROJ; s++) {
-        char *e = slot_num(s_cat(row[s], "PROJ "), s);
-        if (s == proj_slot)
-            s_cat(e, " (OPEN)");
-        proj_summary(s, v);
-        list_add(row[s], v, LK_ACTION, A_PROJ1 + s);
-    }
-    proj_slot_text(ui.pick_save % NPROJ, v);
-    list_pick(A_SAVE_TO, v);
-    list_act0(A_NEW_PROJ);
-}
 static void list_page_knobs(int p, uint32_t mask)  /* page P's knobs (bit i: knob i) not listed yet */
 {
     knob_t k[4];
@@ -4399,26 +4428,6 @@ static void list_page_knobs(int p, uint32_t mask)  /* page P's knobs (bit i: kno
         if (!seen)
             list_add(k[i].name, k[i].val, LK_KNOB, p << 2 | i);
     }
-}
-static void list_sample_row(int trk)              /* the sound's sample (or instrument), high in EDIT's list: ALGORITHM
-                                                   * changes it, SEL browses the card. It is always the Engine page's
-                                                   * first knob (synth.c tp_info: k == 0) */
-{
-    const int p = tp_page_param(P_ENGINE, 0, trk), kd = p >= 0 ? tp_info_par(p, proj.trk[trk].par)->kind : -1;
-    if (kd == PK_SAMPLE)
-        list_page_knobs(P_ENGINE, 1u);
-#if FM1B_MAPPS
-    if (kd == PK_SAMPLE)
-        list_act0(A_REC_SAMPLE);                  /* (into this knob) */
-#endif
-}
-static void list_page_section(int p)              /* a page's knobs under its name (none new: no name) */
-{
-    int n = lst.n;
-    list_head(page_name_of(p, sel_trk()));
-    list_page_knobs(p, 15u);
-    if (lst.n == n + 1)
-        lst.n = (uint8_t)n;
 }
 static int pick_amount(int v) { return v ? v : 1; }   /* SHIFT NOTES', ROTATE's amount (never 0) */
 static void list_slot_row(const uint8_t *par, int pr, char *nm, int act);
@@ -4521,29 +4530,21 @@ static void list_mod(void)
     list_act(A_MOD_ADD, p < 0 ? "none on that knob" : n >= NMODL ? "all eight used" : at);
     list_act_b(A_MOD_LEARN, ui.mod_learn == 1 ? S_TURN_A_KNOB : S_FROM_A_KNOB);
 }
-static void list_paste(int ok, const char *what)   /* PASTE: whole or its locks only; nothing of the kind copied: dimmed */
+static void list_paste(const char *name, int ok)
 {
-    list_add_b(ACTION_NAME_OFF[A_PASTE], !ok ? "nothing copied" : ui.pick_paste & 1u ? "locks only" : what,
-             ok ? LK_PICK : LK_ACTION, A_PASTE);
+    list_add(name, !ok ? "nothing copied" : ui.pick_paste & 1u ? "locks only" : 0, ok ? LK_PICK : LK_ACTION, A_PASTE);
     if (!ok)
         list_off();
 }
-/* Steps and Bar: the pattern's actions, then the bar's */
+/* SEQ's extras: the pattern's, then the bar's */
 static void list_steps(int trk)
 {
-    static const uint8_t BA[3] = {A_CLEAR_BAR, A_DUP_BAR, A_DEL_BAR};
-    static char bar_t[8];
+    static char bar_t[5][16];
     char v[16];
     int to = pat_first_empty(trk), paste = clip_ok && clip_kind != CK_STEP;   /* (a step pastes onto steps held) */
-    list_head("pattern");
-    if (to >= 0)
-        s_num(v, "P", (uint32_t)to + 1u);
-    else
-        bpe_cat(v, S_ALL_FULL);
-    list_act(A_COPY_EMPTY, v);
     list_act0(A_COPY_PAT);
-    list_paste(paste && clip_kind == CK_PAT, "pattern");
-    list_pick(A_CLEAR, CLEAR_WHAT[ui.pick_clear % 3u]);
+    list_paste("PASTE PATTERN", paste && clip_kind == CK_PAT);
+    list_add("CLEAR PATTERN", CLEAR_WHAT[ui.pick_clear % 3u], LK_PICK, A_CLEAR);
     if (is_drum(trk)) {                              /* the key shown, alone: "CLEAR HAT" (a tester: the hats cleared
                                                       * at once, 2026-12-15) */
         static char cs_t[20];
@@ -4553,9 +4554,15 @@ static void list_steps(int trk)
         *e = 0;
         list_add(cs_t, 0, LK_ACTION, A_CLEAR_SOUND);
     }
+    if (to >= 0)
+        s_num(v, "P", (uint32_t)to + 1u);
+    else
+        bpe_cat(v, S_ALL_FULL);
+    list_act(A_COPY_EMPTY, v);
+    list_act0(A_DOUBLE);
     {
         int r = pick_amount(ui.pick_rot);
-        s_num(v, r < 0 ? "L" : "R", (uint32_t)(r < 0 ? -r : r));
+        s_num(v, r < 0 ? "left " : "right ", (uint32_t)(r < 0 ? -r : r));
         list_pick(A_ROTATE, v);
     }
     if (!is_drum(trk)) {                             /* (a kit's notes are its sounds) */
@@ -4563,56 +4570,65 @@ static void list_steps(int trk)
         s_num(v, s < 0 ? "-" : "+", (uint32_t)(s < 0 ? -s : s));
         list_pick(A_SHIFT, v);
     }
-    list_act0(A_DOUBLE);
-    s_num(bar_t, "bar ", (uint32_t)ui.bar + 1u);
-    list_head(bar_t);
-    list_act0(A_COPY_BAR);
-    list_paste(paste && clip_kind == CK_BAR, "bar");
-    list_acts(BA, 3);
+    static const char *const BN[5] = {"COPY BAR ", "PASTE BAR ", "CLEAR BAR ", "DOUBLE BAR ", "DELETE BAR "};
+    static const uint8_t BA[5] = {A_COPY_BAR, A_PASTE, A_CLEAR_BAR, A_DUP_BAR, A_DEL_BAR};
+    for (int i = 0; i < 5; i++) {                    /* (the bar Steps shows) */
+        s_num(bar_t[i], BN[i], (uint32_t)ui.bar + 1u);
+        if (i == 1)
+            list_paste(bar_t[i], paste && clip_kind == CK_BAR);
+        else
+            list_add(bar_t[i], 0, LK_ACTION, BA[i]);
+    }
 }
-/* HOME: the page's own first (Song: the song; Arrange: the scenes), then RANDOMIZE PRESETS and ALL NOTES OFF
- * (the projects moved to GLO's list) */
-static void list_home(int keep)
+static int brain_on(void) { return proj.trk[AUX_BRAIN].par[TP_E1] != 0; }   /* a scale for the keys (HOME's extras) */
+/* HOME's extras: the scenes', the keys' scale, the Scene chain's own, the projects' */
+static void list_home(void)
+{
+    char t[20];
+    const uint8_t *b = proj.trk[AUX_BRAIN].par;
+    list_add_b(ACTION_NAME_OFF[A_SCENE_AT], scene_at() == 3 ? "scene end" : scene_at() == 2 ? "4 bars" : scene_at() == 1 ? "2 bars" : "next bar",
+               LK_PICK, A_SCENE_AT);
+    list_act0(A_STORE_SCENE);
+    if (!scene_changed())
+        list_off();
+    list_act0(A_COPY_SCENE);
+    if (scene_clip && scene_clip - 1 != cur_scene() && pats.scene[scene_clip - 1].used) {
+        s_num(t, "from S", (uint32_t)scene_clip);
+        list_act(A_PASTE_SCENE, t);
+    } else {
+        list_act_b(A_PASTE_SCENE, scene_clip ? S_COPIED_FROM_HERE : S_NOTHING_COPIED);
+        list_off();
+    }
+    list_act0(A_CLEAR_SCENE);
+    list_pick(A_SCALE, brain_on() ? BS_NAME[b[TP_E3] % NBS] : "off");
+    if (brain_on())
+        list_pick(A_KEY, NOTE_NAME[b[TP_E2] % 12u]);
+    list_pick(A_METER, METER_NAME[pats.song.meter % NMETER]);
+    list_menu(SM_NAME[SM_CHAIN], "slots", SM_CHAIN);
+    num_s((uint32_t)(ui.pick_save % NPROJ) + 1u, t);
+    if (!project_exists(ui.pick_save % NPROJ))
+        s_cat(t, " (empty)");
+    list_pick(A_SAVE_TO, t);
+    list_act0(A_NEW_PROJ);
+}
+static void list_chain(void)                         /* the slot picked on the Scene chain page */
 {
     static const uint8_t SA[4] = {A_INSERT_SLOT, A_DUP_SLOT, A_DELETE_SLOT, A_CLEAR_SONG};
-    static const uint8_t OA[2] = {A_RANDOM_SOUNDS, A_PANIC};
-    char scl_t[12];
-    for (int i = 0; i < 2; i++)
-        if ((i == 0) == (keep == P_SONG)) {
-            list_head("scene chain");
-            list_act0(A_PLAY_SONG);
-            list_pick(A_LOOP_LEAD, loop_lead == 2 ? "2 bars" : loop_lead == 8 ? "8 bars" : "4 bars");
-            {                                        /* the slot picked: a riser into it, its tail after (none:
-                                                      * "-", the rows in their places) */
-                const song_slot_t *sl = ui.name_slot < pats.song.len ? &pats.song.slot[ui.name_slot] : 0;
-                list_pick(A_RISE, sl ? RISE_NAME[sl->rise] : "-");
-                if (!sl)
-                    list_off();
-                list_pick(A_TAIL, sl && sl->rise ? TAIL_NAME[slot_tail(sl)] : "-");
-                if (!sl || !sl->rise)
-                    list_off();
-            }
-            list_acts(SA, 4);
-        } else {
-            list_head("scenes");
-            list_pick_b(A_SCENE_AT, scene_at() == 3 ? S_T1_END : scene_at_name(SCENE_AT[scene_at()]));
-            list_pick(A_METER, METER_NAME[pats.song.meter % NMETER]);
-            list_act0(A_STORE_SCENE);
-            if (!scene_changed())
-                list_off();
-            list_act0(A_COPY_SCENE);
-            scl_t[0] = 0;
-            if (scene_clip && scene_clip - 1 != cur_scene() && pats.scene[scene_clip - 1].used) {
-                s_num(scl_t, "from S", (uint32_t)scene_clip);
-                list_act(A_PASTE_SCENE, scl_t);
-            } else {
-                list_act_b(A_PASTE_SCENE, scene_clip ? S_COPIED_FROM_HERE : S_NOTHING_COPIED);
-                list_off();
-            }
-            list_act0(A_CLEAR_SCENE);
-        }
-    list_head("other");
-    list_acts(OA, 2);
+    const song_slot_t *sl = ui.name_slot < pats.song.len ? &pats.song.slot[ui.name_slot] : 0;
+    char t[12];
+    for (int i = 0; i < 4; i++) {
+        t[0] = 0;
+        if (sl && i < 3)
+            s_num(t, "slot ", (uint32_t)ui.name_slot + 1u);
+        list_act(SA[i], t);
+    }
+    list_pick(A_LOOP_LEAD, loop_lead == 2 ? "2 bars" : loop_lead == 8 ? "8 bars" : "4 bars");
+    list_pick(A_RISE, sl ? RISE_NAME[sl->rise] : "-");   /* a riser into it, its tail after */
+    if (!sl)
+        list_off();
+    list_pick(A_TAIL, sl && sl->rise ? TAIL_NAME[slot_tail(sl)] : "-");
+    if (!sl || !sl->rise)
+        list_off();
 }
 /* PASTE SOUND, from the track copied (none, or another kind: there, dimmed) */
 static void list_paste_sound(int paste, int sc, uint16_t nm)   /* (nm: PASTE SOUND, a kit's PASTE KIT) */
@@ -4627,18 +4643,27 @@ static void list_paste_sound(int paste, int sc, uint16_t nm)   /* (nm: PASTE SOU
     list_add_bb(nm, snd_clip && sc == sel_trk() ? S_COPIED_FROM_HERE : S_NOTHING_COPIED, LK_ACTION, A_PASTE_SOUND);
     list_off();
 }
-/* EDIT: the sound's actions (EDIT only: the other buttons' lists are their knobs) */
+static void list_menv(int e);
+static void list_midi_row(int trk)                   /* its MIDI channel, in and out (GLO, MIDI tracks: each its own) */
+{
+    char t[12];
+    const int i = g_set.in[trk], o = g_set.out[trk];
+    if (i == o && i)
+        num_s((uint32_t)i, t);
+    else
+        s_cat(t, i || o ? "in and out" : "off");
+    list_pick(A_MIDI_CH, t);
+}
+/* EDIT's extras: the sound's */
 static void list_sound(int trk)
 {
-    static const uint8_t EA[3] = {A_INIT, A_SCRAMBLE, A_COPY_SOUND};
     char t[24];
     int sc = snd_clip ? snd_clip - 1 : -1, paste = sc >= 0 && sc != trk && sc < NTRK && is_drum(sc) == is_drum(trk);
-    if (is_drum(trk)) {                            /* the drum shown first (edited most: its sample, its play mode,
-                                                    * COPY SOUND for that drum), then the kit (COPY KIT for all
-                                                    * eleven), then MIDI */
+    const char *wet = proj.mixm[trk] == MIX_WET ? "on" : "off";
+    if (is_aux(trk))
+        return;
+    if (is_drum(trk)) {                            /* the sound shown, then the kit */
         const int k = ui.dsound % DL_NSOUND;
-        list_head(DL_SOUND_NAME[k]);
-        list_sample_row(trk);                      /* (the drum's sample, on the sample model) */
         list_pick(A_PLAYMODE, PM_NAME[proj.trk[trk].par[TP_DRUM(k, DP_MODE)] % NPM]);
         list_add_bb(ACTION_NAME_OFF[A_COPY_SOUND], BPE_PTR, LK_ACTION, A_COPY_KEY);
         if (key_clip && key_clip - 1 < NTRK && is_drum(key_clip - 1) && (key_clip - 1 != trk || key_clip_k != k)) {
@@ -4651,58 +4676,58 @@ static void list_sound(int trk)
             list_add_bb(ACTION_NAME_OFF[A_PASTE_SOUND], key_clip ? S_COPIED_FROM_HERE : S_NOTHING_COPIED, LK_ACTION, A_PASTE_KEY);
             list_off();
         }
-        list_head("kit");
+        t[0] = 0;
+        kit_label(NFKITS + ui.pick_kslot % NUSER_KITS, t);
+        list_pick(A_SAVE_KIT, t);
+        list_pick(A_WET, wet);
+        list_midi_row(trk);
         if (!kaud.on && !kaud.soon)                  /* (a visit's start: on the stored kit the track has, or custom) */
             ui.pick_kit = kit_stored(trk);
+        t[0] = 0;
         if (ui.pick_kit >= NKITS)
             s_cat(t, "custom");
         else
             kit_label(ui.pick_kit, t);
         list_pick(A_KIT, t);
-        list_pick(A_ENGINE, EG_NAME[ui.pick_engine % NENGINE]);
-        kit_label(NFKITS + ui.pick_kslot % NUSER_KITS, t);
-        list_pick(A_SAVE_KIT, t);
-        list_add_bb(S_RANDOMIZE_KIT, BPE_PTR, LK_ACTION, A_SCRAMBLE);
         list_add_bb(ACTION_NAME_OFF[A_COPY_KEY], BPE_PTR, LK_ACTION, A_COPY_SOUND);   /* (A_COPY_KEY's name is COPY KIT: a
                                                     * kit's COPY SOUND, all eleven; the drum's own is COPY SOUND) */
         list_paste_sound(paste, sc, ACTION_NAME_OFF[A_PASTE_KEY]);   /* (PASTE KIT) */
-        list_midi_out(trk);
+        list_pick(A_KIT_FILTER, proj.trk[trk].par[TP_FTYPE] == FT_DYNAMIC ? "on" : "off");
         {                                            /* FIRST NOTE: its sounds' MIDI notes from there up (#81): "C2 (36)",
                                                       * the number too (Yamaha's names are an octave off LOOM-8's) */
             const int n0 = kit_note0(proj.trk[trk].par);
             s_cat(num_s((uint32_t)n0, s_cat(note_name(n0, t), " (")), ")");
         }
         list_pick(A_KNOTE, t);
-    } else if (!is_aux(trk)) {
-        list_head("sound");                          /* (the engine first: it decides the presets, and a sample) */
-        list_pick(A_ENGINE, EG_NAME[ui.pick_engine % NENGINE]);
-        if (NPRESETS > 0)
-            list_pick(A_PRESET, proj.trk[trk].par[TP_ENGINE] == EG_CIRCUIT && ui.pick_preset == ui.preset_i ? "the project's" : PRESETS[ui.pick_preset % NPRESETS].name);
-        list_sample_row(trk);
-        if (proj.trk[trk].par[TP_ENGINE] == EG_SLICE)   /* (one-shot or gated: synth.h TP_SLGATED) */
-            list_pick(A_PLAYMODE, PM_NAME[proj.trk[trk].par[TP_SLGATED] ? PM_GATED : PM_ONESHOT]);
-        list_head("edit");                           /* (what is done to the sound, apart from what it is) */
-        {                                            /* "U3 BASS 2", "U4 (empty)": as the kits' */
-            int u = ui.pick_slot % NUSER_PRESETS;
-            char *e = s_num(t, "U", (uint32_t)u + 1u);
-            if (user_name[u][0])
-                s_cat2(e, " ", user_name[u]);
-            else
-                bpe_cat(e, S_EMPTY_4);
-        }
-        list_pick(A_SAVE_PRESET, t);
-        list_acts(EA, 3);
-        list_paste_sound(paste, sc, ACTION_NAME_OFF[A_PASTE_SOUND]);
-        if (is_midi(trk)) {                          /* its knobs' CCs (its notes always go out: no MIDI OUT) */
-            list_head("MIDI");
-            list_midi_ch(trk);
-            for (int k = 0; k < 8; k++) {
-                num_s(proj.trk[trk].par[midi_cc_par(k)] % NMIDI_CC, t);
-                list_add(MIDI_CC_ROW[k], t, LK_PICK, A_MIDI_CC);
-            }
-        } else
-            list_midi_out(trk);
+        list_add_bb(S_RANDOMIZE_KIT, BPE_PTR, LK_ACTION, A_SCRAMBLE);
+        return;
     }
+    list_pick(A_ENGINE, EG_NAME[ui.pick_engine % NENGINE]);
+    {                                                /* "U3 BASS 2", "U4 (empty)": as the kits' */
+        int u = ui.pick_slot % NUSER_PRESETS;
+        char *e = s_num(t, "U", (uint32_t)u + 1u);
+        if (user_name[u][0])
+            s_cat2(e, " ", user_name[u]);
+        else
+            bpe_cat(e, S_EMPTY_4);
+    }
+    list_pick(A_SAVE_PRESET, t);
+    list_act0(A_COPY_SOUND);
+    list_paste_sound(paste, sc, ACTION_NAME_OFF[A_PASTE_SOUND]);
+    list_pick(A_WET, wet);
+    list_midi_row(trk);
+    if (is_knit(trk)) {                              /* (its pages past Track's eight knobs) */
+        static const uint8_t KP[4] = {P_OSC2, P_KMOD, P_SUB, P_MENV1};
+        for (int i = 0; i < 4; i++)
+            list_menu(page_name_of(KP[i], trk), 0, SM_PAGE + KP[i]);
+    }
+    if (is_midi(trk))                                /* its knobs' CCs */
+        for (int k = 0; k < 8; k++) {
+            num_s(proj.trk[trk].par[midi_cc_par(k)] % NMIDI_CC, t);
+            list_add(MIDI_CC_ROW[k], t, LK_PICK, A_MIDI_CC);
+        }
+    list_act0(A_INIT);
+    list_act0(A_SCRAMBLE);
 }
 /* a slot's value pr past its page's knobs (a track's values par; none: "-"), its name in capitals: its list row */
 static void list_slot_row(const uint8_t *par, int pr, char *nm, int act)
@@ -4728,79 +4753,30 @@ static int slot_fits(int pg, int ef, int md)
         return engine_fits(st, q, efx_delay_blocks(EFX[EF_DELAY].def[0], EFX[EF_DELAY].xdef[0], seq_tempo(&seq), 0, send));
     return engine_fits(st, q, efx_need(ef, md, send));
 }
-/* a slot page's list: the catalog in its groups (the one in use marked; "no memory", dimmed and refused, beside what
- * would find none where the slot is: slot_fits), the effect's extras, a send's filter and FX I's feed into FX II */
-static void list_slot(int pg)
-{
-    static char nm[4][12];
-    uint8_t mp[NTP];
-    int st, q, g = EFG_NONE;
-    const uint8_t *par = slot_vals(pg, mp, &st, &q);
-    const int cur = par[TP_SLOT[q][SL_EF]] % NEF;
-    for (int i = 0; i < NEF; i++) {
-        const int ef = EFX_ORDER[i];
-        if (EFX[ef].group != g)
-            list_head(EFG_NAME[g = EFX[ef].group]);
-        list_add(EFX[ef].name, ef == cur ? "in use" : slot_fits(pg, ef, EFX[ef].xdef[0]) ? 0 : "no memory", LK_ACTION,
-                 A_EFFECT);
-    }
-    if (efx_knob_name(cur, 3))
-        list_head("more knobs");
-    for (int r = 0; r < 4; r++)
-        list_slot_row(par, TP_SLOT[q][SL_X1 + r], nm[r], A_SLOT_X1 + r);
-    if (st >= 0 && is_fx(st)) {
-        static const uint8_t FP[3] = {TP_FENV, TP_CUT, TP_SEND2};
-        char v[8];
-        par = proj.trk[st].par;
-        list_head("send");
-        for (int i = 0; i < (st == AUX_FX1 ? 3 : 2); i++) {
-            num_s(par[FP[i]], v);
-            list_pick(A_FX_HP + i, v);
-        }
-    }
-}
-/* SEL on the LFO's TARGET: every target the track has, in groups, the one in use marked (ui.c list_sel) */
-static void list_lfo_targets(int trk)
-{
-    const uint8_t *par = proj.trk[trk].par;
-    static const char *const G[4] = {0, "envelope", "filter", "sound"};
-    int m, x, was = -1;
-    for (int i = 0; i < NLFO_TARGET; i++) {
-        const char *nm = lfo_target_at(par, i, &m, &x);
-        const int g = m == LD_AMP && x > 2 ? 4 + (x > 5) : m;
-        if (!nm)
-            continue;
-        if (g != was && !is_midi(trk))
-            list_head(g == 4 ? "insert 1" : g == 5 ? "insert 2" : G[g] ? G[g] : EG_NAME[par[TP_ENGINE] % NENGINE]);
-        was = g;
-        list_add(nm, x == par[TP_LX] && (is_midi(trk) || m == (par[TP_LDEST] & 3)) ? "in use" : 0, LK_ACTION, A_EFFECT);
-    }
-}
-/* a GLO page's own rows under PROJECTS and SETTINGS: its knobs (Master out: the pump and the level too; Voices,
- * Debug: none here, Debug's under ADVANCED) */
-static void list_glo_page(int p)
-{
-    char by[8], rel[12], lev[8];                     /* (list_add copies a value) */
-    if (p == P_VOICES || p == P_STATUS)
-        return;
-    list_page_section(p);
-    if (p == P_MASTER3) {
-        char *e = num_i((int32_t)(master_pump_ms(proj.master[MS_PUMP_REL]) + 0.5f), rel);
-        s_cat(e, " ms");
-        num_i(proj.master[MS_LEVEL], lev);
-        list_pick(A_PUMP_BY, pump_by_text(proj.master[MS_PUMP_BY], by));
-        list_pick(A_PUMP_REL, rel);
-        list_pick(A_PUMP_ACC, proj.master[MS_PUMP_ACC] ? "on" : "off");
-        list_pick(A_LEVEL, lev);
-    }
-}
 /* SETTINGS and its submenus: the FM-1's own settings (project.c DEV_BITS: kept across projects) */
 static void list_settings(int sm)
 {
     char t[24];                                      /* (list_add copies a value) */
+    static const char *const PORT[4] = {"all", "USB", "Bluetooth", "jack"};
     switch (sm) {
-    case SM_SETTINGS: {
-        static const uint8_t SMS[4] = {SM_MIDI, SM_SCREEN, SM_PLAYING, SM_ADVANCED};
+    case SM_SETTINGS:
+        t[0] = 0;
+        s_cat2(t, "MIDI ", bt.midi ? "on" : "off");
+        list_menu(SM_NAME[SM_BT], t, SM_BT);         /* (a row's name is drawn in capitals) */
+        list_menu(SM_NAME[SM_USB], "port, audio", SM_USB);
+        list_menu(SM_NAME[SM_MIDI], "ports, clock", SM_MIDI);
+        list_menu(SM_NAME[SM_SCREEN], "lights", SM_SCREEN);
+        t[0] = 0;
+        if (ONE_SCENE[g_set.rep % NONE_SCENE])
+            s_num_s(s_cat(t, "1 scene: "), ONE_SCENE[g_set.rep % NONE_SCENE], "x");
+        else
+            s_cat(t, "1 scene: loops");
+        list_menu(SM_NAME[SM_PLAYING], t, SM_PLAYING);
+        if (DEBUG_BUILD)
+            list_menu(SM_NAME[SM_ADVANCED], 0, SM_ADVANCED);
+        list_add("VERSION", APP_VERSION, LK_NOTE, 0);
+        break;
+    case SM_USB: {
 #if FM1B_USB_DRIVE                                  /* (the card build: host is for a USB drive, the card; CARD says
                                                      * which card is in use: a choice once a host takes MIDI devices too) */
         const int host = (proj.rsv[9] & (USB_HOST_ON | DRIVE_USB)) != 0;   /* (app.c want_host) */
@@ -4811,15 +4787,7 @@ static void list_settings(int sm)
 #elif FM1B_USB_HOST
         list_pick_b(A_USB_HOST, proj.rsv[9] & USB_HOST_ON ? S_HOST : S_STANDARD);
 #endif
-        t[0] = 0;
-        s_cat2(t, "MIDI ", bt.midi ? "on" : "off");
-        if (BT_AUDIO)
-            bpe_cat(t + s_len(t), bt.want ? S_AUDIO_ON : S_AUDIO_OFF);
-        list_menu(SM_NAME[SM_BT], t, SM_BT);         /* (a row's name is drawn in capitals) */
         list_pick(A_USB_AUDIO, USBA_NAME[proj.usb_full < 3u ? proj.usb_full : 0u]);
-        for (int i = 0; i < (DEBUG_BUILD ? 4 : 3); i++)
-            list_menu(SM_NAME[SMS[i]], 0, SMS[i]);
-        list_add("VERSION " APP_VERSION, 0, LK_NOTE, 0);
         break;
     }
     case SM_BT:                                      /* (two pairs: on / off, then where devices are chosen) */
@@ -4833,6 +4801,8 @@ static void list_settings(int sm)
         }
         break;
     case SM_MIDI:
+        list_pick(A_PORT_IN, PORT[g_set.port_in & 3u]);
+        list_pick(A_PORT_OUT, g_set.port_out ? PORT[g_set.port_out & 3u] : "USB and BT");
         list_page_knobs(P_SETUP, 6u);                /* CLOCK, NOTES OUT */
         {   /* SYNC: the steps before (+) or after a clock followed, ms (auto: 75 before a Bluetooth clock) */
             static char sy[8];
@@ -4851,6 +4821,13 @@ static void list_settings(int sm)
         list_bit_sets(4, 1);
         break;
     case SM_PLAYING:
+        t[0] = 0;
+        if (ONE_SCENE[g_set.rep % NONE_SCENE])
+            s_num_s(t, ONE_SCENE[g_set.rep % NONE_SCENE], "x");
+        else
+            s_cat(t, "forever");
+        list_pick(A_ONE_SCENE, t);
+        list_pick(A_NEXT_PROJ, g_set.next ? "on OCT+" : "by itself");
         list_pick(A_AUDITION, AUDITION_TEXT[audition()]);
         break;
     case SM_ADVANCED:                                /* (a debug build's: releases run at 360 MHz, project.c) */
@@ -4864,18 +4841,6 @@ static void list_settings(int sm)
         break;
     }
 }
-static int page_has_knobs(int p)                  /* page P shows a knob */
-{
-    knob_t k[4];
-    uint8_t keep = ui.page;
-    int n = 0;
-    ui.page = (uint8_t)p;
-    page_knobs(k);
-    ui.page = keep;
-    for (int i = 0; i < 4; i++)
-        n += k[i].name != 0;
-    return n;
-}
 static void list_knit_extras(void)                /* knit's Mod page extras (the Prophet's: a synced patch's master
                                                    * quiet, the sweep on the pulse's width): no knob of their own */
 {
@@ -4883,14 +4848,13 @@ static void list_knit_extras(void)                /* knit's Mod page extras (the
     const uint8_t *par = proj.trk[sel_trk()].par;
     lv[0] = 0;
     s_num_s(lv, (uint32_t)((127 - par[TP_K1CUT] % 128) * 100 + 63) / 127u, "%");
-    list_head("more knobs");
     list_pick(A_K1LEVEL, lv);
     list_pick_b(A_KSWTO, par[TP_KSWTO] ? S_OSC_1_WIDTH : S_OSC_2_PITCH);
 }
 static void list_tidy(void);
 static void list_build(void)
 {
-    int keep = ui.page, g = page_group(keep), trk = sel_trk(), b = PAGE_BTN[g].btn, knobs = 1;
+    int keep = ui.page, trk = sel_trk();
     static char rm[NDRUM][16];
     lst.n = 0;
     if (lst.bt) {
@@ -4908,16 +4872,21 @@ static void list_build(void)
         if (lst.sub >= SM_PAGE) {                    /* a page's knobs, and what goes with them */
             const int p = lst.sub - SM_PAGE;
             list_page_knobs(p, 15u);
-            if (b == B_ENV && (p == P_MENV1 || p == P_MENV2))   /* (its target, sustain, loop) */
-                list_menv(p - P_MENV1);
+            if (p == P_MENV1)                        /* (its target, sustain, loop) */
+                list_menv(0);
             if (p == P_KMOD && is_knit(trk))
                 list_knit_extras();
-        } else if (lst.sub == SM_LFOT)
-            list_lfo_targets(trk);
-        else if (lst.sub == SM_PROJECTS)
-            list_projects();
-        else
+        } else if (lst.sub == SM_CHAIN)
+            list_chain();
+        else if (lst.sub != SM_X)
             list_settings(lst.sub);
+        else if (page_group(keep) == G_HOME)
+            list_home();
+        else if (page_group(keep) == G_SEQ) {
+            if (is_seqt(trk))
+                list_steps(trk);
+        } else
+            list_sound(trk);
         list_tidy();
         return;
     }
@@ -4939,43 +4908,9 @@ static void list_build(void)
         list_clip_step();
         return;
     }
-    if (keep == P_MOD) {
+    if (keep == P_MOD)
         list_mod();
-        knobs = 0;
-    } else if (steps_page(keep)) {
-        if (is_seqt(trk))
-            list_steps(trk);
-    } else if (keep == P_ARRANGE || keep == P_PATS || keep == P_SONG) {
-        list_home(keep);
-    } else if (b == B_GLO || b == B_ARP || keep == P_GLFO || keep == P_MASTER2) {   /* PROJECTS and SETTINGS from every GLO page, then the page's own */
-        char pj[24];                                 /* (list_add copies a value) */
-        pj[0] = 0;
-        if (proj_slot < NPROJ)
-            s_num_s(bpe_cat(pj, S_PROJECT), (uint32_t)proj_slot + 1u, " open");
-        else
-            bpe_cat(pj, S_NOT_SAVED);
-        list_menu(SM_NAME[SM_PROJECTS], pj, SM_PROJECTS);
-        list_menu(SM_NAME[SM_SETTINGS], 0, SM_SETTINGS);
-        if (slot_pg(keep) >= 0)
-            list_slot(keep);
-        else
-            list_glo_page(keep);
-        knobs = 0;
-    } else if (slot_pg(keep) >= 0 || (b == B_EDIT && is_fx(trk))) {
-        list_slot(slot_pg(keep) >= 0 ? keep : fx_pg(trk));
-        knobs = 0;
-    } else if (b == B_ENV && !is_aux(trk)) {
-        int fq = ftype_param(trk, keep);
-        const tp_info_t *fi = tp_info_par(fq, proj.trk[trk].par);
-        if (is_drum(trk)) {                          /* the key's filter and the kit's bus (on: dynamic, or off), on
-                                                      * all four pages */
-            fq = TP_DRUM(ui.dsound % DL_NSOUND, DP_FTYPE);
-            fi = tp_info_par(fq, proj.trk[trk].par);
-            list_add("SOUND FILTER", fi->names[proj.trk[trk].par[fq] % (fi->hi + 1u)], LK_PICK, A_FTYPE);
-            list_pick(A_KIT_FILTER, proj.trk[trk].par[TP_FTYPE] == FT_DYNAMIC ? "on" : "off");
-        } else
-            list_pick(A_FTYPE, fi->names[proj.trk[trk].par[fq] % (fi->hi + 1u)]);
-    } else if (sl_page()) {
+    else if (sl_page()) {
         sl_t v;
         char at[12], from[4];
         s_cat(at, "-");
@@ -4986,43 +4921,6 @@ static void list_build(void)
         list_act(A_SL_REMOVE, at);
         list_pick(A_SL_START, from);
         list_act0(A_SL_SAMPLE);
-        knobs = 0;
-    } else if (b == B_EDIT) {
-        list_sound(trk);
-    }
-    if (knobs) {                                     /* the button's knobs, page by page (FX: the page's own) */
-        const uint8_t *pl;
-        const int gn = grp_pages(g, &pl);
-        if (b == B_FX) {
-            if (keep == P_SENDS || keep == P_FXS) {                   /* (the two effects the sends feed: their pages, GLO's) */
-                list_act(A_GO_FX1, fx_label(AUX_FX1));
-                list_act(A_GO_FX2, fx_label(AUX_FX2));
-            }
-            list_page_section(keep);
-        } else {
-            const int sub = lst.n != 0;
-            int kmod = 0;
-            if (sub)
-                list_head("knobs");
-            for (int gi = 0; gi < gn; gi++) {
-                const int pg = pl[gi];
-                if (full_page(pg))                   /* (Track, Track mix: other pages' knobs) */
-                    continue;
-                if (pg == P_SUB && slices_on(trk))   /* (Sub: its knobs are Slices') */
-                    continue;
-                if (sub) {
-                    if (page_has_knobs(pg))
-                        list_menu(page_name_of(pg, trk), 0, SM_PAGE + pg);
-                } else {
-                    list_page_section(pg);
-                    kmod |= pg == P_KMOD;
-                    if (b == B_ENV && (pg == P_MENV1 || pg == P_MENV2))   /* (its target, sustain, loop) */
-                        list_menv(pg - P_MENV1);
-                }
-            }
-            if (!sub && kmod && is_knit(trk))
-                list_knit_extras();
-        }
     }
     list_tidy();
 }
@@ -5045,22 +4943,11 @@ static void glyph_enter(int32_t x, int32_t y, uint16_t c)
     cv_rect(x + 1, y + 4, 1, 4, c);
     cv_rect(x, y + 5, 1, 2, c);
 }
-static void glyph_menu(int32_t x, int32_t y, uint16_t c)   /* a submenu: a chevron, 6 by 11 */
-{
-    for (int j = 0; j < 6; j++) {
-        cv_rect(x + j, y + j, 2, 1, c);
-        cv_rect(x + j, y + 10 - j, 2, 1, c);
-    }
-}
-static void glyph_pick(int32_t x, int32_t y, uint16_t c)
-{
-    for (int j = 0; j < 4; j++)
-        cv_rect(x + j, y + j, 1, 9 - 2 * j, c);
-}
 #define LIST_Y HDR_H
 #define LIST_H (FOOT_Y - LIST_Y)
-#define LIST_VIS (LARGE ? LIST_H : LIST_SHOWN * LIST_RH)
-static int list_rh(int i) { return lst.row[i].kind == LK_HEAD ? LIST_HH : LIST_RH; }
+#define LIST_VIS LIST_H
+#define ROW_H 32                                     /* a row, 4 of it the gap: six on the screen */
+static int list_rh(int i) { return lst.row[i].kind == LK_HEAD ? LIST_HH : ROW_H; }
 static int list_span(int a, int b)                /* rows a..b's height */
 {
     int h = 0;
@@ -5084,67 +4971,58 @@ static void list_scroll(int open)
         t++;
     lst.top = (uint8_t)t;
 }
+static const loom_font_t PF_H;
+static void pt(int32_t x, int32_t yb, const loom_font_t *f, const char *s, uint32_t al, uint16_t c);
+static const loom_font_t *pt_fit(const char *s, int32_t w, const loom_font_t *const *f, int n);
+static void pt_cut(int32_t x, int32_t yb, const loom_font_t *f, const char *s, int32_t w, uint16_t c);
 static void list_paint(int32_t oy)
 {
-    int32_t y = 1 - oy;
-    for (int i = lst.top; i < lst.n && y + oy - 1 + list_rh(i) <= LIST_VIS; y += list_rh(i), i++) {
-        int32_t ty = cap_y(y, LIST_RH - 1, &FONT_S) - 1;   /* (descenders clear the foot) */
-        int on = i == lst.sel, k = lst.row[i].kind;
+    static const loom_font_t *const FN[3] = {&PF_H, &LFONT_B, &LFONT_S}, *const FV[4] = {&PF_H, &LFONT_B, &LFONT_S, &LFONT_XS};
+    const int32_t all = list_span(0, lst.n - 1), w = all > LIST_VIS ? 222 : 230;
+    int32_t y = 3 - oy;
+    for (int i = lst.top; i < lst.n && y + oy - 3 + list_rh(i) <= LIST_VIS; y += list_rh(i), i++) {
+        const int on = i == lst.sel, k = lst.row[i].kind;
         const char *v = lst.row[i].val;
-        const int no = (k == LK_ACTION && lst.row[i].id == A_EFFECT && v[0] == 'n') || lst.row[i].off;   /* (an effect
-                                                  * with no memory there, a row not usable now: dimmed, SEL refuses it) */
-        uint16_t fg = on ? K_BG : no ? K_DIM : K_TEXT;
+        const uint16_t fg = on ? K_BG : lst.row[i].off ? K_DIM : K_TEXT;
+        char nm[36], nb[BPE_STR_MAX + 1];
+        const char *rn = row_name(i, nb);
+        uint32_t j;
+        int32_t ne;
         if (k == LK_HEAD) {                          /* a section's name: small, a rule after it */
-            int32_t e = ui_t(10, cap_y(y, LIST_HH, &FONT_XS) - 1, lst.row[i].u.name, FSPEC(FT_XS, AL_L, CK_DIM));
+            int32_t e = ui_t(10, cap_y(y, LIST_HH, &FONT_XS) - 1, rn, FSPEC(FT_XS, AL_L, CK_DIM));
             if (e + 6 < 226)
                 ui_r(e + 6, y + LIST_HH / 2, 226 - (e + 6), HRC(1, 0, CK_FAINT));
             continue;
         }
-        if (k == LK_NOTE) {
-            { char nb[BPE_STR_MAX + 1]; ui_t(14, ty, row_name(i, nb), FSPEC(FT_S, AL_L, CK_DIM)); }
+        if (k == LK_NOTE && !*v) {                   /* (what to do) */
+            pt_cut(13, y + 21, pt_fit(rn, 216, FN, 3), rn, 216, K_DIM);
             continue;
         }
-        ui_r(6, y, 222, HRC(LIST_RH - 1, 5, on ? CK_TEXT : CK_PANEL));
-        {   /* every row alike: its name regular, in capitals; its value bold; at the right ↵ where SEL carries it out
-             * (an action, a choice), ▸ where ALGORITHM changes it at once and SEL only leaves (a setting, a knob) */
-            char nm[24];
-            uint32_t j;
-            int now = k == LK_KNOB || (k == LK_PICK && pick_sets(lst.row[i].id));
-            int32_t ne, room, w;
-            {
-                char nb[BPE_STR_MAX + 1];
-                const char *rn = row_name(i, nb);
-                for (j = 0; rn[j] && j < sizeof nm - 1u; j++)
-                    nm[j] = (char)(rn[j] >= 'a' && rn[j] <= 'z' ? rn[j] - 32 : rn[j]);
-            }
-            nm[j] = 0;
-            ne = cv_text(14, ty, &FONT_S, nm, fg);
-            room = 202 - (ne + 6);
-            if (*v && room > 8) {                    /* (too long bold: regular, then 15 px, then cut) */
-                const felucca_font_t *vf = ui_tw(FT_B, v) <= room ? &FONT_B : ui_tw(FT_S, v) <= room ? &FONT_S
-                                         : ui_tw(FT_LS, v) <= room ? &LFONT_S : &LFONT_XS;
-                w = text_w(vf, v);
-                text_fit(202 - (w < room ? w : room), vf != &FONT_B && vf != &FONT_S ? cap_y(y, LIST_RH - 1, vf) - 1
-                                                      : ty,
-                         vf, v, room, fg);
-            }
-            if (no)
-                ;
-            else if (k == LK_MENU)
-                glyph_menu(212, ty + 2, fg);
-            else if (now)
-                glyph_pick(213, ty + 3, fg);
+        ui_r(5, y, w, HRC(ROW_H - 4, 6, on ? CK_TEXT : CK_PANEL));
+        for (j = 0; rn[j] && j < sizeof nm - 1u; j++)
+            nm[j] = (char)(rn[j] >= 'a' && rn[j] <= 'z' ? rn[j] - 32 : rn[j]);
+        nm[j] = 0;
+        ne = 0;
+        {
+            const int32_t vw = *v ? text_w(&LFONT_S, v) + 8 : 0, room = w - 16 - (vw < 90 ? vw : 90);
+            const loom_font_t *nf = pt_fit(nm, room, FN, 3);
+            pt_cut(13, y + 21, nf, nm, room, fg);
+            ne = 13 + (text_w(nf, nm) < room ? text_w(nf, nm) : room);
+        }
+        if (*v) {
+            const int32_t room = w - 3 - ne - 8;
+            const loom_font_t *vf = pt_fit(v, room, FV, 4);
+            const uint16_t vc = on ? K_BG : lst.row[i].off || k == LK_MENU || k == LK_NOTE ? K_DIM : ink_mix(K_TEXT, 11);
+            if (text_w(vf, v) <= room)
+                pt(w - 3, y + 21, vf, v, AL_R, vc);
             else
-                glyph_enter(208, ty + 3, fg);
+                pt_cut(ne + 8, y + 21, vf, v, room, vc);
         }
     }
-    {
-        int32_t all = list_span(0, lst.n - 1);
-        if (all > LIST_VIS) {
-            int32_t th = LIST_VIS - 2, bh = th * LIST_VIS / all, by = lst.top ? th * list_span(0, lst.top - 1) / all : 0;
-            ui_r(232, 1 - oy, 4, HRC(th, 2, CK_PANEL));
-            ui_r(232, 1 + by - oy, 4, HRC(bh, 2, CK_FAINT));
-        }
+    if (all > LIST_VIS) {
+        const int32_t th = LIST_VIS / ROW_H * ROW_H - 4, bh = th * LIST_VIS / all, by = lst.top ? th * list_span(0, lst.top - 1) / all : 0;
+        ui_r(231, 3 - oy, 4, HRC(th, 2, CK_PANEL2));
+        ui_r(231, 3 + by - oy, 4, HRC(bh, 2, CK_TEXT));
     }
 }
 #if LOOM_CARD
@@ -5342,8 +5220,8 @@ static __attribute__((noinline)) void draw_list(void)
     {                                            /* in bands of the canvas's rows at most, split between rows */
         int32_t y0 = 0, i = lst.top;
         while (y0 < LIST_H) {
-            int32_t hb = y0 ? 0 : 1, hb0 = hb;
-            while (i < lst.n && hb + list_rh(i) <= CV_ROWS && y0 + hb + list_rh(i) <= LIST_VIS + 1)
+            int32_t hb = y0 ? 0 : 3, hb0 = hb;
+            while (i < lst.n && hb + list_rh(i) <= CV_ROWS && y0 + hb + list_rh(i) <= LIST_VIS + 3)
                 hb += list_rh(i++);
             if (hb == hb0)                       /* (no more rows here: the rest, plain) */
                 hb = LIST_H - y0 < CV_ROWS ? LIST_H - y0 : CV_ROWS;
@@ -5360,8 +5238,21 @@ static __attribute__((noinline)) void draw_list(void)
  * first call decides (its hash), the later ones draw on: a page's own state moves on its first call only (main_r0 0) */
 static int32_t main_r0;
 static uint8_t main_drawn;
+static knob_t big_k[4];                              /* the knobs under a picture in large type (pics.c), as the first strip read them */
+/* the large type's own sizes (perf.c) */
+static const loom_font_t PF_H = {20, 2, 32, 126, 19, 15, 0, 0, 0, 0}, PF_N = {22, 2, 32, 126, 21, 17, 0, 0, 0, 0},
+                         PF_N2 = {18, 2, 32, 126, 17, 14, 0, 0, 0, 0};
+static void pt(int32_t x, int32_t yb, const loom_font_t *f, const char *s, uint32_t al, uint16_t c);
+static void big_knobs(const knob_t *k);
+static void big_read(knob_t *k);
+static uint32_t knobs_hash(uint32_t h, const knob_t *k);
 static int begin_main(uint32_t h)
 {
+    if (big_on && ui.page != P_PATS) {
+        if (!main_r0)
+            big_read(big_k);
+        h = hash_u(knobs_hash(h, big_k), (uint32_t)(plat_ms() < ui.touch_until ? ui.touched + 1 : 0) | (uint32_t)ui.lockpg << 4 | 0xB1600u);
+    }
     if (!main_r0) {
         if (h == ui.sig[1])
             return 0;
@@ -5371,7 +5262,12 @@ static int begin_main(uint32_t h)
     strip_begin(MAIN_H, main_r0, K_BG);
     return 1;
 }
-static void main_blit(void) { cv_blit(0, (uint32_t)(MAIN_Y + main_r0)); }
+static void main_blit(void)
+{
+    if (big_on && ui.page != P_PATS)
+        big_knobs(big_k);
+    cv_blit(0, (uint32_t)(MAIN_Y + main_r0));
+}
 static uint32_t hash_pat(uint32_t h, const tpat_t *p)
 {
     const uint32_t *w = (const uint32_t *)(const void *)p;
@@ -5826,7 +5722,8 @@ static void steps_head(int trk, char *nm, char *t)
  * grid of its keys; the bar's 16 steps across (the white keys), the bars' squares at the top right. */
 #define PR_X 26                     /* the grid's left (the notes' names in the gutter before it) */
 #define PR_CW 13                    /* a step's width: 16 of them 208 px */
-#define PR_Y 17                     /* the grid's top, under the head */
+#define PR_Y BY(17, 26)             /* the grid's top, under the head */
+#define PR_B BY(MAIN_H, 86)         /* its foot */
 static uint32_t roll_sig(int trk)   /* what the picture shows */
 {
     const tpat_t *tp = tpat(trk);
@@ -5907,14 +5804,17 @@ static void roll_bar(int trk, const tpat_t *tp, int s, const step_t *st, int32_t
     if (st->cond && rh > 4)                          /* a chance step: a gap at its start */
         cv_rect(x0 + 2, y + rh / 2, 2, 1, K_BG);
 }
+static void bars_row(int trk, const tpat_t *tp);     /* (pics.c) */
 static void draw_roll(int trk)
 {
     const tpat_t *tp = tpat(trk);
     int lo = 127, hi = 0, rows, rh, top, span;
-    int32_t gh = MAIN_H - PR_Y;
+    int32_t gh = PR_B - PR_Y;
     char t[8];
     if (!begin_main(roll_sig(trk)))
         return;
+    if (big_on)
+        bars_row(trk, tp);
     roll_head(trk, tp, 172);
     for (int s = 0; s < tp_len(tp); s++)                /* the pattern's notes' range (all its bars: the roll stays put) */
         for (int i = 0; i < SN; i++)
@@ -7204,13 +7104,14 @@ static __attribute__((noinline)) void draw_key_env(void)
     const uint8_t *p = par_now(trk) + TP_DRUM(key, 0);
     uint32_t h = hash_u(hash_tag(0xE8u), (uint32_t)trk | (uint32_t)key << 4 | (uint32_t)p[DP_ATTACK] << 8 |
                                           (uint32_t)p[DP_HOLD] << 16 | (uint32_t)p[DP_DECAY] << 24);
-    float x0 = 16.0f, w = 208.0f, hh = 84.0f, base = 16.0f + hh, x = x0, px[48], py[48];
+    const int32_t ex = BY(16, 9), ey = BY(16, 5), ew = BY(208, 222), eh = BY(84, 77);
+    float x0 = (float)ex, w = (float)ew, hh = (float)eh, base = (float)ey + hh, x = x0, px[48], py[48];
     int n = 0, open = p[DP_DECAY] >= 127;
     char t[48];
     h = hash_u(h, p[DP_LAG] | (uint32_t)p[DP_MODEL] << 8);
     if (!begin_main(h))
         return;
-    ui_r(16, 16 + 84, 208, HRC(1, 0, CK_LINE));
+    ui_r(ex, ey + eh, ew, HRC(1, 0, CK_LINE));
     px[n] = x, py[n++] = base;
     x += (float)p[DP_LAG] * 20.0f / 127.0f;          /* the lag */
     px[n] = x, py[n++] = base;
@@ -7237,7 +7138,10 @@ static __attribute__((noinline)) void draw_key_env(void)
     }
     env_paint(px, py, n, base);
     bpe_cat(s_cat(t, DL_SOUND_NAME[key]), open ? S_AMP_ENV_OWN_LEN : S_AMP_ENV);
-    ui_tf(16, LY(16 + 84 + 3, MAIN_H - 15), t, FWCAP(FT_LXS, 208, CK_DIM, 0));
+    if (big_on)
+        pt(231, 22, &PF_N2, DL_SOUND_NAME[key], AL_R, K_DIM);
+    else
+        ui_tf(16, LY(16 + 84 + 3, MAIN_H - 15), t, FWCAP(FT_LXS, 208, CK_DIM, 0));
     main_blit();
 }
 /* a filter's response in dB at x px from its cutoff (an octave every 22 px): a resonant two-pole section,
@@ -7264,7 +7168,7 @@ static float filt_y(float db, int32_t y0, int32_t hh)
 static __attribute__((noinline)) void filt_paint(int32_t x0, int32_t y0, int32_t w, int32_t hh, int32_t fc,
                                                  float q, int hp, int bp, int steep, float reach, int draw_env_line)
 {
-    float ys[209];
+    float ys[241];
     pen_t pn = {0}, pe = {0};
     for (int32_t x = 0; x <= w; x++) {
         float y = filt_y(filt_db((float)(x0 + x - fc), q, hp, bp, steep), y0, hh);
@@ -7298,13 +7202,14 @@ static void draw_key_fenv(void)
     const int own = q[DFE_D] < 127, off = p[DP_FTYPE] % NDF == DF_OFF, amt = (int)p[DP_FENV] - 64, flat = !fenv_moves(par, key);
     uint32_t h = hash_u(hash_tag(0xEAu), (uint32_t)trk | (uint32_t)key << 4 | (uint32_t)q[DFE_A] << 8 | (uint32_t)q[DFE_D] << 16 |
                                           (uint32_t)p[DP_FENV] << 24);
-    float x0 = 16.0f, w = 208.0f, mid = 58.0f, hh = 40.0f * (float)amt / 64.0f, x = x0, px[48], py[48], a, hd, d;
+    const int32_t ex = BY(16, 9), ew = BY(208, 222);
+    float x0 = (float)ex, w = (float)ew, mid = big_on ? 43.0f : 58.0f, hh = (big_on ? 37.0f : 40.0f) * (float)amt / 64.0f, x = x0, px[48], py[48], a, hd, d;
     int n = 0;
     char t[56];
     h = hash_u(h, (uint32_t)p[DP_ATTACK] | (uint32_t)p[DP_HOLD] << 8 | (uint32_t)p[DP_DECAY] << 16 | (uint32_t)off << 24);
     if (!begin_main(h))
         return;
-    cv_rect(16, (int32_t)mid, 208, 1, K_LINE);
+    cv_rect(ex, (int32_t)mid, ew, 1, K_LINE);
     a = (float)(q[DFE_A] ? q[DFE_A] : own ? 0 : p[DP_ATTACK]);
     a = a > 0.0f ? 2.0f + a * 60.0f / 127.0f : 0.0f;
     hd = own ? 0.0f : (float)p[DP_HOLD] * 36.0f / 127.0f;
@@ -7322,7 +7227,15 @@ static void draw_key_fenv(void)
     if (amt && !off)
         env_paint(px, py, n, mid);
     else
-        cv_rect(16, (int32_t)mid, 208, 2, K_DIM);
+        cv_rect(ex, (int32_t)mid, ew, 2, K_DIM);
+    if (big_on) {
+        if (off || flat)
+            pt(120, 74, &PF_N2, off ? "no filter" : !amt ? "ENV: sweeps it" : "DECAY: sweeps it", AL_C, K_DIM);
+        else
+            pt(231, 22, &PF_N2, DL_SOUND_NAME[key], AL_R, K_DIM);
+        main_blit();
+        return;
+    }
     s_cat(s_cat(t, DL_SOUND_NAME[key]), off ? ": no filter. Choose one on Filter" : !amt ? ": turn env up or down to sweep"
                                         : flat ? ": turn decay down to sweep" : amt > 0 ? ": opens the filter" : ": closes the filter");
     text_fit(16, LY(16 + 84 + 3, MAIN_H - 15), F_CAP, t, 208, K_DIM);
@@ -7330,6 +7243,15 @@ static void draw_key_fenv(void)
 }
 /* a drum key's own filter: its response at the cutoff (bright), at where the envelope takes the cutoff
  * (faint), the cutoff's mark; off: a flat line */
+static void filt_name(const char *nm)                /* the filter's type at the picture's top right, "LP24" */
+{
+    char t[16];
+    uint32_t i = 0;
+    for (; nm[i] && i < sizeof t - 1u; i++)
+        t[i] = (char)(nm[i] - (nm[i] >= 'a' && nm[i] <= 'z' ? 32 : 0));
+    t[i] = 0;
+    pt(231, 24, &PF_N2, t, AL_R, K_TEXT);
+}
 static void draw_key_filter(void)
 {
     int trk = sel_trk(), key = ui.dsound % DL_NSOUND;
@@ -7337,14 +7259,19 @@ static void draw_key_filter(void)
     int ft = p[DP_FTYPE] % NDF;
     uint32_t h = hash_u(hash_tag(0xF2u), (uint32_t)trk | (uint32_t)key << 4 | (uint32_t)ft << 8 |
                                           (uint32_t)p[DP_CUT] << 12 | (uint32_t)p[DP_RES] << 20);
-    int32_t x0 = 16, y0 = 12, w = 208, hh = 84, fc = x0 + 10 + p[DP_CUT] * (w - 20) / 127;
+    int32_t x0 = BY(16, 9), y0 = BY(12, 4), w = BY(208, 222), hh = BY(84, 78), fc = x0 + 10 + p[DP_CUT] * (w - 20) / 127;
     char t[48];
     h = hash_u(h, p[DP_FENV] | (uint32_t)p[DP_DRIVE] << 8);
     if (!begin_main(h))
         return;
     ui_r(x0, y0 + hh, w, HRC(1, 0, CK_LINE));
     if (ft == DF_OFF) {
-        ui_r(x0, y0 + 22, w, HRC(2, 0, CK_DIM));
+        ui_r(x0, BY(y0 + 22, 28), w, HRC(BY(2, 3), 0, CK_DIM));
+        if (big_on) {
+            pt(120, 62, &PF_N2, "no filter", AL_C, K_DIM);
+            main_blit();
+            return;
+        }
         bpe_cat(s_cat(t, DL_SOUND_NAME[key]), S_NO_FILTER_PRESS_PRESET_TO_ADD_ONE);
         ui_tf(x0, y0 + hh + 3, t, FWCAP(FT_LXS, w, CK_DIM, 0));
         main_blit();
@@ -7353,6 +7280,11 @@ static void draw_key_filter(void)
     filt_paint(x0, y0, w, hh, fc, 0.7f + (float)p[DP_RES] * 6.0f / 127.0f, ft == DF_HP, ft == DF_BP, 0,
                ((float)p[DP_FENV] - 64.0f) * (6.0f / 64.0f) * 22.0f, p[DP_FENV] != 64);
     ui_r(fc, y0, 1, HRC(hh, 0, CK_FAINT));
+    if (big_on) {
+        filt_name(tp_info_par(TP_DRUM(key, DP_FTYPE), proj.trk[trk].par)->names[ft]);
+        main_blit();
+        return;
+    }
     {
         char *e = s_cat2(s_cat(t, DL_SOUND_NAME[key]), ": ", tp_info_par(TP_DRUM(key, DP_FTYPE), proj.trk[trk].par)->names[ft]);
         if (p[DP_DRIVE])
@@ -7366,16 +7298,20 @@ static void draw_key_filter(void)
 }
 static __attribute__((noinline)) void draw_env(int which)                      /* 0 the amp's, 1 the filter's, 2 + e mod envelope e */
 {
-    int trk = sel_trk(), filter = which == 1, b = which == 0 ? TP_A : filter ? TP_FA : TP_ME(which - 2, ME_A);
+    int trk = sel_trk(), filter = which == 1, ct = which == 2 && ct_trk(trk), b = which == 0 ? TP_A : filter ? TP_FA : ct ? circuit_par(CT_ENV3) : TP_ME(which - 2, ME_A);
     const uint8_t *p = par_now(trk);
     char cap[40], num[12], unit[6];
     uint32_t h = hash_u(hash_tag(0xE7u), (uint32_t)trk | (uint32_t)which << 4 | (uint32_t)p[b] << 8 |
                                           (uint32_t)p[b + 1] << 16 | (uint32_t)p[b + 2] << 24);
-    float x0 = 16.0f, y0 = 16.0f, w = 208.0f, hh = 84.0f, base = y0 + hh, x = x0, a, d, r, s;
+    const int32_t ex = BY(16, 9), ey = BY(16, 5), ew = BY(208, 222), eh = BY(84, 77);
+    float x0 = (float)ex, y0 = (float)ey, w = (float)ew, hh = (float)eh, base = y0 + hh, x = x0, a, d, r, s;
     float px[64], py[64], dy;
     int n = 0, st;
     h = hash_u(h, p[b + 3]);
-    if (which >= 2) {                                /* a mod envelope's: "to cutoff, +50 %, loop" */
+    if (ct) {                                        /* a Circuit patch's third: is it heard */
+        h = hash_u(h, (uint32_t)ct_env3_used(trk));
+        cap[0] = 0;
+    } else if (which >= 2) {                         /* a mod envelope's: "to cutoff, +50 %, loop" */
         const int e = which - 2;
         h = hash_u(h, p[TP_ME(e, ME_TGT)] | (uint32_t)p[TP_ME(e, ME_AMT)] << 8 | (uint32_t)p[TP_ME(e, ME_LOOP)] << 16);
         tp_text_par(TP_ME(e, ME_TGT), p[TP_ME(e, ME_TGT)], p, num, unit);
@@ -7390,7 +7326,7 @@ static __attribute__((noinline)) void draw_env(int which)                      /
         }
     } else
         bpe_cat(cap, filter ? S_FILTER_ENVELOPE : S_AMP_ENVELOPE);
-    st = mv.of != trk ? 0 : which >= 2 ? mv.mst[which - 2] : filter ? mv.fst : mv.ast;   /* MOD VIEW: the newest note's
+    st = mv.of != trk || ct ? 0 : which >= 2 ? mv.mst[which - 2] : filter ? mv.fst : mv.ast;   /* MOD VIEW: the newest note's
                                                       * stage and level, a dot (a mod envelope's too) */
     dy = base - hh * fm_clampf(which >= 2 ? mv.mlv[which - 2] : filter ? mv.flv : mv.alv, 0.0f, 1.0f);
     /* the shape as points: each stage a curve (attack easing in, decay and release falling exponentially) */
@@ -7435,11 +7371,14 @@ static __attribute__((noinline)) void draw_env(int which)                      /
     }
     if (!begin_main(h))
         return;
-    ui_r(16, 16 + 84, 208, HRC(1, 0, CK_LINE));
+    ui_r(ex, ey + eh, ew, HRC(1, 0, CK_LINE));
     env_paint(px, py, n, base);
     if (st)
         ui_r(mv_dot - 2, (int32_t)dy - 2, 5, HRC(5, 2, CK_NOW));   /* (a bead on the line, its colour) */
-    ui_t(16, 16 + 84 + 3, cap, FSPEC(FT_XS, AL_L, CK_DIM));
+    if (big_on && ct && !ct_env3_used(trk))
+        pt(231, 22, &PF_N2, "not used", AL_R, K_DIM);
+    else if (!big_on)
+        ui_t(16, 16 + 84 + 3, cap, FSPEC(FT_XS, AL_L, CK_DIM));
     main_blit();
 }
 static void draw_filter(void)
@@ -7449,7 +7388,7 @@ static void draw_filter(void)
     int ft = p[TP_FTYPE] % NFT, cut = p[TP_CUT], res = p[TP_RES], dyn = ft == FT_DYNAMIC;
     uint32_t h = hash_u(hash_tag(0xF1u), (uint32_t)trk | (uint32_t)ft << 4 | (uint32_t)cut << 8 | (uint32_t)res << 16 |
                                           (uint32_t)p[TP_KTRK] << 24);
-    int32_t x0 = 16, y0 = 12, w = 208, hh = 84, fc = x0 + 10 + cut * (w - 20) / 127, py = -1, fm = fc;
+    int32_t x0 = BY(16, 9), y0 = BY(12, 4), w = BY(208, 222), hh = BY(84, 78), fc = x0 + 10 + cut * (w - 20) / 127, py = -1, fm = fc;
     if (is_drum(trk) && ui.page == P_FILTER) {       /* a kit's Filter page: the key's own */
         draw_key_filter();
         return;
@@ -7464,7 +7403,10 @@ static void draw_filter(void)
     ui_r(x0, y0 + hh, w, HRC(1, 0, CK_LINE));
     if (is_drum(trk) && !dyn) {                      /* the kit's bus filter, switched off */
         ui_r(x0, y0 + 22, w, HRC(2, 0, CK_DIM));
-        ui_tb(x0, y0 + hh + 3, S_NO_KIT_FILTER_PRESS_PRESET_TO_ADD_ONE, FSPEC(FT_XS, AL_L, CK_DIM));
+        if (big_on)
+            pt(120, 62, &PF_N2, "no filter", AL_C, K_DIM);
+        else
+            ui_tb(x0, y0 + hh + 3, S_NO_KIT_FILTER_PRESS_PRESET_TO_ADD_ONE, FSPEC(FT_XS, AL_L, CK_DIM));
         main_blit();
         return;
     }
@@ -7473,7 +7415,8 @@ static void draw_filter(void)
         ui_r(lo, y0 + 10, hi > lo ? hi - lo : 2, HRC(hh - 10, 4, CK_NOW_T));
         ui_r(lo, y0 + 10, 2, HRC(hh - 10, 0, CK_NOW));
         ui_r(hi, y0 + 10, 2, HRC(hh - 10, 0, CK_NOW));
-        ui_tb(x0, y0 + hh + 3, S_KIT_FILTER_LOW_CUT_COMPRESSION_DRIVE_HI, FSPEC(FT_XS, AL_L, CK_DIM));
+        if (!big_on)
+            ui_tb(x0, y0 + hh + 3, S_KIT_FILTER_LOW_CUT_COMPRESSION_DRIVE_HI, FSPEC(FT_XS, AL_L, CK_DIM));
         main_blit();
         return;
     }
@@ -7481,6 +7424,11 @@ static void draw_filter(void)
     filt_paint(x0, y0, w, hh, fm, 0.7f + (float)res * 6.0f / 127.0f, ft == FT_HP12, ft == FT_BP12,
                ft == FT_LP24 || ft == FT_LADDER, 0.0f, 0);
     ui_r(fc, y0, 1, HRC(hh, 0, CK_FAINT));
+    if (big_on) {
+        filt_name(tp_info_par(TP_FTYPE, p)->names[ft]);
+        main_blit();
+        return;
+    }
     ui_t(x0, y0 + hh + 3, tp_info_par(TP_FTYPE, p)->names[ft], FSPEC(FT_XS, AL_L, CK_DIM));
     ui_tb(x0 + w, y0 + hh + 3, p[TP_KTRK] ? S_KEY_TRACKING_ON : S_EMPTY_5, FSPEC(FT_XS, AL_R, CK_DIM));
     main_blit();
@@ -7771,16 +7719,22 @@ static void draw_lfo(void)
     int lt = p[TP_LTYPE] % NLT, sh = p[TP_LX2];
     uint32_t h = hash_u(hash_tag(0x1Fu), (uint32_t)trk | (uint32_t)lt << 4 | (uint32_t)p[TP_LAMT] << 8 |
                                           (uint32_t)sh << 16 | (lt ? ui.frame / 2 : 0u) << 24);
-    int32_t x0 = 16, y0 = 12, w = 208, hh = 84, cy = y0 + hh / 2, amp = 6 + p[TP_LAMT] * (hh / 2 - 8) / 127;
+    int32_t x0 = BY(16, 8), y0 = BY(12, 2), w = BY(208, 224), hh = BY(84, 82), cy = y0 + hh / 2, amp = 6 + p[TP_LAMT] * (hh / 2 - 8) / 127;
     uint32_t r = 12345u;
     if (!begin_main(h))
         return;
     ui_r(x0, cy, w, HRC(1, 0, CK_LINE));
     if (lt == LT_OFF)
-        ui_tb(120, 40, S_LFO_OFF, FSPEC(FT_S, AL_C, CK_DIM));
+    {
+        if (big_on)
+            pt(120, 28, &PF_N2, "off: KNOB 1 starts it", AL_C, K_DIM);
+        else
+            ui_tb(120, 40, S_LFO_OFF, FSPEC(FT_S, AL_C, CK_DIM));
+    }
     if (lt == LT_PUMP) {                          /* a pump: a record of its duck, scrolling (duck_trace) */
         duck_trace(trk, engine_duck_now(trk), x0, y0 + 6, w, hh - 12);
-        ui_tb(x0, y0 + hh + 3, S_PUMPS_THIS_TRACKS_VOLUME, FSPEC(FT_XS, AL_L, CK_DIM));
+        if (!big_on)
+            ui_tb(x0, y0 + hh + 3, S_PUMPS_THIS_TRACKS_VOLUME, FSPEC(FT_XS, AL_L, CK_DIM));
         main_blit();
         return;
     }
@@ -7808,6 +7762,10 @@ static void draw_lfo(void)
             }
             pen_to(&pn, (float)(x0 + x), (float)cy - v * (float)amp, K_NOW);
         }
+    }
+    if (big_on) {
+        main_blit();
+        return;
     }
     if (lt == LT_WAVE || lt == LT_DRIFT) {
         char t[48], num[16], unit[6], *e = s_cat(t, "to ");
@@ -8316,7 +8274,7 @@ static void draw_status(void)
  * page of the whole project (Song, GLO's but Mix, whose knobs are the track's): the same on every track (#114) */
 static uint16_t page_ink(void) { return page_proj() || ui.page == P_MIX ? theme->aux : trk_ink(page_trk(ui.page)); }
 static uint8_t screen_over;                          /* something else was drawn over the screen (ui_redraw_all) */
-static int full_now(void) { return (full_page(ui.page) || ui.sv) && !lst.open && !ui.card; }
+static int full_now(void) { return (full_page(ui.page) || big_page(ui.page) || ui.sv || lst.open) && !ui.card && !LIST_FILES; }
 static void ink_follow(void)                         /* another track: its ink, every band drawn again */
 {
     int trk = sel_trk();
@@ -8325,6 +8283,7 @@ static void ink_follow(void)                         /* another track: its ink, 
                               : steps_page(ui.page) && is_seqt(trk) ? 2 : 1];
     if (full)
         loom_type(0);                                /* (its own large type) */
+    big_on = full && !full_page(ui.page) && !ui.sv && !lst.open;
     theme = THEME_OF_PROJ();
     if (k_th == theme && k_now == page_ink() && band == b && !screen_over)
         return;
@@ -8523,7 +8482,10 @@ static __attribute__((noinline)) void draw_mod(void)
     main_blit();
 }
 static void draw_main(int trk);
+#define CT_DRAW
+#include "ctpages.c"
 #include "perf.c"
+#include "pics.c"
 static void draw_page(void)
 {
     if (ui.card) {
@@ -8540,7 +8502,7 @@ static void draw_page(void)
         draw_list();
         return;
     }
-    if (full_now()) {
+    if (full_now() && !big_on) {
         draw_full();
         return;
     }
@@ -8584,6 +8546,8 @@ static __attribute__((noinline)) void draw_euclid(int trk)
 }
 static void draw_main(int trk)
 {
+    if (big_on && draw_big_page(trk))
+        return;
     switch (ui.page) {
     case P_PATS: draw_pats(); break;
     case P_SONG: draw_song(); break;
@@ -8636,6 +8600,8 @@ static void draw_main(int trk)
             draw_env(ui.page == P_ENV ? 0 : ui.page == P_ENV2 ? 1 : 2 + ui.page - P_MENV1);
         else if (ui.page == P_FILTER || ui.page == P_KITF)
             draw_filter();
+        else if (ct_trk(trk))
+            draw_ct_lfo(trk);
         else
             draw_lfo();
         break;

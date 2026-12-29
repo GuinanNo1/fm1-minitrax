@@ -4,7 +4,7 @@ wait 300
 tap FX
 tap FX
 wait 100
-expect page Reverb_send
+expect page Sends
 expect par1.send2 0
 turn K1 10
 wait 50
@@ -18,7 +18,7 @@ expect par5.d1.send1 0
 tap OCT+
 turn SELECT -1
 wait 50
-expect page Delay_send
+expect page Sends
 turn K2 5
 wait 50
 expect par2.send1 5
@@ -39,7 +39,7 @@ wait 50
 shot mt_fx_delay7.png
 tap FX
 wait 50
-expect page Reverb
+expect page Settings
 turn PRESET 1
 turn PRESET 1
 turn PRESET 1
@@ -48,16 +48,12 @@ wait 1500
 shot mt_fx_reverb.png
 tap FX
 wait 50
-expect page Delay
-shot mt_fx_delaypage.png
-tap FX
-wait 50
 expect page Insert_1
 tap FX
 tap FX
 tap FX
 wait 50
-expect page Reverb_send
+expect page Sends
 shot mt_fx.png
 # ALGORITHM: the knobs on the four the track is one of
 turn ALGO 4

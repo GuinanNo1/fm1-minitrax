@@ -23,6 +23,10 @@ void circuit_patch(uint8_t *patch, const uint8_t *par, const uint8_t *lock);
 /* a plain patch's byte b (a new sound's) */
 int circuit_default(int b);
 
+/* for the pages: an LFO's wave (0..37) at a phase in cycles; its rate in beats (1..35) */
+float circuit_lfo(int w, float ph);
+float circuit_sync_beats(int v);
+
 /* main loop: track trk's patch as its parameters have it now, at the song's tempo. Makes what changed, a part a call;
  * 1 while there is more to make */
 int circuit_make(int trk, const uint8_t *patch, float bpm);

@@ -53,7 +53,7 @@ void circuit_patch(uint8_t *patch, const uint8_t *par, const uint8_t *lock)
     patch[32] = patch[32] == VM_POLY ? 2 : patch[32] == VM_LEGATO;   /* (legato: the Circuit's auto glide) */
     for (i = 0; i < LEN(KEPT); i++)
         for (j = 0; j < KEPT[i][1]; j++)
-            patch[KEPT[i][0] + j] = par[kept_at(n++)];
+            patch[KEPT[i][0] + j] = KNOB(kept_at(n)), n++;
     for (k = 0; k < 8; k++) {
         patch[CT_MACRO(k)] = k < 4 ? KNOB(TP_E1 + k) : KNOB(TP_X1 + k - 4);
         for (j = 1; j <= 16; j++)
@@ -424,6 +424,7 @@ static void add_macros(uint8_t *b, const uint8_t *src)
                                       post ? 82.0f : slew ? 35.0f : 127.0f);
         }
 }
+float circuit_sync_beats(int v) { return SYNC_BEATS[v > 0 && v < 36 ? v : 0]; }
 static float sync_hz(int v, float bpm) { return v && v < 36 ? bpm * (1.0f / 60.0f) / SYNC_BEATS[v] : 0.0f; }
 
 /* everything but the oscillators' tables, and the curves that changed: from the resolved bytes */
@@ -676,6 +677,7 @@ static float lfo_value(int w, float ph)          /* ph in cycles */
     }
 }
 
+float circuit_lfo(int w, float ph) { return lfo_value(w, ph); }
 void circuit_start(int vi, int trk, int note, int vel, float from)
 {
     cv_t *v = &cvs[vi];

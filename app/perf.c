@@ -9,8 +9,9 @@
 /* ---- the feel: how long things stay, in one place, to be tuned by hand */
 #define PERF_BIG_MS 1000u                            /* a value over the whole page stays this long after the last turn */
 #define PERF_HI_MS 5000u                             /* the highlight SELECT moved goes back after this long */
-#define PERF_ONE_SCENE 8                             /* a project of one scene plays this many times its longest pattern before
-                                                      * the project queued comes in */
+/* a project of one scene plays this many times its longest pattern before the project queued comes in (GLO, PLAYING,
+ * 1 SCENE: g_set.rep; 0: till it is moved on by hand) */
+static const uint8_t ONE_SCENE[NONE_SCENE] = {1, 2, 4, 8, 0};
 enum { BIG_NONE, BIG_TEMPO, BIG_SWING, BIG_PAT, BIG_END };
 
 /* ---- the projects queued or chained (perf_ui.c moves it on) */
@@ -36,6 +37,8 @@ static struct {
     uint8_t chain;                                   /* made by holding one and pressing another: each once, then AT END */
     uint8_t loop;                                    /* AT END: round again, else stop */
     uint8_t wait;                                    /* a scene was picked by hand: the next waits */
+    uint8_t go;                                      /* moved on by hand (OCT+): the next at the playing scene's end; 2: its queue
+                                                      * entry is OCT+'s own */
     uint8_t ended;                                   /* stopped by AT END: PLAY starts from the first again */
     uint8_t seen;                                    /* nm read */
     char nm[NPLACE][NAME_LEN + 1];
@@ -100,8 +103,6 @@ static int keys_scenes(int p)
 }
 #else
 /* ---- type bigger than the biggest face: L's glyphs enlarged, their edges made sharp again */
-static const loom_font_t PF_H = {20, 2, 32, 126, 19, 15, 0, 0, 0, 0}, PF_N = {22, 2, 32, 126, 21, 17, 0, 0, 0, 0},
-                         PF_N2 = {18, 2, 32, 126, 17, 14, 0, 0, 0, 0};
 static void big_glyph(int32_t x, int32_t yb, int32_t px, uint32_t ch, uint16_t c)
 {
     static uint8_t a[34 * 36] PLAT_POOL;
@@ -193,16 +194,40 @@ static void pt_name(int32_t cx, int32_t yb, const char *s, uint16_t c)
 }
 static void pt_val(int32_t cx, int32_t yb, const char *s, uint16_t c)
 {
-    static const loom_font_t *const F[4] = {&LFONT_L, &PF_N, &PF_H, &LFONT_B};
-    const loom_font_t *f = pt_fit(s, 55, F, 4);
+    static const loom_font_t *const F[6] = {&LFONT_L, &PF_N, &PF_H, &LFONT_B, &LFONT_S, &LFONT_XS};
+    const loom_font_t *f = pt_fit(s, 56, F, 6);
+    if (text_w(f, s) > 56) {                         /* (words: two lines, "phaser" over "depth") */
+        char a[24];
+        int n = 0, cut = 0;
+        for (; s[n] && n < 23; n++) {
+            a[n] = s[n];
+            if (s[n] == ' ')
+                cut = n;
+        }
+        a[cut ? cut : n] = 0;
+        if (cut) {
+            f = pt_fit(a, 56, F + 4, 2);
+            pt(cx, yb - 11, f, a, AL_C, c);
+            s += cut + 1;
+            f = pt_fit(s, 56, F + 4, 2);
+            yb += 5;
+        }
+        if (text_w(f, s) > 56) {
+            pt_cut(cx - 28, yb, f, s, 56, c);
+            return;
+        }
+    }
     pt(cx, yb, f, s, AL_C, c);
 }
-static void seg2(int32_t y, const char *a, const char *b, int on)   /* the two halves SELECT turns between */
+static void seg_at(int i, int32_t y, const char *s, int on)
 {
-    for (int i = 0; i < 2; i++) {
-        ui_r(8 + i * 58, y, 56, HRC(20, 5, i == on ? CK_TEXT : CK_PANEL2));
-        pt(36 + i * 58, y + 15, &LFONT_B, i ? b : a, AL_C, i == on ? K_BG : K_DIM);
-    }
+    ui_r(8 + i * 58, y, 56, HRC(20, 5, on ? CK_TEXT : CK_PANEL2));
+    pt(36 + i * 58, y + 15, &LFONT_B, s, AL_C, on ? K_BG : K_DIM);
+}
+static void seg2(int32_t y, const char *a, const char *b, int on)   /* the halves SELECT turns between */
+{
+    seg_at(0, y, a, on == 0);
+    seg_at(1, y, b, on == 1);
 }
 static int beat_on(void) { return !playing() || (seq.step_tick & 3u) < 2u; }
 static int perf_muted(int t) { return (seq.mute >> t & 1u) || proj.mixm[t] == MIX_MUTE || (ui.solo && !(ui.solo >> t & 1u)); }
@@ -361,6 +386,8 @@ static void draw_scenes(void)
 /* ---- HOME, second: the projects of the pack */
 static int proj_soon_fast(void)                      /* the project's last scene (or its last turns): the next flashes fast */
 {
+    if (pj.go)
+        return 1;
     if (!seq.leave)
         return 0;
     if (seq.song_on && pats.song.len > 1)
@@ -411,6 +438,10 @@ static int perf_head(char *r, const char **dim)
 {
     *dim = 0;
     *r = 0;
+    if (pj.go && (ui.page == P_ARRANGE || ui.page == P_PROJ)) {
+        s_num(r, "next ", (uint32_t)pj_next() + 1u);
+        return 1;
+    }
     if (ui.page == P_ARRANGE) {
         if (pats.song.len > 1 && (seq.song_on || !playing()) && !(playing() && seq.song_wait))
             s_num(s_num(r, "", playing() ? (uint32_t)seq.song_pos + 1u : 1u), " of ", (uint32_t)pats.song.len);
@@ -528,7 +559,7 @@ static void draw_track(void)
     const int trk = sel_trk(), kit = is_drum(trk);
     knob_t k[4], smp[4];
     uint32_t h;
-    const char *nm = proj.trk[trk].name;
+    const char *nm = kit ? "whole track" : proj.trk[trk].name;
     page_knobs(k);
     if (kit && !ui.trk_pg) {                         /* (the sample the four are of: the black keys pick it) */
         ui.page = P_ENGINE;
@@ -541,7 +572,7 @@ static void draw_track(void)
         return;
     track_bar(5, nm);
     if (kit)
-        seg2(58, "sound", "filter", ui.trk_pg);
+        seg2(58, "sound", "track", ui.trk_pg);
     else if (is_knit(trk))
         seg2(58, "wave", "filter", ui.trk_pg);
     else
@@ -734,6 +765,35 @@ static void draw_mfx(void)
     main_blit();
 }
 
+/* ---- GLO, second: each track's MIDI channels in and out, and whether it sounds here (g_set: the FM-1's own) */
+static void draw_midi(void)
+{
+    static const char *const H[3] = {"IN", "OUT", "SOUND"};
+    static const int16_t X[3] = {96, 150, 206};
+    uint32_t h = hash_u(hash_tag(0xAEu), ui.mt_k | (uint32_t)g_set.quiet << 8);
+    for (int t = 0; t < NTRK; t++)
+        h = hash_u(hash_u(h, g_set.in[t] | (uint32_t)g_set.out[t] << 8 | (uint32_t)trk_ink(t) << 16), (uint32_t)mt_rhythm());
+    if (!begin_main(h))
+        return;
+    for (int i = 0; i < 3; i++)
+        pt(X[i], 16, &LFONT_B, H[i], AL_C, K_DIM);
+    for (int t = 0; t < NTRK; t++) {
+        const int32_t y = 40 + t * 22;
+        const int on = t == ui.mt_k;
+        char v[4];
+        if (on)
+            ui_r(4, y - 16, 232, HRC(21, 5, CK_TEXT));
+        pt(11, y, &PF_H, trk_name(t), AL_L, on ? K_BG : trk_ink(t));
+        for (int i = 0; i < 3; i++) {
+            const int c = i == 0 ? g_set.in[t] : i == 1 ? g_set.out[t] : !(g_set.quiet >> t & 1u);
+            if (c && i < 2)
+                num_s((uint32_t)c, v);
+            pt(X[i], y, &PF_H, !c ? "off" : i == 2 ? "FM-1" : v, AL_C, on ? K_BG : c ? K_TEXT : K_DIM);
+        }
+    }
+    main_blit();
+}
+
 /* ---- SAVE's screens */
 static int sc_kept(int n)                            /* why scene n can't be deleted: 1 it is playing, 2 it is the only one */
 {
@@ -804,6 +864,7 @@ static void draw_save(void)
     main_blit();
 }
 
+static int slot_xk(int pg);
 static int kit_hint(void)
 {
     for (int i = 0; i < NKEYS; i++)
@@ -811,23 +872,57 @@ static int kit_hint(void)
             return 1;
     return 0;
 }
+/* "SEQ patterns": the button, and what its next press opens; brief: there are two hints before it */
+static void foot_next(char *e, int p, int brief)
+{
+    const int g = page_group(p), n = group_n(g), i = grp_index(p);
+    e = s_cat(s_cat(e, BTN_LABEL[PAGE_BTN[g].btn]), " ");
+    if (i >= n - 1 && grp_extras(g))
+        s_cat(e, "extras");
+    else {
+        const char *nm = page_name_of(grp_page(g, i + 1 < n ? i + 1 : 0), sel_trk());
+        if (brief && s_len(nm) > 8)
+            nm = "next";
+        s_cat(e, nm);
+        if (*e >= 'A' && *e <= 'Z' && !(e[1] >= 'A' && e[1] <= 'Z'))
+            *e = (char)(*e + 32);
+    }
+}
+static void list_foot(char *t)                       /* a list's: what SEL or ALGORITHM does on the row, and the way back */
+{
+    const int k = lst.row[lst.sel].kind, g = page_group(ui.page);
+    char *e = s_cat(t, lst.row[lst.sel].off || k == LK_NOTE ? "SELECT move|" : k == LK_MENU ? "SEL open|"
+                       : k == LK_ACTION ? "SELECT move|SEL OK|" : k == LK_PICK && !pick_sets(lst.row[lst.sel].id)
+                       ? "ALGO change|SEL OK|" : "SELECT move|SEL set|");
+    const char *b = BTN_LABEL[PAGE_BTN[g].btn];
+    if (lst.bt || (lst.sub && lst.sub != SM_X && lst.sub != SM_SETTINGS))
+        s_cat2(e, b, " back");
+    else if (!lst.sub)
+        s_cat(e, "HOME back");
+    else {
+        const char *nm = lst.sub == SM_SETTINGS ? "tracks" : g == G_HOME ? "scenes" : g == G_SEQ ? "steps" : "track";
+        s_cat2(s_cat(e, b), " ", nm);
+    }
+}
 /* the bottom line on the pages whose keys start scenes, and on Track and Projects: 1 written */
 static int perf_foot(char *t)
 {
     const int p = ui.page, trk = sel_trk();
-    char *e = t;
     if (ui.sv) {
         s_cat(t, " ");
         return 1;
     }
     if (p == P_ARRANGE && kit_hint())                    /* (a kit's black key held: its own words) */
         return 0;
-    if (p == P_ARRANGE || p == P_PROJ)
-        s_cat(t, ui.hi ? (p == P_PROJ ? "SEL choose|PLAY start" : playing() ? "SEL play it" : "SEL choose|PLAY start")
-                 : p == P_PROJ ? "SELECT pick|SEL+WHITE at once" : "SELECT scene|HOME projects");
+    if (p == P_ARRANGE)
+        s_cat(t, pj.go ? "SEL+OCT+ now|SEL+OCT- cancel" : ui.hi ? playing() ? "SEL play it" : "SEL choose|PLAY start"
+                 : "SELECT scene|HOME projects");
+    else if (p == P_PROJ)
+        s_cat(t, pj.go ? "OCT+ now|OCT- cancel" : ui.hi ? "SEL choose|PLAY start"
+                 : playing() ? "OCT+ next one|SEL+WHITE at once" : "SELECT pick|SEL+WHITE at once");
     else if (p == P_TRACK)
-        s_cat(t, is_drum(trk) ? "SELECT sound, filter|BLACK pick" : is_knit(trk) ? "SELECT wave, filter|OCT octave"
-                                                                                : "SELECT 1-4, 5-8|OCT octave");
+        s_cat(t, is_drum(trk) ? "SELECT sound, track|BLACK sound" : is_knit(trk) ? "SELECT wave, filter|OCT octave"
+                                                                                 : "SELECT 1-4, 5-8|OCT octave");
     else if (p == P_MFX) {
         const int ef = mfx_set[ui.mfx_k % NMFX][SL_EF];
         if (mf.latch != MF_NONE && !mf.n) {
@@ -836,18 +931,35 @@ static int perf_foot(char *t)
             s_cat(t, ui.mfx_x ? "OCT- first knobs|SEL+WHITE latch"
                      : efx_knob_name(ef, 3) && ui.touched >= 0 ? "OCT+ more knobs|PRESET effect"
                                                                : "WHITE hold|SEL+WHITE latch");
-    } else if (p == P_TMIX)
-        s_cat(t, is_drum(trk) ? "ALGO track|EDIT sample" : "ALGO track|EDIT voice");
-    else if (keys_scenes(p) && !ui.rec_armed) {
-        if (p == P_CHARACTER || p == P_INSERT || p == P_FX1 || p == P_FX2 || p == P_MASTER2)
-            e = s_cat(e, "PRESET effect|");
-        else if (p == P_FXS)
-            e = s_cat(e, ui.fxs_pg & 2 ? "OCT- reverb|" : "OCT+ delay|");
-        else if (p == P_FILTER)
-            e = s_cat(e, "PRESET type|");
-        s_cat(s_cat(e, ui.scene_pg ? "WHITE scenes 17-32" : "WHITE scenes 1-16"), "|BLACK mute");
-    } else
-        return 0;
+    } else if (p == P_MIDI)
+        s_cat(t, "SELECT track|KNOBS change");
+    else {
+        const char *a = 0;
+        const int kit = is_drum(trk);
+        if (ui.rec_armed || seq.rec || seq.rec_wait || ui.lockpg || ui.trickpg || ui.chordmode || mod_sel())
+            return 0;
+        switch (p) {
+        case P_STEPS: case P_BAR:
+            if (ui.held || ui.freeplay || (ui.btn >> B_SEQ & 1u) || pat_none(trk))
+                return 0;
+            a = p == P_STEPS ? "WHITE steps|OCT bar" : "WHITE steps|OCT bar";
+            break;
+        case P_PATS: a = "SELECT move|SEL play"; break;
+        case P_EUC: a = kit ? "BLACK sound" : "KEYS note"; break;
+        case P_SONG: a = ui.scene_pg ? "WHITE add|OCT- 1-16" : "WHITE add|OCT+ 17-32"; break;
+        case P_TMIX: a = "ALGO track"; break;
+        case P_ENGINE: case P_PLAY: case P_PLAY2: case P_ENV: case P_ENV2: a = kit ? "BLACK sound" : "ALGO track"; break;
+        case P_FILTER: a = kit ? "BLACK sound|PRESET type" : "PRESET type"; break;
+        case P_MENV1: case P_LFO: case P_LFO2: a = "ALGO track"; break;
+        case P_GLFO: a = "BLACK tracks"; break;
+        case P_MIX: case P_MFILT: case P_FXS: a = ui.scene_pg ? "WHITE scene 17-32|BLACK mute" : "WHITE scene 1-16|BLACK mute"; break;
+        case P_MASTER3: a = ui.fx_x ? "SELECT first knobs" : "SELECT more"; break;
+        case P_FX1: case P_FX2: a = "PRESET type"; break;
+        case P_CHARACTER: case P_INSERT: a = slot_xk(p) ? "PRESET effect|SELECT more" : "PRESET effect"; break;
+        default: return 0;
+        }
+        foot_next(s_cat(s_cat(t, a), "|"), p, ne0(a) > 1);
+    }
     return 1;
 }
 
@@ -873,6 +985,8 @@ static __attribute__((noinline)) void draw_full(void)
             draw_tmix();
         else if (ui.page == P_MFX)
             draw_mfx();
+        else if (ui.page == P_MIDI)
+            draw_midi();
         else
             draw_mixer();
         main_r0 += CV_ROWS;

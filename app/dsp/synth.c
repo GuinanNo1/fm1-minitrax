@@ -4880,6 +4880,27 @@ static const tp_info_t CIRCUIT_P[TP_FTYPE - TP_A + 1] = {
     {"reso", 0, 127, 0, PK_NUM, 0}, {"env", 0, 127, 64, PK_BIP, 0}, {"keytrack", 0, 127, 0, PK_NUM, 0},
     {"type", 0, 5, 0, PK_NAMES, CIRCUIT_FT_N}};
 static const tp_info_t CIRCUIT_KEPT_P = {"-", 0, 127, 0, PK_NUM, 0};
+/* (but for the third envelope, the LFOs and the mod matrix: app/ctpages.c) */
+g_set_t g_set = G_SET_DEF;                               /* (synth.h: read by the render and the interrupts) */
+const char *const CT_WAVE_N[38] = {
+    "sine", "tri", "saw", "square", "S+H", "T+H", "piano", "seq 1", "seq 2", "seq 3", "seq 4", "seq 5", "seq 6", "seq 7",
+    "alt 1", "alt 2", "alt 3", "alt 4", "alt 5", "alt 6", "alt 7", "alt 8", "chrom", "chrom16", "major", "major 7", "minor 7",
+    "m arp 1", "m arp 2", "dim", "dec min", "min 3rd", "pedal", "4ths", "4ths 12", "1625 M", "1625 m", "2511"};
+static const tp_info_t CIRCUIT_MOD_P[9] = {
+    {"attack", 0, 127, 10, PK_NUM, 0}, {"decay", 0, 127, 70, PK_NUM, 0}, {"sustain", 0, 127, 64, PK_NUM, 0},
+    {"release", 0, 127, 40, PK_NUM, 0}, {"lfo type", 0, 37, 0, PK_NAMES, CT_WAVE_N}, {"lfo rate", 0, 127, 68, PK_NUM, 0},
+    {"lfo sync", 0, 35, 0, PK_NUM, 0}, {"lfo amt", 0, 127, 64, PK_BIP, 0}, {"lfo to", 0, 17, 12, PK_NUM, 0}};
+static const tp_info_t *circuit_kept_info(int p)
+{
+    static const uint8_t B[10] = {80, 81, 82, 83, 84, 89, 90, 92, 97, 98}, I[10] = {0, 1, 2, 3, 4, 5, 6, 4, 5, 6};
+    const int r = p - circuit_par(124);
+    for (int i = 0; i < 10; i++)
+        if (circuit_par(B[i]) == p)
+            return &CIRCUIT_MOD_P[I[i]];
+    if (r >= 0 && r < 80 && (r & 2))
+        return &CIRCUIT_MOD_P[7 + (r & 1)];
+    return &CIRCUIT_KEPT_P;
+}
 static inline int circuit_kept(int p) { return (p >= TP_DRUM0 && p < TP_O2FINE) || tp_is_dfe(p); }
 /* osc 2's own (the Osc 2 page, after its interval): its wave (O2W_*), its own shape (as osc 1's wave knob: "-" but
  * for saw, square, pulse), its fine tune (+-50 cents) */
@@ -5168,7 +5189,7 @@ const tp_info_t *tp_info(int p, int engine)
     if (engine == EG_CIRCUIT && p >= TP_A && p <= TP_FTYPE)
         return &CIRCUIT_P[p - TP_A];
     if (engine == EG_CIRCUIT && circuit_kept(p))
-        return &CIRCUIT_KEPT_P;
+        return circuit_kept_info(p);
     if (engine == EG_DRUMLINE) {
         if (p >= TP_A && p <= TP_R)
             return &DRUMENV[p - TP_A];
@@ -5324,7 +5345,7 @@ const tp_info_t *tp_info_par(int p, const uint8_t *par)
     if (p == TP_O2SHAPE && !o2w_shaped(par[TP_O2WAVE]))   /* (osc 2's shape: its saw, square and pulse only) */
         return &NONE_P;
     if (engine == EG_CIRCUIT && circuit_kept(p))
-        return &CIRCUIT_KEPT_P;
+        return circuit_kept_info(p);
     if (tp_is_dkey(p)) {
         int s = (p - TP_DRUM0) / DP_N, k = (p - TP_DRUM0) % DP_N;
         if (k >= DP_K1 && k <= DP_K4)

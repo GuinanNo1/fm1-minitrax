@@ -11,15 +11,13 @@ projsave 5
 projsave 6
 projsave 7
 projsave 8
-tap GLO
-tap SEL
+sub HOME
 row NEW PROJECT
 tap SEL
 wait 100
 tap SEL
 wait 200
-tap GLO
-tap SEL
+sub HOME
 expect listopen 1
 wait 1000
 expect slot_reads <9

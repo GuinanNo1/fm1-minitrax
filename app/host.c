@@ -905,6 +905,8 @@ int app_expect(const char *what, int *got)
         *got = project_mem_pct();
     else if (!strcmp(what, "tempo"))
         *got = (int)(seq_tempo(&seq) + 0.5f);
+    else if (!strcmp(what, "dsound"))
+        *got = ui.dsound;
     else if (!strcmp(what, "trk"))
         *got = proj.trk_sel + 1;
     else if (!strncmp(what, "name", 4) && what[4])  /* nameT: track T's name, its first letter's code */
@@ -3052,6 +3054,22 @@ int app_host_cmd(const char *cmd, const char *a, const char *b, const char *c, c
         ui.touched = -1;
         ui.held = 0;
         lst.open = 0;
+    }
+    else if (!strcmp(cmd, "sub")) {                /* sub HOME|SEQ|EDIT: a button's extras; CHAIN BT USB MIDI SCREEN PLAYING: that list */
+        static const char *const N[] = {"HOME", "SEQ", "EDIT", "CHAIN", "BT", "USB", "MIDI", "SCREEN", "PLAYING"};
+        static const uint8_t G[] = {G_HOME, G_SEQ, G_EDIT}, S[] = {SM_CHAIN, SM_BT, SM_USB, SM_MIDI, SM_SCREEN, SM_PLAYING};
+        for (int i = 0; i < 9; i++)
+            if (!strcmp(a, N[i])) {
+                const int b = ui.bar;
+                if (i < 3) {
+                    extras_open(G[i]);
+                    ui.bar = (uint8_t)b;
+                } else {
+                    if (i > 3)
+                        ui.page = P_SETUP;
+                    list_open(S[i - 3]);
+                }
+            }
     }
     else if (!strcmp(cmd, "bpm"))
         set_tempo_x10((int)(atof(a) * 10.0 + 0.5));     /* the project's tempo (saved with it), as SELECT turns it */

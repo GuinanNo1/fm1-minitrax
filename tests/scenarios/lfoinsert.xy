@@ -41,7 +41,7 @@ turn K4 -1
 expect par2.lx 5
 param 2 itype 16
 param 2 lx 8
-goto Reverb_send
+goto Sends
 goto Insert_1
 goto Track
 wait 60

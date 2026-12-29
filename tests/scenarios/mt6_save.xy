@@ -55,9 +55,9 @@ reboot
 wait 400
 expect tempo 140
 # a setting of the FM-1's: kept without SAVE, the project as it was
-tap GLO
+sub SCREEN
 wait 50
-turn K1 1
+turn ALGO 1
 wait 50
 expect lights 2
 expect dirty 0

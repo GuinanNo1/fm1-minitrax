@@ -502,3 +502,7 @@ void ui_redraw_all(void);               /* and the gaps between them (something 
 int ui_dirty(void);
 int ui_asking(void);                             /* a question is up (the host's expect ask) */
 void ui_say(const char *a, const char *b);
+/* the screen mirror (fm1-base device/mirror.c): changes found by 60 pixels (3.6 KB of RAM less than its 30), and a frame waits
+ * for room 30 ms at most (its 150: the main loop's keys and knobs would wait with it while playing) */
+#define MR_SEGW 60u
+#define MR_PUMP_MS 30u

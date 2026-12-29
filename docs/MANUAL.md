@@ -17,7 +17,7 @@ LOOM-8's own reference, edited for MiniTraxFM.
 - [Playing a converted song](#playing-a-converted-song)
 - [The tracks](#the-tracks)
 - [Cheat sheet](#cheat-sheet)
-- [The pages in 0.8](#the-pages-in-08)
+- [The pages in 0.9](#the-pages-in-09)
 - [Getting around](#getting-around)
 - [Steps](#steps)
 - [Recording](#recording)
@@ -36,21 +36,21 @@ LOOM-8's own reference, edited for MiniTraxFM.
 The [quick start](https://guinanno1.github.io/fm1-minitrax/quickstart/) takes you from a Circuit Tracks pack to a song playing on the FM-1, or in
 the [emulator](https://guinanno1.github.io/fm1-minitrax/emu/) if you have no FM-1 at hand.
 
-## The pages in 0.8
+## The pages in 0.9
 
 This version puts playing first. **Where the rest of this guide says otherwise, this section is right**; the guide is
 brought up to date as the new pages are finished. Press a button for its first page, and again for the next, round.
 
 | Button | Pages |
 | --- | --- |
-| HOME | Scenes, Projects, Scene chain |
-| SEQ | Notes or Steps, Patterns, Pattern, Euclid |
-| EDIT | Track, Track mix, then the sound's own pages |
-| FX | Master FX, Sends, Reverb, Delay, Insert 1, Insert 2 |
-| LFO | LFO, LFO 2, Shared LFO |
-| ENV | Amp env, Filter env, Filter |
+| HOME | Scenes, Projects, Scene chain, Extras |
+| SEQ | Steps, Patterns, Pattern, Euclid, Extras |
+| EDIT | Track, Track mix, Voice, Output, Extras (a sampled track: Track, Track mix, Sample, Sound, Extras) |
+| FX | Master FX, Sends, Settings, Insert 1, Insert 2 |
+| LFO | LFO 1, LFO 2, Shared LFO |
+| ENV | Amp env, Filter env, Mod env, Filter (a sampled track has no Mod env) |
 | ARP | Mixer, Master filter, Master out |
-| GLO | Global |
+| GLO | Global, MIDI tracks |
 
 - **Scenes**: white keys start scenes, black keys mute. Hold one scene and press another to chain them; while playing, the
   chain starts when the scene playing ends, and flashes till then. **KNOB 1** is the tempo, **KNOB 2** the swing, **KNOB 4** the
@@ -76,6 +76,19 @@ brought up to date as the new pages are finished. Press a button for its first p
 - **Saving**: nothing is saved by itself. Hold **SAVE**, then press it again; any other key goes back. The Master FX are saved with
   it. Changes not saved are gone when another project is loaded: MiniTraxFM doesn't ask. **SEL** and the playing project's own
   key brings it back as saved. Only the FM-1's own settings (GLO) and which project was open are kept without SAVE.
+- **Moving on by hand**: on Projects, **OCT+** calls the next project. It flashes, and comes in when the scene playing ends; a
+  project chain goes on from there. **OCT+** again brings it in at once, **OCT-** calls it off. From Scenes, hold **SEL** as well.
+  In **GLO**, PLAYING, set NEXT PROJECT to *on OCT+* and every project goes round its scenes until you move it on. 1 SCENE, there
+  too, is how often a project with one scene plays before the next comes in: 1, 2, 4 or 8 times, or forever.
+- **Extras**: a button's last page is a list of what you need now and then: copying, clearing, a scale for the keys, saving to
+  another slot. **SELECT** moves, **ALGORITHM** changes a value, **SEL** does it (on a setting: the next value). The list stays open.
+  On EDIT's and SEQ's lists the keys play. **SEL** on its own opens no menu any more: it is the shift key.
+- **Global**: the FM-1's own settings, kept without SAVE. **SEL** opens BLUETOOTH, USB, MIDI, SCREEN or PLAYING, **GLO** goes back.
+  MIDI has the ports: MIDI IN from all, USB, Bluetooth or the jack; MIDI OUT to USB, Bluetooth or both.
+- **MIDI tracks**: **SELECT** picks a track. **KNOB 1** is the channel it listens to, **KNOB 2** the channel it sends on (both can be off),
+  **KNOB 3** turns its own sound off, so that it only plays another instrument. They belong to the FM-1 now, not to a project.
+- **LFO and Mod env on synth 1 and 2** are the Circuit sound's own: its two LFOs and its third envelope.
+- **Sampled tracks**: on ENV's and EDIT's pages a black key picks one of the track's sounds and plays it. White keys start scenes.
 
 ## From Circuit Tracks to MiniTraxFM
 

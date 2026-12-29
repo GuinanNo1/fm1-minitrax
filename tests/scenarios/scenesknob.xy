@@ -27,7 +27,7 @@ wait 40
 expect scene 1
 expect used 9
 # from another page, HOME held
-goto Notes
+goto Steps
 press SEL
 turn PRESET 1
 release SEL

@@ -153,7 +153,12 @@ static int ordinal(const uint8_t *t, int n, int k)
             return i;
     return -1;
 }
-static int key_note(int k) { return KEY_BASE + k + ui.oct * 12; }
+static int key_note(int k)                           /* (HOME's extras, SCALE: into the project's scale) */
+{
+    const uint8_t *b = proj.trk[AUX_BRAIN].par;
+    const int n = KEY_BASE + k + ui.oct * 12;
+    return b[TP_E1] ? scale_snap(n, b[TP_E2] % 12, b[TP_E3] % NBS) : n;
+}
 /* a drum track's keys: the 11 keys on the black keys, spread over the white keys too (a key is note 1..11,
  * as the steps hold it) */
 static int key_sound(int k)
@@ -2521,6 +2526,17 @@ static __attribute__((noinline)) void held_first_fix(void)
         }
 }
 #include "perf_ui.c"
+static int kit_blacks(int p)                         /* a sampled track's ENV and EDIT pages: the black keys pick and hear its sounds */
+{
+    return is_drum(sel_trk()) && (p == P_ENGINE || p == P_PLAY || p == P_PLAY2 || p == P_FILTER || p == P_ENV || p == P_ENV2);
+}
+static void kit_sound_key(int k, int b)
+{
+    ui.kmode[k] = KM_SOUND;
+    ui.dsound = (uint8_t)b;
+    ui.knote[k] = (uint8_t)(b + 1);
+    engine_key(sel_trk(), b + 1, 1, 127);
+}
 static void key_down(int k)
 {
     int trk = sel_trk(), w = ordinal(WHITE_K, 16, k), b = ordinal(BLACK_K, 11, k), p = ui.page;
@@ -2537,7 +2553,7 @@ static void key_down(int k)
         mix_key(k, b, w);
         return;
     }
-    if (lst.open) {                              /* (the keys play under a list: a preset auditioned as it is picked) */
+    if (list_keys()) {                           /* (the keys play under a list: a preset auditioned as it is picked) */
         keyboard_down(k);
         return;
     }
@@ -2577,6 +2593,10 @@ static void key_down(int k)
     }
     if (p == P_MIX && mix_key(k, b, w))
         return;
+    if (b >= 0 && kit_blacks(p)) {
+        kit_sound_key(k, b);
+        return;
+    }
     if (keys_scenes(p) || p == P_SONG) {
         if (w >= 0) {
             if (p == P_SONG) {
@@ -2717,10 +2737,7 @@ static void key_down(int k)
         if (b >= 0 && is_drum(trk) && !ui.held) {   /* a drum track: pick and hear the sound, playing too (a tester
                                                   * couldn't preview while it played, 2026-12-04; SEQ held: a pick
                                                   * alone, above) */
-            ui.kmode[k] = KM_SOUND;
-            ui.dsound = (uint8_t)b;
-            ui.knote[k] = (uint8_t)(b + 1);
-            engine_key(trk, b + 1, 1, 127);
+            kit_sound_key(k, b);
             return;
         }
         ui.kmode[k] = KM_IDLE;                   /* (the other tracks' black keys: nothing, ALGORITHM picks a track) */
@@ -2750,7 +2767,7 @@ static int key_plays(int k, int *tr, int *nt)
     const int recording = (ui.btn >> B_SEQ & 1u) || ui.rec_armed || seq.rec || seq.rec_wait;
     if (ui.ask || sv_asks() || (ui.btn & (1u << B_SAVE | 1u << B_ARP)))   /* (ARP held: Mix's mutes, silent) */
         return 0;
-    if (!lst.open) {
+    if (!list_keys()) {
         if (home_held())
             return 0;
         if (p == P_GLFO && ((w >= 0 && w < NDRUM + 1) || (b >= 0 && b < NTRK)))
@@ -2872,7 +2889,7 @@ static void key_up(int k)
 }
 
 /* --------------------------------------------------------- buttons --- */
-static void list_open(void);
+static void list_open(int sm);
 static lens_t met_lens;                          /* TIME SIGNATURE: every pattern's length as the list opened, and */
 static uint8_t met_from = 0xFF;                  /* the signature then (0xFF: not changed since) */
 #if LOOM_CARD
@@ -2885,6 +2902,16 @@ static void list_sel(void);
 static void list_back(void);
 static int save_project(int slot);
 static void save_user_preset(int slot);
+static void extras_open(int g)                      /* (over the button's first page: what the keys do meanwhile) */
+{
+    ui.page = (uint8_t)(g == G_EDIT ? P_ENGINE : grp_open(g));
+    ui.fx_x = 0;
+    ui.hi = ui.big = 0;
+    ui.touched = -1;
+    ui.held = 0;
+    ui.lockpg = ui.trickpg = ui.chordmode = 0;
+    list_open(SM_X);
+}
 static void page_button(int b)
 {
     if (mod_sel() && (b == B_SEQ || b == B_EDIT)) {   /* the MOD track: its one page (no sound to edit); leaving it
@@ -2908,6 +2935,10 @@ static void page_button(int b)
     for (uint32_t i = 0; i < NPAGE_BTN; i++)
         if (PAGE_BTN[i].btn == b) {
             const int on = page_group(ui.page) == (int)i, at = grp_index(ui.page);
+            if (on && at >= group_n((int)i) - 1 && grp_extras((int)i)) {   /* past the last: its extras, a list */
+                extras_open((int)i);
+                return;
+            }
             ui.alg_from = 0;                         /* (P_NOFX, if it comes, by hand: ALGORITHM stays on it) */
             /* its first page; on one of its pages, the next, round (MiniTraxFM 0.6: SELECT's turns are the page's own) */
             ui.page = (uint8_t)grp_page((int)i, on && at >= 0 ? (at + 1) % group_n((int)i) : 0);
@@ -2915,6 +2946,7 @@ static void page_button(int b)
                 ui.mix_pg = 0;
             if (ui.page == P_FXS)
                 ui.fxs_pg = 0;
+            ui.fx_x = 0;
             if (ui.page == P_TRACK)
                 ui.trk_pg = 1;
             if (ui.page == P_PROJ)
@@ -2925,6 +2957,8 @@ static void page_button(int b)
             ui.trickpg = 0;
             ui.lockpg = 0;
             ui.chordmode = 0;
+            if (ui.page == P_SETUP)
+                list_open(SM_SETTINGS);
             return;
         }
 }
@@ -2951,9 +2985,23 @@ static void button_down(int b)
 }
 static void button_up(int b)
 {
-    if (lst.open && b == PAGE_BTN[page_group(ui.page)].btn && b != B_HOME) {
-        ui.ask = 0;
+    if (lst.open && !ui.ask && !LIST_FILES && b == PAGE_BTN[page_group(ui.page)].btn) {   /* its own button: out of a submenu; from the extras round to the
+                                                      * first page, from Global on to MIDI tracks */
+        const int g = page_group(ui.page);
+        if (lst.bt || (lst.sub && lst.sub != SM_X && lst.sub != SM_SETTINGS)) {
+            list_back();
+            return;
+        }
+        const int x = lst.sub == SM_X, top = !lst.sub;
         lst.open = 0;
+        if (top)
+            return;
+        if (x) {
+            ui.page = P_VOICES;                      /* (none of its pages: its first) */
+            if (g == G_GLO)
+                return;
+        }
+        page_button(b);
         return;
     }
     if (b != B_HOME && b != B_SEL && b != B_SAVE && b != B_REC && b != B_PLAY && b != B_OCTDN && b != B_OCTUP) {
@@ -2979,8 +3027,8 @@ static void button_up(int b)
             break;
         else if (ui.page == P_MOD && ui.held)    /* the MOD page, steps held: their values gone */
             mod_clear_held();
-        else
-            list_open();
+        else if (step_held() || ui.page == P_MOD || sl_page())   /* (SEL is Shift: no menu, but a held step's) */
+            list_open(SM_TOP);
         break;
     case B_HOME:
         if (ui.ask)
@@ -2989,10 +3037,12 @@ static void button_up(int b)
         else if (cfb.on)
             fb_back();
 #endif
-        else if (lst.open)
+        else if (lst.open && !lst.sub)
             list_back();
-        else
+        else {
+            lst.open = 0;
             page_button(B_HOME);
+        }
         break;
     case B_SAVE:
         if (lst.open && lst.bt && !ui.ask && lst.n && lst.row[lst.sel].id == A_BT_DEV) {   /* (a device: connect) */
@@ -3364,7 +3414,8 @@ static int tp_centred(int trk, int p)
 }
 static void master_knob(int k, int32_t e)
 {
-    int m = mst_m(ui.page, k), v = clampi(proj.master[m] + e, 0, master_max(m));
+    const int m = mst_m(ui.page, k), one = m == MS_PUMP_BY || m == MS_PUMP_ACC;
+    int v = clampi(proj.master[m] + (one ? (e > 0 ? 1 : -1) : e), 0, master_max(m));
     if (mfilt_k(m) >= 0)                         /* (the three filters: off in the middle) */
         v = centre_catch(k, proj.master[m], v, MS_FILT_OFF);
     master_to(m, v);
@@ -4239,6 +4290,48 @@ static int smp_there(int v)                      /* a random sample: v if it is 
     const int n = smp_turn(v, 1);
     return n != v ? n : smp_turn(v, -1);
 }
+static int tp_turn(int trk, int p, int k, int32_t e);
+/* LFO 1 and 2 of a Circuit patch: its wave; its rate, the beats (long to short) left of the free ones; how much; what it
+ * moves (a free row of the mod matrix the first time) */
+static void ct_lfo_turn(int t, int k, int32_t e)
+{
+    const int i = ui.page == P_LFO2, d = e > 0 ? 1 : -1;
+    int p, r = ct_lfo_row(t, i);
+    if (k == 0) {
+        p = circuit_par(CT_LFO(i));
+        set_tp(t, p, proj.trk[t].par[p] + d);
+    } else if (k == 1) {
+        const int s = ct_b(t, CT_LFO(i) + 6), was = s ? CT_NSYNC - s : CT_NSYNC + ct_b(t, CT_LFO(i) + 5);
+        const int v = clampi(was + (s ? d : (int)e), 0, CT_NSYNC + 127);
+        set_tp(t, circuit_par(CT_LFO(i) + 6), v < CT_NSYNC ? CT_NSYNC - v : 0);
+        if (v >= CT_NSYNC)
+            set_tp(t, circuit_par(CT_LFO(i) + 5), v - CT_NSYNC);
+        p = circuit_par(CT_LFO(i) + (v < CT_NSYNC ? 6 : 5));
+    } else {
+        if (r < 0) {                                 /* a row nothing uses */
+            for (r = 0; r < 20; r++)
+                if (!ct_b(t, CT_ROW(r)) && !ct_b(t, CT_ROW(r) + 1) && ct_b(t, CT_ROW(r) + 2) == 64 && !ct_macro_row(t, r))
+                    break;
+            if (r == 20) {
+                say_no("NO FREE ROW", "in this patch");
+                return;
+            }
+            set_tp(t, circuit_par(CT_ROW(r)), 7 + 2 * i);
+            set_tp(t, circuit_par(CT_ROW(r) + 3), CT_TO[0]);
+            if (k == 3)
+                return;
+        }
+        p = circuit_par(CT_ROW(r) + k);
+        if (k == 2)
+            set_tp(t, p, centre_catch(k, proj.trk[t].par[p], proj.trk[t].par[p] + (int)e, 64));
+        else {
+            const int at = ct_to_at(proj.trk[t].par[p]);
+            set_tp(t, p, CT_TO[at < 0 ? 0 : clampi(at + d, 0, 8)]);
+        }
+    }
+    if (seq.rec && playing())
+        seq_rec_knob(&seq, t, p, proj.trk[t].par[p]);
+}
 static int tp_turn(int trk, int p, int k, int32_t e)
 {
     const int v = proj.trk[trk].par[p], nv = v + (int)e;
@@ -4279,12 +4372,12 @@ static __attribute__((noinline)) int knob_reset(int k)
     } else if (slot_pg(pg) >= 0 || (pg == P_ENGINE && is_fx(trk))) {   /* a slot's three knobs and its mix */
         uint8_t mp[NTP];
         int st, q, v;
-        const int sp = slot_pg(pg) >= 0 ? pg : fx_pg(trk), j = k == 3 ? SL_MIX : SL_K1 + k;
+        const int sp = slot_pg(pg) >= 0 ? pg : fx_pg(trk), j = slot_j(pg, k);
         const uint8_t *par = slot_vals(sp, mp, &st, &q);
         const int ef = par[TP_SLOT[q][SL_EF]];
         if (j != SL_MIX && tp_info_par(TP_SLOT[q][j], par)->name[0] == '-')
             return 1;                            /* (no such knob) */
-        v = j != SL_MIX ? EFX[ef].def[k] : st < 0 ? project_master_def(MS_CMIX)
+        v = j >= SL_X1 ? EFX[ef].xdef[k] : j != SL_MIX ? EFX[ef].def[k] : st < 0 ? project_master_def(MS_CMIX)
                                          : is_fx(st) ? tp_info_par(TP_LEVEL, par)->def : 127;   /* (100 %, as a
                                                                   * new track's: insert 1 went to 79 %, #112) */
         slot_put(sp, j, v);
@@ -4355,8 +4448,14 @@ static void knob_do(int k, int32_t e)
         sl_knob(k, e);
         return;
     }
+    if (fx_io(ui.page)) {                        /* Settings: what goes into the effect */
+        const int ft = ui.page == P_FX2 ? AUX_FX2 : AUX_FX1, q = fx_io_par(ui.page, k);
+        if (q >= 0)
+            set_tp(ft, q, clampi(proj.trk[ft].par[q] + (int)e, 0, 127));
+        return;
+    }
     if (slot_pg(ui.page) >= 0 || (ui.page == P_ENGINE && is_fx(trk))) {   /* a slot's knobs: its three, its mix */
-        slot_turn(slot_pg(ui.page) >= 0 ? ui.page : fx_pg(trk), k == 3 ? SL_MIX : SL_K1 + k, e);
+        slot_turn(slot_pg(ui.page) >= 0 ? ui.page : fx_pg(trk), slot_j(ui.page, k), e);
         return;
     }
     if (k == 1 && drum_held()) {                 /* a kit's black key held: its length */
@@ -4375,6 +4474,12 @@ static void knob_do(int k, int32_t e)
     case P_GLFO:    glfo_knob(k, e); return;
     case P_VOICES:  return;
     case P_FXS:     fxs_turn(fxs_trk(k), e); return;
+    case P_LFO: case P_LFO2:
+        if (ct_trk(trk)) {
+            ct_lfo_turn(trk, k, e);
+            return;
+        }
+        break;
     default:
         break;
     }
@@ -4501,11 +4606,13 @@ static void presets(int32_t e)
         break;
     case P_FX1: case P_FX2:
         fx_preset(ui.page, d);
+        ui.fx_x = 0;
         break;
     case P_MFX: ui.mfx_x = 0;                    /* fallthrough */
     case P_MASTER2: case P_CHARACTER: case P_INSERT:   /* a slot's effect: the catalog in
                                                   * its groups, the next at its defaults */
         slot_effect(ui.page, 0, d);
+        ui.fx_x = 0;
         break;
     case P_FILTER: case P_KITF:                  /* the filter type (a kit: the key's; Kit filter: the bus on / off) */
         if (!is_aux(trk)) {
@@ -4575,7 +4682,7 @@ static const char *list_sec;                    /* the reader: the section it na
                                                  * another) */
 static int list_key(void)                         /* -1: not kept (a held step's list, a submenu, a Bluetooth list) */
 {
-    if (lst.bt || lst.sub || (steps_page(ui.page) && ui.held && is_seqt(sel_trk())))
+    if (lst.bt || (lst.sub && lst.sub != SM_X && lst.sub != SM_SETTINGS) || (steps_page(ui.page) && ui.held && is_seqt(sel_trk())))
         return -1;
     return page_group(ui.page);
 }
@@ -4627,8 +4734,7 @@ static void list_back(void)
     list_first();
     for (int r = 0; r < lst.n; r++)
         if (bt_was ? lst.row[r].kind == LK_ACTION && lst.row[r].id == (bt_was == 1 ? A_BT_ADEV : A_BT_DEVICE)
-                   : sub_was == SM_LFOT ? lst.row[r].kind == LK_KNOB && lst.row[r].id == (P_LFO << 2 | 3)
-                                        : lst.row[r].kind == LK_MENU && lst.row[r].id == sub_was) {
+                   : lst.row[r].kind == LK_MENU && lst.row[r].id == sub_was) {
             lst.sel = (uint8_t)r;
             break;
         }
@@ -4647,17 +4753,17 @@ static int eg_step(int e, int d)
     i = clampi(i + d, 0, NENGINE - 1);
     return EG_ORDER[i];
 }
-static void list_open(void)
+static void list_open(int sm)
 {
     met_from = 0xFF;
     int a = -1, k;
     lst.open = 1;
     lst.bt = 0;
-    lst.sub = SM_TOP;
+    lst.sub = (uint8_t)sm;
     lst.sel = lst.top = 0;
     list_sec = 0;
     ui.pick_engine = proj.trk[sel_trk()].par[TP_ENGINE] % NENGINE;
-    if (PAGE_BTN[page_group(ui.page)].btn == B_GLO && proj_slot < NPROJ)   /* SAVE TO starts on the slot open */
+    if (page_group(ui.page) == G_HOME && proj_slot < NPROJ)   /* SAVE TO starts on the slot open */
         ui.pick_save = proj_slot;
     list_build();
     if (!lst.n) {
@@ -4974,17 +5080,43 @@ static void list_change_do(int32_t e)
         set_tp(ft, q, proj.trk[ft].par[q] + (int)accel(EN_ALGO, e));
         break;
     }
-    case A_MIDI_OUT:
-        set_tp(sel_trk(), TP_CHAN, (proj.trk[sel_trk()].par[TP_CHAN] & ~1) | (d > 0));
+    case A_WET:                                  /* (its effects alone) */
+        mix_put(sel_trk(), d > 0 ? MIX_WET : MIX_ON);
         break;
+    case A_ONE_SCENE: g_set.rep = (uint8_t)clampi(g_set.rep + d, 0, NONE_SCENE - 1); break;
+    case A_NEXT_PROJ: g_set.next = d > 0; break;
+    case A_PORT_IN:
+        for (int t = 0; t < NTRK; t++)
+            engine_keys_off(t);
+        g_set.port_in = (uint8_t)clampi(g_set.port_in + d, 0, GP_JACK); break;
+    case A_PORT_OUT: g_set.port_out = (uint8_t)clampi(g_set.port_out + d, 0, GP_BT); break;
+    case A_SCALE: case A_KEY: {                  /* the project's: every scene's the same */
+        uint8_t *b = proj.trk[AUX_BRAIN].par;
+        engine_keys_off(sel_trk());
+        if (id == A_KEY)
+            b[TP_E2] = (uint8_t)clampi(b[TP_E2] % 12 + d, 0, 11);
+        else {
+            const int s = clampi((b[TP_E1] ? b[TP_E3] % NBS + 1 : 0) + d, 0, BS_CHROMATIC);
+            b[TP_E1] = s != 0;
+            b[TP_E3] = (uint8_t)(s ? s - 1 : BS_MAJOR);
+        }
+        for (int i = 0; i < NSCENE; i++) {
+            pats.scene[i].brain_key = b[TP_E2];
+            pats.scene[i].brain_scale = b[TP_E3];
+        }
+        apply_brain();
+        mark_dirty();
+        break;
+    }
     case A_KNOTE: {                              /* a kit's first MIDI note (synth.h TP_KNOTE): C1 = 0 stored */
         int t = sel_trk(), o = clampi((int8_t)proj.trk[t].par[TP_KNOTE] + (int)accel(EN_ALGO, e), KNOTE_LO, KNOTE_HI);
         set_tp(t, TP_KNOTE, (uint8_t)(int8_t)o);
         break;
     }
-    case A_MIDI_CH: {                            /* the track's channel, 1..16 (its own: stored as 0) */
-        int t = sel_trk(), v = proj.trk[t].par[TP_CHAN], c = clampi(tp_midi_ch(proj.trk[t].par, t) + d, 0, 15);
-        set_tp(t, TP_CHAN, (v & 1) | (c == t ? 0 : (c + 1) << 1));
+    case A_MIDI_CH: {                            /* the track's channel, in and out: off, 1..16 (the FM-1's: g_set) */
+        const int t = sel_trk();
+        engine_keys_off(t);
+        g_set.in[t] = g_set.out[t] = (uint8_t)clampi((g_set.in[t] ? g_set.in[t] : g_set.out[t]) + d, 0, 16);
         break;
     }
     case A_MIDI_CC: {                            /* a MIDI track's knob's CC, 0..119 ("KNOB 3 CC") */
@@ -6347,11 +6479,6 @@ static void action_run(int a)
             mod_add(mod_pick_tgt(), p);
         break;
     }
-    case A_GO_FX1: case A_GO_FX2:                /* Sends: FX I's or FX II's page, GLO's */
-        lst.open = 0;
-        ui.page = ui.pg_last[G_FX] = (uint8_t)(a == A_GO_FX1 ? P_FX1 : P_FX2);
-        ui.touched = -1;
-        break;
     case A_MOD_LEARN: case A_MOD_TLEARN:          /* the next knob turned by hand: a new lane's target, or the
                                                   * lane picked's */
         ui.mod_learn = a == A_MOD_LEARN ? 1 : 2;
@@ -6566,6 +6693,23 @@ static void action_run(int a)
     }
     lst.open = 0;
 }
+static void list_next(void)                         /* SEL on a setting: its next value, round */
+{
+    char was[sizeof lst.row[0].val], v[sizeof was];
+    const int r = lst.sel;
+    memcpy(was, lst.row[r].val, sizeof was);
+    list_change(1);
+    list_build();
+    if (!s_eq(was, lst.row[r].val))
+        return;
+    for (int i = 0; i < 130; i++) {                  /* (its last: back to the first) */
+        memcpy(v, lst.row[r].val, sizeof v);
+        list_change(-1);
+        list_build();
+        if (s_eq(v, lst.row[r].val))
+            break;
+    }
+}
 static void list_sel(void)
 {
     list_build();
@@ -6589,40 +6733,21 @@ static void list_sel(void)
         list_enter(lst.row[lst.sel].id);
         return;
     }
-    if (lst.row[lst.sel].kind == LK_KNOB && lst.row[lst.sel].id == (P_LFO << 2 | 3) && lfo_aims(proj.trk[sel_trk()].par)) {
-        list_enter(SM_LFOT);                         /* the LFO's TARGET: all of them, on the one in use */
-        for (int r = 0; r < lst.n; r++)
-            if (lst.row[r].val[0] == 'i')
-                lst.sel = (uint8_t)r;
-        list_scroll(1);
-        return;
-    }
-    if (lst.sub == SM_LFOT) {                        /* one picked: the LFO moves it */
-        const uint8_t *par = proj.trk[sel_trk()].par;
-        int m, x, r = -1, nth = 0;
-        for (int i = 0; i < lst.sel; i++)        /* (the row's place among them: two may have one name) */
-            nth += lst.row[i].kind == LK_ACTION;
-        for (int i = 0; i < NLFO_TARGET; i++)
-            if (lfo_target_at(par, i, &m, &x) && !nth--) {
-                r = i;
-                break;
-            }
-        if (r >= 0)
-            lfo_put(sel_trk(), is_midi(sel_trk()) ? par[TP_LDEST] : m | (par[TP_LDEST] & LD_FREE), x);
-        list_back();
-        return;
-    }
     if (lst.row[lst.sel].kind == LK_KNOB || (lst.row[lst.sel].kind == LK_PICK && pick_sets(lst.row[lst.sel].id))) {
-        if (lst.sub)                                 /* (in a submenu: SEL goes back up, as HOME) */
-            list_back();
-        else
-            lst.open = 0;                            /* (a setting or a knob: ALGORITHM changed it; SEL is back) */
+        list_next();
         return;
     }
     if (lst.row[lst.sel].kind == LK_ACTION && list_key() < 0 && !lst.bt && lst.row[lst.sel].id != A_REMOVE_NOTE)
         held_act = lst.row[lst.sel].id;
-    if (lst.row[lst.sel].kind == LK_ACTION || lst.row[lst.sel].kind == LK_PICK)
+    if (lst.row[lst.sel].kind == LK_ACTION || lst.row[lst.sel].kind == LK_PICK) {
+        const int sub = lst.sub, pg = ui.page;
         action_run(lst.row[lst.sel].id);
+        if (sub && !lst.open && !ui.ask && ui.page == pg) {   /* (a button's extras stay: COPY, then PASTE) */
+            lst.open = 1;
+            lst.bt = 0;                              /* (a device picked: back on BLUETOOTH's own) */
+            lst.sub = (uint8_t)sub;
+        }
+    }
 }
 
 /* ------------------------------------------------------------- input --- */
@@ -6859,6 +6984,18 @@ static uint32_t kit_held_keys(uint32_t off)
             m |= 1u << WHITE_K[i];
     return m;
 }
+static void kit_leds(int trk, uint32_t *k, uint32_t *dim)   /* a kit's keys: the glow, dark when muted; a flash as each plays; the one
+                                                      * shown lit, dark for its flash */
+{
+    const int slot = kit_slot(trk);
+    for (int i = 0; i < NDRUM; i++) {
+        const int hit = playing() && pad_hit(i);
+        if (i == ui.dsound % NDRUM ? !hit : hit)
+            *k |= 1u << BLACK_K[i];
+        else if (!hit && !(slot >= 0 && slot < NKITM && seq.kmute[slot] >> i & 1u) && !(mix_keys(trk) >> i & 1))
+            *dim |= 1u << BLACK_K[i];
+    }
+}
 static void leds(void)
 {
     uint32_t b = 0, k = 0, dim = 0, mid = 0, i;
@@ -6887,14 +7024,8 @@ static void leds(void)
                 if (playing() && s == ph)
                     k |= 1u << WHITE_K[i];
             }
-            for (i = 0; is_drum(trk) && i < NDRUM; i++) {   /* a kit's keys: the glow, dark when muted; a flash as each
-                                                      * plays; the one shown lit, dark for its flash */
-                const int slot = kit_slot(trk), hit = playing() && pad_hit((int)i);
-                if (i == ui.dsound % NDRUM ? !hit : hit)
-                    k |= 1u << BLACK_K[i];
-                else if (!hit && !(slot >= 0 && slot < NKITM && seq.kmute[slot] >> i & 1u) && !(mix_keys(trk) >> i & 1))
-                    dim |= 1u << BLACK_K[i];
-            }
+            if (is_drum(trk))
+                kit_leds(trk, &k, &dim);
             k |= ui.keys;
         } else if (ui.page == P_MOD) {           /* the MOD page: the steps the lane picked has a value on, the playhead */
             const int l = mod_lane_now(), pt = mod_pat_now(), len = md_len(&pats.mod[pt]);
@@ -6988,7 +7119,9 @@ static void leds(void)
                 if (soon >= 0 && soon / 16 == ui.scene_pg && beat_on())
                     k |= 1u << WHITE_K[soon % 16];   /* the scene that comes blinks on the beat */
             }
-            for (i = 0; i < NTRK && !mixk; i++)               /* a track's black key: off muted, full the selected, mid the rest */
+            if (kit_blacks(ui.page))
+                kit_leds(trk, &k, &dim);
+            else for (i = 0; i < NTRK && !mixk; i++)          /* a track's black key: off muted, full the selected, mid the rest */
                 if (kit_slot((int)i) >= 0 && part_dark((int)i, seq.kmute[kit_slot((int)i)]))
                     continue;
                 else if (!perf_muted((int)i)) {
@@ -7840,7 +7973,7 @@ void ui_init(void)
 #define KEEP_QUIET 90u                           /* blocks of quiet (256 samples: about 0.5 s) */
 static void settings_keep(void)
 {
-    if (playing() || seq.rec || seq.rec_wait || ui.ask || ui.sv || lst.open || ui.btn || ui.keys ||
+    if (playing() || seq.rec || seq.rec_wait || ui.ask || ui.sv || (lst.open && (page_group(ui.page) != G_GLO || lst.bt)) || ui.btn || ui.keys ||
         plat_ms() - ui.act_t < KEEP_MS || eng_voices || eng_quiet < KEEP_QUIET || !project_device_changed())
         return;
 #if LOOM_CARD

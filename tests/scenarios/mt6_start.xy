@@ -3,7 +3,7 @@ wait 300
 expect page Scenes
 tap SEQ
 wait 50
-expect page Notes
+expect page Steps
 reboot
 wait 400
 expect page Scenes

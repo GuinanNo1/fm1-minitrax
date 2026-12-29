@@ -13,7 +13,7 @@ expect fxroom1 1
 expect fxroom2 1
 spin ALGO 1
 expect trk 2
-goto Reverb_send
+goto Sends
 goto Insert_1
 expect page Insert_1
 # PRESETS stops at the catalog's ends (no wrapping round): from off, down, it stays off; from the reverb (the last,
@@ -34,41 +34,20 @@ turn PRESET 1
 expect par2.ctype 17
 wait 50
 expect room2.1 1
-# the SEL list: the delay dimmed, "no memory"; SEL refuses it (the list stays, rumble kept)
-tap SEL
-expect listopen 1
-rowval delay = no memory
-rowval rumble = in use
-row delay
-listen
-tap SEL
-said no memory
-expect listopen 1
-expect par2.ctype 17
-tap HOME
 # track 4's plate (12) beside it: 8 left, the reverb too dimmed on track 2 (its rumble's 2 blocks not beside them)
 param 4 ctype 18
 param 4 cmix 100
 wait 100
 expect room4.1 1
-tap SEL
-rowval reverb = no memory
-rowval delay = no memory
-wait 2000
-shot pool_list_full.png
-tap HOME
 param 4 ctype 0
 wait 100
 # FX I's delay off: its 24 blocks free, the delay offered on the track
 param 11 ctype 0
 wait 100
-goto Reverb_send
+goto Sends
 goto Insert_1
 expect page Insert_1
-tap SEL
-row delay
-tap SEL
-expect listopen 0
+param 2 ctype 16
 expect par2.ctype 16
 wait 100
 expect room2.1 1
@@ -85,7 +64,7 @@ expect par3.itype 16
 expect room3.2 0
 spin ALGO 1
 expect trk 3
-goto Reverb_send
+goto Sends
 goto Insert_2
 expect page Insert_2
 wait 40
@@ -114,10 +93,10 @@ expect room2.1 1
 expect fxroom1 0
 projsave 1
 projsave 2
-goto Mixer
-tap SEL
-row PROJ 1
-tap SEL
+goto Projects
+press SEL
+tapkey w0
+release SEL
 wait 200
 expect projslot 1
 expect par2.ctype 16

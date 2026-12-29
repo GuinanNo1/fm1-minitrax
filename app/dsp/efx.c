@@ -2196,6 +2196,8 @@ static __attribute__((noinline)) void big_run(int ef, efx_ins_t *st, int16_t *me
     const uint8_t k[4] = {(uint8_t)kn[0], dl ? xt[0] : (uint8_t)kn[1], (uint8_t)kn[dl ? 1 : 2], dl ? (uint8_t)kn[2] : xt[1]};
     const float mx = (float)mix * (1.0f / 127.0f), mu = mix_up(mx), wu = dl ? DL_WET : RVI_WET;
     float shm = 0.0f;
+    if (dl && dlen <= 0)                         /* (no line: dry) */
+        return;
     if (!hold) {
         efx_nums(g->pt, &shm, ef, mode, k, bpm, dl ? xt[2] : 0, dl ? xt[3] : 0);
         if (dl)

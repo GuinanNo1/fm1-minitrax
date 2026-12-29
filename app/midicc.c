@@ -290,7 +290,7 @@ static void cc_out(int st, int d1, int d2)   /* a channel message out over USB (
 {
     cc_out_last = (uint32_t)st << 16 | (uint32_t)d1 << 8 | (uint32_t)d2;
     cc_out_n++;
-    plat_midi_send((uint32_t)st >> 4 | (uint32_t)st << 8 | (uint32_t)d1 << 16 | (uint32_t)d2 << 24, TO_USB | TO_BLE);
+    plat_midi_send((uint32_t)st >> 4 | (uint32_t)st << 8 | (uint32_t)d1 << 16 | (uint32_t)d2 << 24, midi_out_to());
 }
 static void cc_send(int st, int d1, int d2)  /* a CC out, with CC OUT on (st: 0xB0 | channel) */
 {
@@ -325,9 +325,9 @@ static void cc_out_param(int t, int p)        /* set_tp: a track's parameter cha
 {
     int cc = cc_hand ? cc_of(t, p) : -1, ch;
     const tp_info_t *in;
-    if (cc < 0 || (t < NTRK && !(proj.trk[t].par[TP_CHAN] & 1u)))
+    if (cc < 0 || (t < NTRK && !g_set.out[t]))
         return;
-    ch = t < NTRK ? tp_midi_ch(proj.trk[t].par, t) : t == AUX_FX1 ? CH_FX1 : CH_FX2;
+    ch = t < NTRK ? mt_ch_out(t) : t == AUX_FX1 ? CH_FX1 : CH_FX2;
     in = tp_info_par(p, proj.trk[t].par);
     cc_send(0xB0 | ch, cc, is_aux(t) ? proj.trk[t].par[p]
                                      : in->hi > 127 ? (proj.trk[t].par[p] > 127 ? 127 : proj.trk[t].par[p])
@@ -352,8 +352,8 @@ static void cc_out_mutes(void)
         d = 0;
     cc_mute_sent = m;
     for (int t = 0; t < NTRK && d; t++)
-        if ((d >> t & 1u) && (proj.trk[t].par[TP_CHAN] & 1u))
-            cc_send(0xB0 | tp_midi_ch(proj.trk[t].par, t), 9, (m >> t & 1u) ? 127 : 0);
+        if ((d >> t & 1u) && g_set.out[t])
+            cc_send(0xB0 | mt_ch_out(t), 9, (m >> t & 1u) ? 127 : 0);
 }
 static void cc_out_scene(int n)               /* ui_frame: the scene playing changed */
 {

@@ -1,0 +1,81 @@
+# MiniTraxFM 0.9: GLO, MIDI tracks: each track's channel in, channel out (off left of 1) and whether the FM-1 sounds it; the
+# ports; kept by the FM-1, not the project
+wait 300
+goto MIDI_tracks
+wait 60
+turn K1 4
+wait 60
+# SYN1 in on 5 (as DRUM1 is: both take it), out still 1
+midi 94 3C 64
+wait 60
+expect voices >0
+midi 84 3C 00
+wait 2500
+# (channel 1 is no track's now: the track picked plays it, OTHER CHANNELS; not one whose channel in is off)
+midi 90 3C 64
+wait 60
+expect voices 1
+midi 80 3C 00
+wait 2500
+turn K1 -9
+midi 90 3C 64
+wait 60
+expect voices 0
+midi 80 3C 00
+turn K1 1
+wait 60
+# out: channel 7, then off
+turn K2 6
+notes 1 1 1 2 100 C3
+out
+tap PLAY
+wait 300
+tap PLAY
+wait 60
+expect_out USB 96 30 64
+turn K2 -20
+out
+tap PLAY
+wait 300
+tap PLAY
+wait 60
+expect_no_out USB 91 30 64
+expect_no_out USB 90 30 64
+expect_no_out USB 96 30 64
+turn K2 3
+# a key held as its channel in moves is let go
+midi 90 3C 64
+wait 60
+expect voices 1
+turn K1 1
+wait 2500
+expect voices 0
+turn K1 -1
+# the ports: in from Bluetooth alone, then all; out to USB alone
+sub MIDI
+row MIDI IN
+turn ALGO 2
+rowval MIDI IN = Bluetooth
+midi 90 3C 64
+wait 60
+expect voices 0
+midi 80 3C 00
+turn ALGO -2
+midi 90 3C 64
+wait 60
+expect voices 1
+midi 80 3C 00
+row MIDI OUT
+turn ALGO 1
+rowval MIDI OUT = USB
+goto MIDI_tracks
+turn SELECT 1
+turn K3 -1
+wait 6000
+reboot
+wait 400
+sub MIDI
+rowval MIDI OUT = USB
+goto MIDI_tracks
+wait 60
+shot mt9_midi_kept.png

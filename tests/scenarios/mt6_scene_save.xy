@@ -1,7 +1,7 @@
 # MiniTraxFM 0.8: SAVE held + a scene's key asks about that scene, before or after SAVE's own question comes; a new press of
 # SAVE replaces it, OCT- deletes it and takes it out of the chain, anything else goes back; SEL + REC undoes
 wait 200
-goto Notes
+goto Steps
 mtclear
 mtstep 1 1 1 4 100 0 60
 mtstep 1 2 1 4 100 0 62
