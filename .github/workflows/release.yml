@@ -22,22 +22,38 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          sparse-checkout: docs/releases
       - name: Prepare a draft without replacing a public release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          TITLE: MiniTraxFM
         run: |
           set -euo pipefail
           if [[ "$GITHUB_REF" != refs/tags/* ]]; then exit 0; fi
           version=${GITHUB_REF_NAME#v}
+          # (the versions base/tools/build.py --release takes)
           [[ "$version" =~ ^[0-9]{1,2}\.[0-9]{1,2}(\.[0-9]{1,2})?(-[A-Za-z0-9]+)?$ ]]
           flags=(--prerelease=false)
           if [[ "$version" == *-* ]]; then flags=(--prerelease --latest=false); fi
+          # the release's notes: docs/releases/TAG.md when there is one (its warnings), else from the commits
+          notes=(--generate-notes)
+          if [[ -f "docs/releases/$GITHUB_REF_NAME.md" ]]; then notes=(--notes-file "docs/releases/$GITHUB_REF_NAME.md"); fi
           if draft=$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft); then
-            [[ "$draft" == true ]] || { echo 'Refusing to rebuild a public release'; exit 1; }
+            if [[ "$draft" != true ]]; then
+              # a release published on GitHub's page to make the tag, with no package yet, is not built: back to a
+              # draft, with the notes, until it is; one with a package is never rebuilt
+              fwsc=$(gh release view "$GITHUB_REF_NAME" --json assets --jq '[.assets[].name | select(endswith(".fwsc"))] | length')
+              [[ "$fwsc" == 0 ]] || { echo 'Refusing to rebuild a public release'; exit 1; }
+              edit=(--draft=true --title "$TITLE $version")
+              if [[ -f "docs/releases/$GITHUB_REF_NAME.md" ]]; then edit+=(--notes-file "docs/releases/$GITHUB_REF_NAME.md"); fi
+              gh release edit "$GITHUB_REF_NAME" "${edit[@]}" "${flags[@]}"
+            fi
           else
             gh release create "$GITHUB_REF_NAME" --verify-tag --draft \
-              --title "MiniTraxFM $version" --generate-notes "${flags[@]}"
+              --title "$TITLE $version" "${notes[@]}" "${flags[@]}"
           fi
 
   firmware:
@@ -85,11 +101,7 @@ jobs:
         mkdir -p build/release-assets
         if [[ "$GITHUB_REF" == refs/tags/* ]]; then
           version=${GITHUB_REF_NAME#v}
-          # the card build first (an FM-1 with an m-card: docs/card/STREAMING.md); it leaves firmware.json as it was
-          ./build.sh --card --release "$version"
-          sh base/tests/boot_pack_test.sh "$PWD/app/build"
-          cp "app/build/minitrax-sd-$version.fwsc" "app/build/minitrax-sd-$version-res.bin" build/release-assets/
-          cp app/build/minitrax-sd.bin "build/release-assets/minitrax-sd-$version-app.bin"
+          # (no card build in a release until it has been tested on an FM-1: size.yml makes it)
           ./build.sh --release "$version"
           sh base/tests/boot_pack_test.sh "$PWD/app/build"
           cp "app/build/minitrax-$version.fwsc" build/release-assets/
