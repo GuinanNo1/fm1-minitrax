@@ -1,9 +1,12 @@
 {
-  "what": "A pocket groovebox inspired by the OP-XY: eight tracks on nine synths, three sample engines, a drum kit of eleven sounds, or MIDI out. A sequencer of up to 256 steps with tricks and locks, weave, a conductor for chords, throws, scenes and a song, and your own samples from the browser.",
-  "kinds": ["groove"],
-  "play": "https://charlesvestal.github.io/fm1-loom/emu/",
-  "cheat": "https://charlesvestal.github.io/fm1-loom/manual/#cheat-sheet",
-  "image": "docs/img/screen-card.png",
-  "color": "#FF5CAA",
+  "what": "Plays projects converted from Circuit Tracks packs on the FM-1: up to eight at a time, with their scenes, patches and samples. Launch and chain scenes and projects, mix and mute eight tracks, and play master effects from the white keys. Four synth tracks and four sample tracks. Built on LOOM-8.",
+  "author": "Guinan",
+  "kinds": [
+    "groove"
+  ],
+  "play": "https://guinanno1.github.io/fm1-minitrax/emu/",
+  "cheat": "https://guinanno1.github.io/fm1-minitrax/guide/",
+  "image": "docs/img/hub-card.png",
+  "color": "#00D1FF",
   "sounds": "licensed: the 909 renders of 9W9 by athousanddetails (by permission), ER-99's samples by Matthew Cieplak (GPL-3.0), the Versilian Studios Chamber Orchestra 2 CE and a singing bowl by hollandm on Freesound (CC0); the breaks are free loops by u/FCTRYBEATS"
 }
