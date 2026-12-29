@@ -82,6 +82,9 @@ wait 1700
 shot drumlen_play.png
 tap PLAY
 wait 200
+press SAVE
+wait 1000
+release SAVE
 tap SAVE
 wait 600
 projpick 1

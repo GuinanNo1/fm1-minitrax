@@ -7,13 +7,19 @@ expect page Scenes
 spin K1 21
 wait 40
 expect tempo 140
+press SAVE
+wait 1000
+release SAVE
 tap SAVE
 wait 100
 expect dirty 0
 backup out:loom.bkp
-spin K1 -40
+spin K1 -41
 wait 40
 expect tempo 100
+press SAVE
+wait 1000
+release SAVE
 tap SAVE
 wait 100
 reboot

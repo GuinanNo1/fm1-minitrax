@@ -7,6 +7,9 @@ spin K1 10
 wait 50
 expect tempo 130
 expect dirty 1
+press SAVE
+wait 1000
+release SAVE
 tap SAVE
 expect dirty 0
 wait 40

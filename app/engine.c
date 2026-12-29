@@ -311,8 +311,26 @@ int engine_key_heard(int note)
     return cq_r == cq_w && seq.kq_r == seq.kq_w ? note : -1;
 }
 void engine_keys_off(int trk) { cq_put(C_KEYS_OFF, (uint32_t)trk, 0, 0); }
+/* a Master FX held on a white key plays in the master's slot in place of the project's own (engine_mfx: its nine values,
+ * synth.h SL_*; none: the project's again): meanwhile what sets the project's slot is only noted in proj */
+static uint8_t mfx_over;
+static const uint8_t MFX_MS[SL_N] = {MS_CTYPE, MS_CAMT, MS_CTONE, MS_CK3, MS_CMIX, MS_CX1, MS_CX2, MS_CX3, MS_CX4};
+void engine_mfx(const uint8_t *s, const uint8_t *own)
+{
+    mfx_over = s != 0;
+    if (!s) {
+        for (int j = 0; j < SL_N; j++)
+            cq_put(C_MASTER, MFX_MS[j], 0, own[MFX_MS[j]]);
+        return;
+    }
+    for (int j = 0; j < SL_N; j++)
+        cq_put(C_MASTER, MFX_MS[j], 0, s[j]);
+}
 void engine_master(int p, int val)
 {
+    for (int j = 0; mfx_over && j < SL_N; j++)
+        if (MFX_MS[j] == p)
+            return;
     if (p >= 0 && p < NMS)
         cq_put(C_MASTER, (uint32_t)p, 0, (uint32_t)val);
 }
@@ -2603,6 +2621,7 @@ void engine_init(patterns_t *P, uint8_t (*par)[NTP])
 
 /* the pages: the send's memory holds its effect */
 int engine_fx_room(int slot) { return fx_room(FXS(slot & 1)); }
+int engine_master_effect(void) { return master_effect(MST); }
 int engine_master_room(void) { return master_room(MST); }
 /* the pages: need blocks would find room in a slot (its own memory counted free) as the allocator would place them
  * now: the others where they are, those waiting ahead of it (FX I, FX II, Master FX, the tracks' slots in order) each

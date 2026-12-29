@@ -729,6 +729,9 @@ lanefill 0
 cuts 3 move 1 1000
 expect cut 3 1 250
 expect sel 6
+press SAVE
+wait 1000
+release SAVE
 tap SAVE
 wait 60
 expect dirty 0

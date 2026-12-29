@@ -130,6 +130,9 @@ expect par2.51 1
 expect par8.51 1
 expect sendnotes 1
 expect dirty 1
+press SAVE
+wait 1000
+release SAVE
 tap SAVE
 wait 40
 expect ask 1

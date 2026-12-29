@@ -152,7 +152,11 @@ expect modcut 120
 expect modticks 0
 knob 3 ldest filter
 # kept over a restart (saved with the project), and on again
-wait 5000
+press SAVE
+wait 1000
+release SAVE
+tap SAVE
+wait 100
 expect dirty 0
 reboot
 wait 400

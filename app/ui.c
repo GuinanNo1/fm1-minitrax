@@ -113,15 +113,12 @@ static void mark_dirty(void)
     ui.act_t = plat_ms();
 }
 #if FM1B_USB_HOST
-static int save_project(int slot);
 /* USB PORT, CARD changed: saved at once, stopped (the port changes now, and the FM-1 is often turned off or its cable
- * swapped next: the autosave's 3 s after the list closes lost it, 2026-12-12). AUTOSAVE off: with the user's own SAVE */
+ * swapped next: the autosave's 3 s after the list closes lost it, 2026-12-12) */
 static void port_saved(void)
 {
-    mark_dirty();
-    if (seq.playing || (proj.rsv[2] & AUTOSAVE_OFF) || proj_slot >= NPROJ)
-        return;
-    save_project(proj_slot);
+    if (!seq.playing)
+        project_device_keep();
 }
 #endif
 int ui_dirty(void) { return ui.dirty; }
@@ -2520,11 +2517,6 @@ static void key_down(int k)
             ask_end(0);
         return;
     }
-    if (ui.btn >> B_SAVE & 1u) {
-        ui.kmode[k] = KM_SAVE;
-        ui.knote[k] = (uint8_t)(w < 0 ? 255 : w);
-        return;
-    }
     if (ui.btn >> B_ARP & 1u) {                  /* ARP held: Mix's keys from any page, the page and the track kept (#71);
                                                   * the others nothing: no sound, no step */
         mix_key(k, b, w);
@@ -2537,11 +2529,18 @@ static void key_down(int k)
     if (home_held()) {                           /* SEL held: a scene or a project at once; on the Mixer, a black key solos */
         if (p == P_MIX && b >= 0)
             mix_key(k, b, w);
-        else if (w >= 0)
+        else if (p == P_MFX && w >= 0) {
+            ui.btn_used |= 1u << B_SEL;
+            mfx_key(k, w, 1);
+        } else if (w >= 0)
             perf_now_key(k, w);
         return;
     }
-    if (p == P_PROJ) {
+    if (p == P_MFX && w >= 0) {
+        mfx_key(k, w, 0);
+        return;
+    }
+    if (p == P_PROJ || p == P_MFX) {
         proj_key(k, w, b);
         return;
     }
@@ -2734,14 +2733,14 @@ static int key_plays(int k, int *tr, int *nt)
 {
     int trk = sel_trk(), w = ordinal(WHITE_K, 16, k), b = ordinal(BLACK_K, 11, k), p = ui.page;
     const int recording = (ui.btn >> B_SEQ & 1u) || ui.rec_armed || seq.rec || seq.rec_wait;
-    if (ui.ask || (ui.btn & (1u << B_SAVE | 1u << B_ARP)))   /* (ARP held: Mix's mutes, silent) */
+    if (ui.ask || ui.sv == SV_ASK || (ui.btn & (1u << B_SAVE | 1u << B_ARP)))   /* (ARP held: Mix's mutes, silent) */
         return 0;
     if (!lst.open) {
         if (home_held())
             return 0;
         if (p == P_GLFO && ((w >= 0 && w < NDRUM + 1) || (b >= 0 && b < NTRK)))
             return 0;
-        if (keys_scenes(p) || p == P_PROJ || p == P_SONG || p == P_PATS || p == P_MOD)
+        if (keys_scenes(p) || p == P_PROJ || p == P_MFX || p == P_SONG || p == P_PATS || p == P_MOD)
             return 0;
         if (steps_page(p) && is_seqt(trk) && free_keys()) {
             /* (free play: keyboard_down's) */
@@ -2775,6 +2774,7 @@ static void key_up(int k)
     int trk = sel_trk(), m = ui.kmode[k];
     ui.kmode[k] = KM_NONE;
     switch (m) {
+    case KM_MFX: mfx_key_up(ui.knote[k]); break;
     case KM_MUTE: {                               /* a kit track's black key on Arrange: its mute, if no sound was */
         int b = ui.knote[k] & 0x7F;
         if (!(ui.knote[k] & 0x80) && b < NSEQT && is_drum(b))
@@ -2984,10 +2984,7 @@ static void button_up(int b)
             list_sel();
             break;
         }
-        if (proj_slot >= NPROJ)                  /* no slot yet: the one SAVE TO shows (asked if it holds another) */
-            act_save_slot(ui.pick_save % NPROJ);
-        else if (save_project(proj_slot) == 0)
-            say_b(S_SAVED);
+        sv_tap();                                /* (held, it asks: holds) */
         break;
     case B_OCTDN: case B_OCTUP: {
         int d = b == B_OCTUP ? 1 : -1;
@@ -3052,7 +3049,10 @@ static void holds(void)
     for (int b = 0; b < NB; b++)
         if (ui.btn == 1u << b && !ui.keys && b != B_SEL && !(ui.btn_used >> b & 1u) &&
             now - ui.btn_t[b] >= CARD_MS) {
-            ui.card = (uint8_t)(b + 1);
+            if (b != B_SAVE)
+                ui.card = (uint8_t)(b + 1);
+            else if (!ui.ask)
+                sv_ask();
             ui.btn_used |= 1u << b;
         }
     if (home_held() && now - ui.btn_t[B_SEL] >= CARD_MS)   /* (the shift key held long: its release opens no list) */
@@ -3358,7 +3358,9 @@ static void master_knob(int k, int32_t e)
 static void slot_put(int pg, int j, int v)
 {
     int trk, q = slot_page(pg, &trk);
-    if (trk < 0)
+    if (pg == P_MFX)
+        mfx_put(j, v);
+    else if (trk < 0)
         master_to(MS_SLOT[j], v);
     else
         set_tp(trk, TP_SLOT[q][j], v);
@@ -4485,6 +4487,7 @@ static void presets(int32_t e)
     case P_FX1: case P_FX2:
         fx_preset(ui.page, d);
         break;
+    case P_MFX: ui.mfx_x = 0;                    /* fallthrough */
     case P_MASTER2: case P_CHARACTER: case P_INSERT:   /* a slot's effect: the catalog in
                                                   * its groups, the next at its defaults */
         slot_effect(ui.page, 0, d);
@@ -4754,8 +4757,6 @@ static void list_change_do(int32_t e)
             else
                 proj.rsv[b->rsv] &= (uint8_t)~b->bit;
             mark_dirty();
-            if (id == A_AUTOSAVE && !playing() && proj_slot < NPROJ)
-                save_project(proj_slot);
             return;
         }
     {   /* simple uint8_t wrap/clamp pickers (flags: bit 0 = wrap, bit 1 = mark_dirty, bit 2 = mod n first) */
@@ -5755,7 +5756,17 @@ static int save_project(int slot)
         return rc;
     }
     proj_slot = (uint8_t)slot;
+    if (ui.mfx_dirty) {                          /* (the pack's Master FX with it) */
+        if (mfx_save()) {
+            say_not_saved();
+            return -1;
+        }
+        ui.mfx_dirty = 0;
+    }
+    if (!playing() && project_device_changed())
+        project_device_keep();                   /* (this slot opens at power-on) */
     ui.dirty = 0;
+    pj.seen = 0;
     return 0;
 }
 static void do_save_slot(void)
@@ -5774,7 +5785,7 @@ static void act_save_slot(int slot)
         return;
     }
     ui.ask_arg = (uint8_t)slot;
-    if (project_exists(slot) && slot != proj_slot)
+    if (project_exists(slot))
         ask_num(S_REPLACE_PROJECT, slot + 1, do_save_slot);
     else
         do_save_slot();
@@ -5848,8 +5859,13 @@ static void do_load_proj(void)
         project_device_put();
         s_num(t, "slot ", (uint32_t)slot + 1u);
         say_bs(S_LOADED, t);
-        if (!pj_live)                            /* (not on the way from one project to the next: a flash write is heard) */
-            project_touch(slot);                 /* (the slot loaded last opens at power-on) */
+#if LOOM_CARD                                    /* (standard: the slot open last is with the FM-1's own settings) */
+        project_touch(slot);
+#endif
+        proj_slot = (uint8_t)slot;
+        if (!pj_live && project_device_changed())    /* (not on the way from one project to the next: a flash write is
+                                                  * heard; settings_keep, later) */
+            project_device_keep();
     }
     if (proj_slot < NPROJ)                       /* (an older format's project: project_load left no slot) */
         proj_slot = (uint8_t)slot;
@@ -5858,7 +5874,7 @@ static void do_load_proj(void)
     lcard_project(slot);                          /* (its card samples' starts into the flash, the others' freed) */
     prep_on = 1;
 #endif
-    ui.dirty = 0;
+    ui.dirty = ui.mfx_dirty;
 }
 #if FM1B_MAPPS
 /* RECORD SAMPLE: the Sampler (app/sampler: m-apps' apps/sampler, a pre-release that m-apps' own takes the place of) opened for
@@ -6573,22 +6589,7 @@ static void list_sel(void)
 }
 
 /* ------------------------------------------------------------- input --- */
-static void save_key(int k)
-{
-    int w = ui.knote[k];
-    if (w > 15)
-        return;
-    if (ui.page >= P_ENGINE && ui.page <= P_LFO2 && !is_aux(sel_trk())) {
-        act_save_preset(w);
-        return;
-    }
-    if (w >= NPROJ) {
-        say_no_bb(S_THREE_PROJECTS, S_USE_KEYS_1_TO_3);   /* (the card build: 16, a key each) */
-        return;
-    }
-    act_save_slot(w);
-}
-static void input(void)
+static void input_do(void)
 {
     uint32_t btn = plat_buttons(), keys = tk_keys, ch, i;   /* (the keys as the tick saw them: app_tick) */
     int32_t e, ev[NE];
@@ -6607,6 +6608,16 @@ static void input(void)
             ui.btn_used |= btn & ~m;
             ui.btn_used &= ~m;
             ui.btn_t[i] = plat_ms();
+            if (ui.sv) {                         /* SAVE?: SAVE again saves, any other goes back */
+                const int asked = ui.sv == SV_ASK;
+                ui.sv = SV_NO;
+                if (asked) {
+                    if (i == B_SAVE)
+                        sv_yes();
+                    ui.btn_used |= m;
+                    continue;
+                }
+            }
             if (i == B_HOME && ui.ask) {
                 ask_end(0);
                 ui.btn_used |= m;
@@ -6698,23 +6709,26 @@ static void input(void)
     for (i = 0; i < NKEYS; i++)
         if (ch >> i & 1u) {
             if (keys >> i & 1u) {
+                const int asked = ui.sv == SV_ASK;
                 ui.card = 0;
+                ui.sv = SV_NO;
                 ui.btn_used |= btn;
-                key_down((int)i);
+                if (asked)
+                    ui.kmode[i] = KM_IDLE;
+                else
+                    key_down((int)i);
                 tk_settle((int)i);
-            } else {
-                if (ui.kmode[i] == KM_SAVE) {
-                    ui.kmode[i] = KM_NONE;
-                    save_key((int)i);
-                } else
-                    key_up((int)i);
-            }
+            } else
+                key_up((int)i);
         }
     for (i = 0; i < NE; i++)
         if ((ev[i] = plat_enc((int)i)) != 0) {
             sp_in_t = plat_ms();
             ui.card = 0;
             ui.btn_used |= btn;
+            if (ui.sv == SV_ASK)
+                ev[i] = 0;
+            ui.sv = SV_NO;
         }
     if (btn || keys || ch)
         ui.act_t = plat_ms();
@@ -6778,6 +6792,15 @@ static void input(void)
         }
 }
 
+static void input(void)
+{
+    const uint32_t set = project_device_sum();
+    const uint8_t was = ui.dirty;
+    input_do();
+    if (project_device_sum() != set)                 /* (a setting of the FM-1's leaves the project as saved) */
+        ui.dirty = was;
+}
+
 /* ------------------------------------------------------------- lights --- */
 /* a kit with some of its sounds muted, not all (off: their bits): its black key flashes, dark a third of the time */
 static int part_dark(int t, int off)
@@ -6811,6 +6834,8 @@ static void leds(void)
     if (ui.dirty)
         b |= 1u << B_SAVE;
     b |= 1u << PAGE_BTN[page_group(ui.page)].btn;
+    if (mf.latch != MF_NONE)                     /* (a Master FX latched: FX lit, whichever page) */
+        b |= 1u << B_FX;
     if (proj.lights) {
         if ((steps_page(ui.page) || kit_edit_steps()) && is_seqt(trk)) {   /* (a kit's EDIT pages: its steps too) */
             const tpat_t *tp = tpat(trk);
@@ -6882,6 +6907,18 @@ static void leds(void)
                 }
         } else if (mkh >= 0) {                   /* a kit's black key held on Mix: its keys heard */
             k |= kit_held_keys(mix_keys(ui.knote[mkh] & 0x7F)) | 1u << mkh;
+        } else if (ui.page == P_MFX) {           /* Master FX: a key's effect heard full, the one chosen brighter */
+            for (i = 0; i < NMFX; i++) {
+                if (mfx_set[i][SL_EF])
+                    dim |= 1u << WHITE_K[i];
+                if (i == ui.mfx_k)
+                    mid |= 1u << WHITE_K[i];
+                if ((int)i == mfx_on())
+                    k |= 1u << WHITE_K[i];
+            }
+            for (i = 0; i < NTRK; i++)
+                if (!perf_muted((int)i))
+                    mid |= 1u << BLACK_K[i];
         } else if (ui.page == P_PROJ) {          /* the projects on white keys 1-8 */
             const int nx = playing() ? pj_next() : -1;
             for (i = 0; i < NPLACE; i++) {
@@ -7756,23 +7793,21 @@ void ui_init(void)
     lcd_fill(0, 0, 240, 240, K_BG);
 }
 
-/* autosave: a change is saved AUTOSAVE_MS after the last touch, when stopped and silent (a flash write cuts the
- * audio: no voice sounding, the output under -60 dB for about half a second, tails and echoes gone), not recording,
- * nothing asked or typed, and the project has a slot; quietly ("unsaved" goes) */
-#define AUTOSAVE_MS 3000u
-#define AUTOSAVE_QUIET 90u                       /* blocks of quiet (256 samples: about 0.5 s) */
-static void autosave(void)
+/* the projects are never saved by themselves (MiniTraxFM 0.6: SAVE held, then pressed again). The FM-1's own settings and
+ * the slot open are, KEEP_MS after the last touch, when stopped and silent (a flash write cuts the audio: no voice sounding,
+ * the output under -60 dB for about half a second, tails and echoes gone) */
+#define KEEP_MS 3000u
+#define KEEP_QUIET 90u                           /* blocks of quiet (256 samples: about 0.5 s) */
+static void settings_keep(void)
 {
-    if (!ui.dirty || (proj.rsv[2] & AUTOSAVE_OFF) || proj_slot >= NPROJ || playing() || seq.rec || seq.rec_wait || ui.ask || lst.open ||
-        ui.btn || ui.keys || plat_ms() - ui.act_t < AUTOSAVE_MS || eng_voices || eng_quiet < AUTOSAVE_QUIET)
+    if (playing() || seq.rec || seq.rec_wait || ui.ask || ui.sv || lst.open || ui.btn || ui.keys ||
+        plat_ms() - ui.act_t < KEEP_MS || eng_voices || eng_quiet < KEEP_QUIET || !project_device_changed())
         return;
 #if LOOM_CARD
     if (card_streaming())                        /* (the card build: not while a card sample sounds) */
         return;
 #endif
-    if (project_save(proj_slot) == 0)
-        ui.dirty = 0;
-    else
+    if (project_device_keep())
         ui.act_t = plat_ms();                    /* (a failed or held write: try again later) */
 }
 static int ld_frame(void);
@@ -7861,7 +7896,7 @@ void ui_frame(void)
         seq.rec_extend = (uint8_t)(rm == 3);
     }
     ink_follow();
-    autosave();
+    settings_keep();
     mod_take();                                  /* (MOD VIEW: the engine's values for this frame's pictures) */
     draw_header();
     draw_page();

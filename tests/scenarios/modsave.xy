@@ -14,6 +14,9 @@ tap SEQ
 wait 100
 expect trk 14
 expect page Lanes
+press SAVE
+wait 1000
+release SAVE
 tap SAVE
 expect dirty 0
 wait 40

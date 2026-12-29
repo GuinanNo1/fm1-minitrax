@@ -68,7 +68,9 @@ int engine_key_heard(int note);                          /* the note that key's 
                                                           * not played yet: the main loop can be ahead of the render */
 void engine_keys_off(int trk);
 void engine_master(int p, int val);
+void engine_mfx(const uint8_t *s, const uint8_t *own);
 int engine_fx_room(int slot);                            /* the send's memory holds its effect (fx.h fx_room) */
+int engine_master_effect(void);                          /* the effect running there */
 int engine_master_room(void);                            /* the master's slot's memory holds its effect (fx.h) */
 int32_t engine_delay_len(int trk, int q);              /* a delay's line a side in that slot (0 none) */
 int engine_fits(int trk, int q, int need);               /* need blocks would find room in track trk's slot q (an FX

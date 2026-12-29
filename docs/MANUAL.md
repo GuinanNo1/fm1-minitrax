@@ -17,7 +17,7 @@ LOOM-8's own reference, edited for MiniTraxFM.
 - [Playing a converted song](#playing-a-converted-song)
 - [The tracks](#the-tracks)
 - [Cheat sheet](#cheat-sheet)
-- [The pages in 0.6](#the-pages-in-06)
+- [The pages in 0.7](#the-pages-in-07)
 - [Getting around](#getting-around)
 - [Steps](#steps)
 - [Recording](#recording)
@@ -36,7 +36,7 @@ LOOM-8's own reference, edited for MiniTraxFM.
 The [quick start](https://guinanno1.github.io/fm1-minitrax/quickstart/) takes you from a Circuit Tracks pack to a song playing on the FM-1, or in
 the [emulator](https://guinanno1.github.io/fm1-minitrax/emu/) if you have no FM-1 at hand.
 
-## The pages in 0.6
+## The pages in 0.7
 
 This version puts playing first. **Where the rest of this guide says otherwise, this section is right**; the guide is
 brought up to date as the new pages are finished. Press a button for its first page, and again for the next, round.
@@ -46,7 +46,7 @@ brought up to date as the new pages are finished. Press a button for its first p
 | HOME | Scenes, Projects, Scene chain |
 | SEQ | Notes or Steps, Patterns, Pattern, Euclid |
 | EDIT | Track, Track mix, then the sound's own pages |
-| FX | Sends, Reverb, Delay, Insert 1, Insert 2, Master FX |
+| FX | Master FX, Sends, Reverb, Delay, Insert 1, Insert 2 |
 | LFO | LFO, LFO 2, Shared LFO |
 | ENV | Amp env, Filter env, Filter |
 | ARP | Mixer, Master filter, Master out |
@@ -64,7 +64,12 @@ brought up to date as the new pages are finished. Press a button for its first p
 - **On most other pages** the white keys start scenes and the black keys mute. Hold **ARP** anywhere and press black keys to mute.
 - **Hold SEL**: REC undoes, GLO redoes, PLAY stops every sound, a knob goes back to its default (or loses its recorded
   movement), a scene's or project's key goes at once, a black key on the Mixer solos, OCT turns to scenes 17-32.
-- **Changes not saved** are gone when another project is loaded; MiniTraxFM doesn't ask.
+- **Master FX**: each white key has an effect for the whole mix. Hold the key to hear it; with several, the newest. **SEL** and
+  the key latches it (FX stays lit on every page), and the key again turns it off. **SELECT** picks a key without playing it,
+  **PRESETS** gives it another effect, the knobs set it and OCT+ shows its extra knobs. The sixteen belong to the pack.
+- **Saving**: nothing is saved by itself. Hold **SAVE**, then press it again; any other key goes back. The Master FX are saved with
+  it. Changes not saved are gone when another project is loaded: MiniTraxFM doesn't ask. **SEL** and the playing project's own
+  key brings it back as saved. Only the FM-1's own settings (GLO) and which project was open are kept without SAVE.
 
 ## From Circuit Tracks to MiniTraxFM
 
@@ -242,8 +247,8 @@ Count the white keys 1 to 16 from the left, and the black keys 1 to 11. "Hold **
 | let a track lead the chords | On COND, press **EDIT** and turn **SELECT** to Follow. Press the track's black key, and its notes set the chord for the others. A chord part or a bass line works well. Press the same key again to turn it off. <!-- hint: press EDIT; turn SELECT; black 3 --> |
 | harmonize a track to the chords | Give the conductor some chords: play them on COND's keys, or let a track lead from its Follow page. Then go to the track you want to harmonize, press **SEL** and set FOLLOWS CONDUCTOR to harmony. Each of its notes snaps to the nearest note of the conductor's chord. With **ch. deg**, each note's place in the scale picks a chord note instead. <!-- hint: press EDIT; press SEL; turn ALGORITHM --> |
 | get new sounds for the band | Press **HOME**, press **SEL** and pick RANDOMIZE PRESETS: T2 to T8 each get a random preset for their part. Press **SEL** for yes. |
-| save | MiniTraxFM saves by itself when it is stopped and quiet. **SAVE** saves at once. Hold **SAVE** and press white key 1 to 8 to save to that slot. <!-- hint: press SAVE --> |
-| keep a sound | On a sound page, hold **SAVE** and press a white key. The sound becomes that user preset. <!-- hint: hold SAVE; white 1 --> |
+| save | Hold **SAVE**, then press it again. Nothing is saved by itself. <!-- hint: hold SAVE --> |
+| keep a sound | On a sound page, press **SEL** and pick SAVE AS PRESET. <!-- hint: press SEL --> |
 | load a project | Press **GLO**, then **SEL** twice for PROJECTS. Turn **SELECT** to the project and press **SEL**. NEW PROJECT starts an empty project in a free slot, with its sounds picked at random (new ones, as RANDOMIZE PRESETS gives). <!-- hint: press GLO, SEL; turn SELECT --> |
 
 ### The buttons
@@ -261,7 +266,7 @@ Count the white keys 1 to 16 from the left, and the black keys 1 to 11. "Hold **
 | **LFO** | Opens LFO. Page 2 has the type's fourth and fifth knobs. |
 | **ARP** | Opens Players. With the arp, page 2 has its second set of knobs and page 3 is hold. |
 | **GLO** | Opens the mixer (four pages). Turn **SELECT** for Master EQ, Master color, Master out, LFO (the shared LFO) and Setup. |
-| **SAVE** | Saves. Hold it and press a white key to save to a slot, or to keep a sound. |
+| **SAVE** | Held, it asks; pressed again, it saves. A tap saves nothing. |
 | **OCT−** / **OCT+** | Move the keys an octave. On Steps, they show the bar before or after (with **SEQ** held, they move the pattern an octave), and with a step held, they nudge it. In step record, they move the cursor. On Scenes and Song, they put scenes 1 to 16 or 17 to 32 on the white keys. |
 | **SELECT** | Turns to a button's next page. In a list, it moves up and down. |
 | **ALGORITHM** | Picks the track. In a list, it changes the row's value. |
@@ -1120,12 +1125,12 @@ Turn **SELECT** for more pages:
 On Setup, the knobs set the lights, the MIDI clock, sending MIDI notes and the theme. The clock is internal, receive
 or send (see MIDI, below). Sending notes is on to start with. The theme is b/w to start with, or tape deck or
 blueprint. The page also shows where the tempo comes from (MiniTraxFM, or a MIDI clock coming in), the USB audio level,
-the autosave and the Bluetooth MIDI device (see Bluetooth, below). The version is on the next page,
+the Bluetooth MIDI device (see Bluetooth, below). The version is on the next page,
 Debug. The **SEL** list on Setup has the FM-1's own settings, in three groups:
 
 - Bluetooth: BT MIDI and MIDI DEVICE.
 - USB and MIDI: the USB audio level, USB PORT, CLOCK, NOTES, CC IN, CC OUT and SCENES OUT.
-- MiniTraxFM: LIGHTS, THEME, AUTOSAVE and LOOP THROWS.
+- MiniTraxFM: LIGHTS, THEME and LOOP THROWS.
 
 All of Setup's settings, the theme too, belong to the FM-1, not the project. Every project you load or start keeps
 them as you left them. On every page, the header shows the scene playing ("S3") before the tempo. You'll find the
@@ -1337,15 +1342,12 @@ came in over MIDI isn't sent back.
 
 ## Saving
 
-When you turn the FM-1 on, MiniTraxFM opens the project you saved or loaded last. It saves by itself three seconds
-after your last change, but only once it is stopped and silent, because writing to the flash would cut the sound.
-Until it saves, the header says "unsaved" and **SAVE** lights. Press **SAVE** to save at once.
+When you turn the FM-1 on, MiniTraxFM opens the project you saved or loaded last. It never saves a project by itself: hold
+**SAVE** until it asks, then press **SAVE** again. Any other key goes back. While there are changes not saved, the header says
+"unsaved" and **SAVE** is lit.
 
-To save to another slot, hold **SAVE** and press white key 1 to 8. You can also pick SAVE TO under PROJECTS in **GLO**'s
-**SEL** list and turn **ALGORITHM** to the slot. If the slot holds another project, MiniTraxFM asks first. NEW PROJECT starts
-in the first empty slot. If all eight slots are taken, the new project has none, and it waits for you to use
-SAVE TO before it saves. To save only when you press **SAVE**, press **GLO**, go to Setup and set AUTOSAVE to off
-in its **SEL** list. Every project keeps that choice.
+To save to another slot, pick SAVE TO under PROJECTS in **GLO**'s **SEL** list and turn **ALGORITHM** to the slot. If the slot
+holds a project, MiniTraxFM asks first. NEW PROJECT starts in the first empty slot.
 
 A new project has knit on tracks 1 to 4 and an empty sample kit on tracks 5 to 8, and no track follows the
 conductor. A project saves every knob as you left it, not the preset it
@@ -1376,8 +1378,7 @@ shows the buttons, keys and knobs too, and you can play them from there. The mus
 busy screen the picture may skip a frame, but the sound never does. From a terminal,
 `python3 base/tools/fm1_mirror.py screen.png` saves the screen as a PNG.
 
-To keep a track's sound, go to a sound page, hold **SAVE** and press white key 1 to 16. The sound becomes that
-user preset.
+To keep a track's sound, go to a sound page, press **SEL** and pick SAVE AS PRESET.
 
 
 ## Page by page
@@ -1419,7 +1420,7 @@ user preset.
 | GLO, SELECT | Master color | color | amount | tone | mix | |
 | GLO, SELECT | Master out | drums | melodic | comp | pump | SEL: pump by, release, accent, level |
 | GLO, SELECT | LFO | shape | rate | amount | dest | black: the tracks it moves; white 1-11: a kit's sound, 12 all |
-| GLO, SELECT | Setup | lights | clock | notes | theme | SEL: Bluetooth MIDI and audio, their devices, USB audio, USB port, loop throws, autosave, CC out, scenes out |
+| GLO, SELECT | Setup | lights | clock | notes | theme | SEL: Bluetooth MIDI and audio, their devices, USB audio, USB port, loop throws, CC out, scenes out |
 
 The aux tracks have their own **EDIT** pages:
 

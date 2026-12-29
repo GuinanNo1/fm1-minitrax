@@ -23,6 +23,9 @@ wait 100
 expect page LFO_2
 tap FX
 wait 100
+expect page Master_FX
+tap FX
+wait 100
 expect page Reverb_send
 tap FX
 tap FX

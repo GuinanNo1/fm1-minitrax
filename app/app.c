@@ -109,10 +109,13 @@ void app_init(void)
     }
     smp_user_scan();                                /* (an empty or torn bank: no user samples) */
 #endif
+    const int dev_kept_now = project_device_boot();
     project_load(project_last_slot());              /* the slot used last; defaults when nothing (or another format) is saved */
 #if LOOM_CARD
     boot_none = !project_exists(proj_slot);         /* (nothing in the flash: the card may have it, card_up) */
 #endif
+    if (dev_kept_now)
+        project_device_boot(), project_device_put();     /* (the FM-1's own settings, whichever project opened) */
     presets_load();
     engine_init(&pats, proj_par);
     project_apply();
@@ -209,7 +212,7 @@ static void card_up(void)                           /* the card (or the USB driv
                                                      * erases its data), the card does: the one saved last, as at
                                                      * power-on, while nothing has been changed since. Or a computer
                                                      * put a new one in the open slot (lproj.c lp_newer): that one */
-            const int slot = m == 2 ? proj_slot : project_last_slot(), keep = m == 2 || (proj.rsv[9] & DRIVE_USB);
+            const int slot = m == 2 ? proj_slot : project_last_slot(), keep = 1;
             engine_transport(0);
             engine_panic();
             if (keep)                               /* (USB PORT and CARD as they are: ui.c do_load_proj) */
@@ -900,11 +903,14 @@ void app_backup_restored(void)
     memset(stored_known, 0, sizeof stored_known);  /* (what project.c knew of the flash is stale) */
     slot_known = 0;
     proj_slot = (uint8_t)ld_open(proj_slot);        /* (the song that came: songload.c) */
+    project_device_get();                          /* (a pack changes no setting of the FM-1's) */
     if (project_load(proj_slot) != 0)
         proj_slot = 0;
+    project_device_put();
     presets_load();
     after_load();
-    ui.dirty = 0;
+    ui.dirty = ui.mfx_dirty = 0;
+    project_device_keep();                         /* (the pack's presets object has none; held or failed: later) */
 }
 
 #ifdef PLAT_HOST

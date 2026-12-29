@@ -281,9 +281,18 @@ typedef char preset_packed[(sizeof(user_preset_t) == NAME_LEN + 42u + NTP_SOUND 
 #define PRESETS_KITS 4u                                            /* 19: the kits alone (the presets: OBJ_UP0, 1) */
 #define PRESETS_LEN20 (PRESETS_KITS + NUSER_KITS * KIT_LEN17)      /* 19, 20: without the drums' filter envelopes */
 #define PRESETS_LEN (PRESETS_KITS + NUSER_KITS * KIT_LEN)
+/* MiniTraxFM 0.6: after the kits, what is neither a kit nor a project's: the FM-1's own settings and the slot last open
+ * (fm1_set_t), written by themselves when they change (project_device_keep), and the pack's sixteen Master FX (mfx_set),
+ * written with SAVE. A pack brings its own presets object, without these or with its Master FX alone: the settings are
+ * then written again from RAM. A firmware before 0.6 reads no kits from an object this long */
+#define TAIL_LEN 160u
+#define TAIL_MAGIC 0x3658544Du                                     /* "MTX6" */
+#define TAIL_DEV 1u
+#define TAIL_MFX 2u
+#define PRESETS_LEN6 (PRESETS_LEN + TAIL_LEN)
 #define UP_PER 32                                                  /* user presets an object (OBJ_UP0, OBJ_UP1) */
 #define UP_LEN (4u + UP_PER * (uint32_t)sizeof(user_preset_t))
-typedef char presets_fit[(PRESETS_LEN <= PLAT_STORE_MAX && PRESETS_LEN18 <= PLAT_STORE_MAX && UP_LEN <= PLAT_STORE_MAX && PRESETS_V7 == 836u &&
+typedef char presets_fit[(PRESETS_LEN6 <= PLAT_STORE_MAX && PRESETS_LEN18 <= PLAT_STORE_MAX && UP_LEN <= PLAT_STORE_MAX && PRESETS_V7 == 836u &&
                           NUSER_PRESETS == 2 * UP_PER && OBJ_UP1 == OBJ_UP0 + 1) ? 1 : -1];
 #define PRESETS_FORMAT 21u               /* 21: a kit's drums' filter envelopes (KIT_LEN; older: as their amp envelopes);
                                           * 20: the mod envelopes (user_preset_t me; older: off);
@@ -424,7 +433,9 @@ void project_random_sounds(uint32_t seed)
 #endif
 #define DEV_BITS9 (DRIVE_USB | USB_HOST_ON | AUD_ALWAYS | AUD_NEVER | 15u * SYNC_AT)   /* rsv[9]: app.h DRIVE_USB, USB_HOST_ON,
                                                        * AUDITION, SYNC */
-static struct { uint8_t theme, bits, bits3, bits9, lights, clock, notes, usb; } dev;
+static uint8_t dev_slot, dev_known;
+typedef struct { uint8_t theme, bits, bits3, bits9, lights, clock, notes, usb; } fm1_set_t;
+static fm1_set_t dev;
 void project_device_get(void)
 {
     dev.theme = proj.rsv[1];
@@ -1456,6 +1467,8 @@ int project_last_slot(void)
             best = s;
         }
     }
+    if (dev_slot < NPROJ && slot_count(dev_slot))      /* (the one open last: the FM-1's own note of it, 0.6) */
+        return dev_slot;
     return best;
 }
 /* fm1-base's start (app.h APP_CPU_396), before anything of LOOM-8's: the CPU at 396 MHz when Setup's CPU says so in the
@@ -1642,7 +1655,8 @@ static uint32_t kits_at(uint32_t fmt, int n, uint32_t *cnt, uint32_t *len)
 {
     *len = fmt >= 21u ? KIT_LEN : fmt >= 17u ? KIT_LEN17 : KIT_LEN16;
     *cnt = NUSER_KITS;
-    if (fmt >= 19u && fmt <= PRESETS_FORMAT && n == (int)(fmt >= 21u ? PRESETS_LEN : PRESETS_LEN20))   /* (the kits alone) */
+    if (fmt >= 19u && fmt <= PRESETS_FORMAT &&           /* (the kits alone, or with 0.6's tail) */
+        (n == (int)(fmt >= 21u ? PRESETS_LEN : PRESETS_LEN20) || (fmt == PRESETS_FORMAT && n == (int)PRESETS_LEN6)))
         return PRESETS_KITS;
     if ((fmt == 17u || fmt == 18u) && n == (int)PRESETS_LEN18)
         return PRESETS_KITS18;
@@ -1835,8 +1849,14 @@ int user_preset_set(int k, const user_preset_t *u)
     return rc;
 }
 
+static void mfx_load(void);
 int presets_load(void)
 {
+    mfx_load();                                  /* (io_buf the presets object after it) */
+    if (dev_known && (plat_store_load(OBJ_PRESETS, io_buf, sizeof io_buf) != (int)PRESETS_LEN6 ||
+                      !(io_buf[PRESETS_LEN + 4u] & TAIL_DEV)))
+        dev_known = 0;                           /* (a pack came: the FM-1's settings again) */
+
     int n, k;
     uint32_t i, fmt, cnt, klen, kat, ob;
     for (k = 0; k < NUSER_KITS; k++)
@@ -1892,6 +1912,17 @@ static void kit_keys_dev(uint8_t *img)
     keys_fix(kp, 1);
     memcpy(img + NAME_LEN + NTP_SOUND, kp + TP_DRUM0, KIT_KEYS);
 }
+/* the tail (TAIL_*: the magic, what it holds, the settings, the slot, the sixteen Master FX) of the presets object, n bytes
+ * in io_buf: into t, empty where it has none */
+static void tail_get(int n, uint8_t *t)
+{
+    if (n == (int)PRESETS_LEN6 && get32(io_buf + PRESETS_LEN) == TAIL_MAGIC)
+        memcpy(t, io_buf + PRESETS_LEN, TAIL_LEN);
+    else {
+        memset(t, 0, TAIL_LEN);
+        put32(t, TAIL_MAGIC);
+    }
+}
 /* the presets object in io_buf as it will be saved (19: the kits alone): the kits as the flash holds them, moved down
  * from an older format's place (after its presets), each made this format's; none, from an unknown one. (Down, the
  * first first: a kit grown by kit_old ends before the next one's start, the old presets' room between) */
@@ -1900,6 +1931,8 @@ static void presets_image(void)
     int n = plat_store_load(OBJ_PRESETS, io_buf, sizeof io_buf);
     const uint32_t fmt = n >= 4 ? get32(io_buf) : 0u;
     uint32_t i, k, cnt, len, from = kits_at(fmt, n, &cnt, &len);
+    uint8_t tail[TAIL_LEN];
+    tail_get(n, tail);
     const int up = from == PRESETS_KITS;         /* (19, 20: from the same place, each longer now: the last first) */
     for (uint32_t j = 0; from && j < cnt; j++) {
         k = up ? cnt - 1u - j : j;
@@ -1914,13 +1947,114 @@ static void presets_image(void)
     }
     for (i = PRESETS_KITS + (from ? cnt : 0u) * KIT_LEN; i < PRESETS_LEN; i++)
         io_buf[i] = 0;
+    memcpy(io_buf + PRESETS_LEN, tail, TAIL_LEN);
     put32(io_buf, PRESETS_FORMAT);
 }
 
 int presets_save(void)
 {
     presets_image();
-    return save_buf(OBJ_PRESETS, PRESETS_LEN);
+    return save_buf(OBJ_PRESETS, PRESETS_LEN6);
+}
+
+/* the FM-1's own settings and the slot open, kept apart from the projects. project_device_boot: at power-on, before a
+ * project is loaded (0: none kept yet). project_device_changed: not as they were last kept. project_device_keep: into
+ * the flash */
+static uint8_t dev_kept[sizeof(fm1_set_t) + 1u];
+static uint8_t dev_slot = 0xFF;                   /* the slot they say was open last */
+static void dev_now(uint8_t *o)
+{
+    const fm1_set_t was = dev;
+    project_device_get();
+    memcpy(o, &dev, sizeof dev);
+    o[sizeof dev] = proj_slot < NPROJ ? proj_slot : dev_slot;
+    dev = was;
+}
+int project_device_boot(void)
+{
+    uint8_t t[TAIL_LEN];
+    tail_get(plat_store_load(OBJ_PRESETS, io_buf, sizeof io_buf), t);
+    dev_known = 0;
+    if (!(t[4] & TAIL_DEV))
+        return 0;
+    memcpy(dev_kept, t + 5, sizeof dev_kept);
+    memcpy(&dev, dev_kept, sizeof dev);
+    dev_slot = dev_kept[sizeof dev];
+    return dev_known = 1;
+}
+uint32_t project_device_sum(void)                 /* the settings alone, as they are now */
+{
+    uint8_t o[sizeof dev_kept];
+    dev_now(o);
+    return hash_of(o, sizeof(fm1_set_t));
+}
+int project_device_changed(void)
+{
+    uint8_t o[sizeof dev_kept];
+    dev_now(o);
+    return !dev_known || memcmp(o, dev_kept, sizeof o) != 0;
+}
+int project_device_keep(void)
+{
+    uint8_t o[sizeof dev_kept];
+    int rc;
+    dev_now(o);
+    presets_image();
+    io_buf[PRESETS_LEN + 4u] |= TAIL_DEV;
+    memcpy(io_buf + PRESETS_LEN + 5u, o, sizeof o);
+    if ((rc = save_buf(OBJ_PRESETS, PRESETS_LEN6)) == 0) {
+        memcpy(dev_kept, o, sizeof o);
+        dev_known = 1;
+    }
+    return rc;
+}
+/* the sixteen Master FX on the white keys, the pack's: each an effect and its values (synth.h SL_*) */
+uint8_t mfx_set[NMFX][SL_N];
+#define TAIL_MFX_AT 16u
+_Static_assert(TAIL_MFX_AT + sizeof mfx_set <= TAIL_LEN && 5u + sizeof dev_kept <= TAIL_MFX_AT, "the tail's room");
+static void mfx_defaults(void)
+{
+#define DLT(d) (13 * (d) + 6)                     /* (efx.h fx_delay_at) */
+    static const struct { uint8_t ef, mix; int8_t k[3], x0; } D[NMFX] = {   /* (-1: the effect's own default) */
+        {EF_GATE, 127, {0, DLT(6), 64}, -1}, {EF_GATE, 127, {0, DLT(3), 64}, -1},        /* 1/8, 1/16, 1/32 open and shut; */
+        {EF_GATE, 127, {0, DLT(0), 64}, -1}, {EF_GATE, 127, {1, DLT(3), 100}, -1},       /* trance */
+        {EF_DELAY, 76, {118, 70, 64}, -1}, {EF_DELAY, 76, {DLT(6), 70, 64}, -1},         /* 1/4, 1/8, 1/16 */
+        {EF_DELAY, 76, {DLT(3), 80, 64}, -1}, {EF_REVERB, 90, {100, 100, 56}, -1},
+        {EF_PHASER, 127, {50, 90, 40}, -1}, {EF_PHASER, 127, {50, 110, 85}, 110},        /* slow; fast, more feedback */
+        {EF_CHORUS, 127, {-1, -1, -1}, -1}, {EF_AUTOWAH, 127, {-1, -1, -1}, -1},
+        {EF_CRUSH, 127, {60, 64, 0}, -1}, {EF_CRUSH, 127, {110, 64, 0}, -1},             /* light, heavy */
+        {EF_LOFI, 127, {-1, -1, -1}, -1}, {EF_TAPE, 127, {100, 50, 0}, -1}};
+#undef DLT
+    for (int i = 0; i < NMFX; i++) {
+        uint8_t *o = mfx_set[i];
+        o[SL_EF] = D[i].ef;
+        o[SL_MIX] = D[i].mix;
+        for (int j = 0; j < 3; j++)
+            o[SL_K1 + j] = D[i].k[j] < 0 ? EFX[D[i].ef].def[j] : (uint8_t)D[i].k[j];
+        for (int j = 0; j < 4; j++)
+            o[SL_X1 + j] = EFX[D[i].ef].xdef[j];
+        if (D[i].x0 >= 0)
+            o[SL_X1] = (uint8_t)D[i].x0;
+    }
+}
+static void mfx_load(void)
+{
+    uint8_t t[TAIL_LEN];
+    mfx_defaults();
+    tail_get(plat_store_load(OBJ_PRESETS, io_buf, sizeof io_buf), t);
+    if (!(t[4] & TAIL_MFX))
+        return;
+    for (int i = 0; i < NMFX; i++)
+        if (t[TAIL_MFX_AT + (uint32_t)i * SL_N + SL_EF] < NEF)
+            for (int j = 0; j < SL_N; j++)
+                mfx_set[i][j] = t[TAIL_MFX_AT + (uint32_t)(i * SL_N + j)] & 127u;
+}
+int mfx_save(void)
+{
+    presets_image();
+    io_buf[PRESETS_LEN + 4u] |= TAIL_MFX;
+    memcpy(io_buf + PRESETS_LEN + TAIL_MFX_AT, mfx_set, sizeof mfx_set);
+    return save_buf(OBJ_PRESETS, PRESETS_LEN6);
 }
 
 int kit_load(int slot, uint8_t *img)
@@ -1950,7 +2084,7 @@ int kit_save(int slot, const uint8_t *img)
     presets_image();
     for (i = 0; i < KIT_LEN; i++)
         io_buf[PRESETS_KITS + (uint32_t)slot * KIT_LEN + i] = img[i];
-    rc = save_buf(OBJ_PRESETS, PRESETS_LEN);
+    rc = save_buf(OBJ_PRESETS, PRESETS_LEN6);
     if (rc == 0) {
         for (i = 0; i < NAME_LEN; i++)
             user_kit_name[slot][i] = (char)img[i];

@@ -331,6 +331,9 @@ lock 3 1 1 cut 30
 lock 3 1 2 e2 custom
 expect cut 3 3 6154
 expect lanes 3
+press SAVE
+wait 1000
+release SAVE
 tap SAVE
 wait 60
 expect dirty 0
@@ -363,6 +366,9 @@ expect slicenow 3 2
 key w3 up
 wait 900
 # saved without them, then the backup restored
+press SAVE
+wait 1000
+release SAVE
 tap SAVE
 wait 60
 reboot

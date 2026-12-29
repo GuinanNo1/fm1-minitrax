@@ -484,6 +484,13 @@ int project_last_slot(void);            /* the slot saved or loaded last (0 when
 int project_touch(int slot);            /* the loaded slot the last: its settings saved again, its count the next */
 int presets_load(void);
 int presets_save(void);
+int project_device_boot(void);         /* the FM-1's own settings, kept with the presets (project.c TAIL_*): read at power-on */
+int project_device_changed(void);
+uint32_t project_device_sum(void);
+int project_device_keep(void);         /* ... written: 0 kept */
+#define NMFX 16                        /* the pack's Master FX, a white key each */
+extern uint8_t mfx_set[NMFX][SL_N];
+int mfx_save(void);
 int project_store_err(void);            /* why the last save failed ("flash error N"): project.c store_err */
 
 void ui_init(void);

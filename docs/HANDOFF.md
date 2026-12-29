@@ -180,6 +180,20 @@ their keys, knobs, SELECT, SEL and OCT do; the times (a value full screen, the h
   RAM: worked out as a project loads).
 - Projects is on the standard build only. The converter keeps every scene under its Tracks number (1.3).
 
-To come: stage 2, Master FX on the white keys and saving only on purpose (autosave and SAVE are still as in 0.5); then the
+To come after stage 2 (below): the
 extras pages (SEL still opens the 0.5 lists), the Mod env page, GLO's MIDI tracks page, the other pages in large type.
 Tests: `mt6_scenes.xy`, `mt6_projects.xy`; `goto PAGE` in a scenario opens a page whichever buttons lead there.
+
+## Stage 2: Master FX on the keys, saving on purpose (29 Dec 2026, standard 0.7, SD 0.6)
+
+- **Master FX** (`P_MFX`, FX's first page): sixteen effects, `mfx_set` in project.c, an effect a white key. The one heard runs
+  in the master's one slot (`engine_mfx`), over the project's own slot, which comes back after. `mfx_over` keeps what sets
+  that slot meanwhile (a project loaded, a CC) in proj only; a MOD lane on it is not held off. LOOM-8's Master FX page
+  (`P_MASTER2`) has no button now. The sixteen it starts with (`mfx_defaults`) are ours, not chosen by Ian yet.
+- **Saving**: no autosave. SAVE held asks (`SV_ASK`), SAVE again saves; tapped, it only says so. SAVE + white key is gone; SAVE
+  AS PRESET and SAVE TO are in the lists.
+- **The FM-1's own settings** and the slot last open are in the presets object's tail (`TAIL_*`, project.c), with the sixteen
+  Master FX. `settings_keep` writes the settings when stopped and quiet. A pack replaces that object: the settings are
+  written again from RAM, the Master FX start over unless the pack has its own (the converter writes none yet).
+  Going back to 0.6 or older: the user kits (K1-K8) are not read from the longer object; the projects are.
+- Tests: `mt6_mfx.xy`, `mt6_save.xy`.

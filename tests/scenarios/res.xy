@@ -12,6 +12,9 @@ expect bigface 1
 tap GLO
 wait 100
 expect rowval LARGE_TYPE on
+press SAVE
+wait 1000
+release SAVE
 tap SAVE
 wait 500
 # an update whose resources were not written: large type stays large

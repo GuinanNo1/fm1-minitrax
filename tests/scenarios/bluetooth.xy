@@ -31,6 +31,9 @@ wait 100
 shot bt_setup_midi_off.png
 tap GLO
 # saved, then a restart: BT MIDI stays off
+press SAVE
+wait 1000
+release SAVE
 tap SAVE
 wait 100
 reboot

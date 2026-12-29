@@ -14,6 +14,14 @@
 enum { BIG_NONE, BIG_TEMPO, BIG_SWING, BIG_PAT, BIG_END };
 
 /* ---- the projects queued or chained (perf_ui.c moves it on) */
+/* ---- FX, first: the Master FX held or latched on the white keys (perf_ui.c mfx_key) */
+#define MF_NONE 0xFFu
+static struct { uint8_t held[4], n, latch; } mf = {.latch = MF_NONE};
+static int mfx_on(void) { return mf.n ? mf.held[mf.n - 1] : mf.latch != MF_NONE ? mf.latch : -1; }   /* the key heard, -1 */
+/* ---- SAVE: nothing is saved unless SAVE is held and then pressed again */
+enum { SV_NO, SV_ASK, SV_DONE, SV_TAP, SV_SAME };
+#define PERF_SAVED_MS 1500u
+
 #define PJ_MAX 16
 static struct {
     uint8_t q[PJ_MAX], n;                            /* the slots in order */
@@ -81,7 +89,7 @@ static void swing_seen(void)                         /* a project loaded: which 
  * for Euclid), Patterns, Projects, the Scene chain (white keys add), MOD and the shared LFO */
 static int keys_scenes(int p)
 {
-    return p != P_TRACK && p != P_PROJ && p != P_PATS && p != P_SONG && p != P_MOD && p != P_GLFO && p != P_EUC && !steps_page(p);
+    return p != P_TRACK && p != P_MFX && p != P_PROJ && p != P_PATS && p != P_SONG && p != P_MOD && p != P_GLFO && p != P_EUC && !steps_page(p);
 }
 #else
 /* ---- type bigger than the biggest face: L's glyphs enlarged, their edges made sharp again */
@@ -644,6 +652,109 @@ static void draw_mixer(void)
     main_blit();
 }
 
+/* ---- FX, first: Master FX, an effect a white key */
+static const char *const MF_ABB[NEF] = {"-", "DR", "RT", "FO", "CR", "RI", "TI", "TP", "SA", "LO", "TR", "PH", "UV", "CH", "JU",
+                                        "AW", "DL", "RU", "RV", "GT"};
+static uint16_t mf_ink(int ef)
+{
+    static const uint16_t C[NEFG] = {0x8410u, 0xFAEAu, 0x4DEBu, 0x9B1Du, 0x5D5Fu};   /* (dirt red, color green, movement
+                                                      * violet, space blue; the gates orange) */
+    return ef == EF_GATE ? PF_DELAY : C[EFX[ef % NEF].group % NEFG];
+}
+static void draw_mfx(void)
+{
+    static const loom_font_t *const F[3] = {&LFONT_L, &PF_N, &PF_H};
+    const int sel = ui.mfx_k % NMFX, on = mfx_on(), ef = mfx_set[sel][SL_EF] % NEF, x0 = mfx_set[sel][SL_X1];
+    const int nomem = on == sel && ef != EF_OFF && !engine_master_room();
+    knob_t k[4], m[4];
+    char nm[16], t[16];
+    const char *st, *big;
+    uint32_t h = hash_u(hash_tag(0xABu), (uint32_t)sel | (uint32_t)(on + 1) << 4 | (uint32_t)mf.latch << 9 |
+                                             (uint32_t)nomem << 17 | (uint32_t)ui.mfx_x << 18);
+    memset(k, 0, sizeof k);
+    memset(m, 0, sizeof m);
+    page_knobs(k);
+    slot_knobs(m, P_MFX);
+    for (int i = 0; i < 4; i++)
+        perf_short(k[i].val);
+    for (int i = 0; i < NMFX; i++)
+        h = hash_u(h, mfx_set[i][SL_EF]);
+    if (!begin_main(hash_s(hash_u(knobs_hash(h, k), (uint32_t)x0), m[ef == EF_GATE].val)))
+        return;
+    for (int i = 0; i < NMFX; i++) {
+        const int e = mfx_set[i][SL_EF] % NEF, lit = i == on, lat = i == mf.latch;
+        const int32_t x = 5 + i % 8 * 29, y = 3 + i / 8 * 38;
+        const uint16_t c = lit ? mf_ink(e) : e == EF_OFF ? K_PANEL : ink_mix(mf_ink(e), 6);
+        if (i == sel)
+            cv_round(x - 1, y - 1, 29, 36, 6, K_TEXT);
+        else if (lat)
+            cv_round(x - 1, y - 1, 29, 36, 6, mf_ink(e));
+        cv_round(x + (i == sel || lat), y + (i == sel || lat), i == sel || lat ? 25 : 27, i == sel || lat ? 32 : 34, 5, c);
+        pt(x + 13, y + 23, &PF_N2, MF_ABB[e], AL_C, lit ? K_BG : e == EF_OFF ? K_DIM : K_TEXT);
+    }
+    {   /* the key chosen: its effect, what it is set to, whether it is heard */
+        const int lit = on == sel;
+        const uint16_t fg = lit ? K_BG : K_TEXT;
+        uint32_t i = 0;
+        for (; EFX[ef].name[i] && i < sizeof nm - 1u; i++)
+            nm[i] = (char)(EFX[ef].name[i] - (EFX[ef].name[i] >= 'a' ? 32 : 0));
+        nm[i] = 0;
+        big = ef == EF_OFF ? "" : ef == EF_REVERB ? RV_NAME[x0 % NRV] : m[ef == EF_GATE].val;
+        if (nomem)
+            st = "NO ROOM";
+        else if (lit)
+            st = mf.n ? "ON" : "LATCHED";
+        else if (sel == mf.latch)
+            st = "LATCHED";
+        else
+            s_num(t, "key ", (uint32_t)sel + 1u), st = t;
+        cv_round(5, 80, 230, 42, 8, lit ? mf_ink(ef) : K_PANEL2);
+        pt(15, 111, pt_fit(nm, 140, F, 3), nm, AL_L, fg);
+        pt(226, 98, &LFONT_B, big, AL_R, fg);
+        pt(226, 115, &LFONT_B, st, AL_R, lit ? K_BG : K_DIM);
+    }
+    col_lines(128, 190);
+    for (int i = 0; i < 4; i++) {
+        const int32_t cx = 33 + i * 58, w = knob_px(&k[i], 50);
+        if (!k[i].name || k[i].name[0] == '-')
+            continue;
+        pt_name(cx, 139, k[i].name, K_DIM);
+        pt_val(cx, 169, k[i].val, K_TEXT);
+        ui_r(cx - 25, 179, 50, HRC(10, 5, CK_PANEL2));
+        if (w > 0)
+            cv_round(cx - 25, 179, w < 8 ? 8 : w, 10, 5, on == sel ? mf_ink(ef) : K_TEXT);
+    }
+    main_blit();
+}
+
+/* ---- SAVE's screens */
+static void draw_save(void)
+{
+    static const loom_font_t *const F[4] = {&LFONT_L, &PF_N, &PF_H, &LFONT_B};
+    const int slot = proj_slot < NPROJ ? proj_slot : ui.pick_save % NPROJ;
+    char t[24];
+    if (!begin_main(hash_s(hash_u(hash_tag(0xACu), ui.sv | (uint32_t)slot << 4), proj.name)))
+        return;
+    if (ui.sv == SV_ASK) {
+        cv_round(5, 2, 230, 50, 8, PF_DELAY);
+        big_text(120, 40, 38, "SAVE?", AL_C, K_BG);
+        pt(120, 82, pt_fit(proj.name, 226, F, 4), proj.name, AL_C, K_TEXT);
+        s_num(t, project_exists(slot) ? "replaces project " : "as project ", (uint32_t)slot + 1u);
+        pt(120, 105, &PF_N2, t, AL_C, K_DIM);
+        ui_r(5, 116, 230, HRC(38, 8, CK_TEXT));
+        pt(120, 142, &PF_N, "SAVE again: save", AL_C, K_BG);
+        ui_fr(5, 159, 230, HFR(37, 8, CK_DIM, CK_BG));
+        pt(120, 184, &PF_N, "any other key: back", AL_C, K_TEXT);
+    } else if (ui.sv == SV_DONE) {
+        big_text(120, 90, 52, "SAVED", AL_C, SCENE_GREEN);
+        pt(120, 135, pt_fit(proj.name, 226, F, 4), proj.name, AL_C, K_TEXT);
+    } else {
+        big_text(120, 85, 36, ui.sv == SV_TAP ? "NOT SAVED" : "NO CHANGES", AL_C, K_TEXT);
+        pt(120, 125, &PF_N, ui.sv == SV_TAP ? "hold SAVE to save" : "nothing to save", AL_C, K_DIM);
+    }
+    main_blit();
+}
+
 static int kit_hint(void)
 {
     for (int i = 0; i < NKEYS; i++)
@@ -656,6 +767,10 @@ static int perf_foot(char *t)
 {
     const int p = ui.page, trk = sel_trk();
     char *e = t;
+    if (ui.sv) {
+        s_cat(t, " ");
+        return 1;
+    }
     if (p == P_ARRANGE && kit_hint())                    /* (a kit's black key held: its own words) */
         return 0;
     if (p == P_ARRANGE || p == P_PROJ)
@@ -664,7 +779,15 @@ static int perf_foot(char *t)
     else if (p == P_TRACK)
         s_cat(t, is_drum(trk) ? "SELECT sound, filter|BLACK pick" : is_knit(trk) ? "SELECT wave, filter|OCT octave"
                                                                                 : "SELECT 1-4, 5-8|OCT octave");
-    else if (p == P_TMIX)
+    else if (p == P_MFX) {
+        const int ef = mfx_set[ui.mfx_k % NMFX][SL_EF];
+        if (mf.latch != MF_NONE && !mf.n) {
+            s_cat(s_num(t, "WHITE key ", (uint32_t)mf.latch + 1u), " off|SEL+WHITE latch");
+        } else
+            s_cat(t, ui.mfx_x ? "OCT- first knobs|SEL+WHITE latch"
+                     : efx_knob_name(ef, 3) && ui.touched >= 0 ? "OCT+ more knobs|PRESET effect"
+                                                               : "WHITE hold|SEL+WHITE latch");
+    } else if (p == P_TMIX)
         s_cat(t, is_drum(trk) ? "ALGO track|EDIT sample" : "ALGO track|EDIT voice");
     else if (keys_scenes(p) && !ui.rec_armed) {
         if (p == P_CHARACTER || p == P_INSERT || p == P_FX1 || p == P_FX2 || p == P_MASTER2)
@@ -685,7 +808,9 @@ static __attribute__((noinline)) void draw_full(void)
     main_r0 = 0;                                     /* (as draw_page: the first strip decides) */
     main_drawn = 0;
     do {
-        if (big)
+        if (ui.sv)
+            draw_save();
+        else if (big)
             draw_big();
         else if (ui.page == P_ARRANGE)
             draw_scenes();
@@ -695,6 +820,8 @@ static __attribute__((noinline)) void draw_full(void)
             draw_track();
         else if (ui.page == P_TMIX)
             draw_tmix();
+        else if (ui.page == P_MFX)
+            draw_mfx();
         else
             draw_mixer();
         main_r0 += CV_ROWS;

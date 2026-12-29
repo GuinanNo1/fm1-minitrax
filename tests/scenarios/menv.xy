@@ -46,6 +46,9 @@ shot menv_wave.png
 knob 3 m2tgt 18
 knob 3 m2amt 20
 usersave 3 1
+press SAVE
+wait 1000
+release SAVE
 tap SAVE
 wait 40
 reboot

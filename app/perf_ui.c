@@ -4,6 +4,8 @@
 static void knob(int k, int32_t e);
 static void arrange_knob(int k, int32_t e);
 static void song_knob(int k, int32_t e);
+static void slot_turn(int pg, int j, int32_t e);
+static int32_t accel(int role, int32_t s);
 static void perf_mute(int t)                         /* a track off, or back however it was muted (its scene's or the Mixer's) */
 {
     if (!perf_muted(t) || ui.solo)
@@ -176,6 +178,85 @@ static void proj_key(int k, int w, int b)
         perf_mute(b);
     }
 }
+/* ---- Master FX: a white key held plays its effect on the whole mix, the newest of several; SEL held + the key latches it,
+ * the key again lets it go */
+static void mfx_go(void)
+{
+    const int k = mfx_on();
+    engine_mfx(k >= 0 && mfx_set[k][SL_EF] ? mfx_set[k] : 0, proj.master);
+}
+static void mfx_key(int k, int w, int latch)
+{
+    ui.kmode[k] = KM_IDLE;
+    ui.mfx_k = (uint8_t)w;
+    ui.mfx_x = 0;
+    ui.touched = -1;
+    if (mf.latch == w) {
+        mf.latch = MF_NONE;
+        mfx_go();
+        return;
+    }
+    if (latch) {
+        mf.latch = (uint8_t)w;
+        mfx_go();
+        return;
+    }
+    if (mf.n >= sizeof mf.held)
+        return;
+    ui.kmode[k] = KM_MFX;
+    ui.knote[k] = (uint8_t)w;
+    mf.held[mf.n++] = (uint8_t)w;
+    mfx_go();
+}
+static void mfx_key_up(int w)
+{
+    const int was = mfx_on();
+    int n = 0;
+    for (int i = 0; i < mf.n; i++)
+        if (mf.held[i] != w)
+            mf.held[n++] = mf.held[i];
+    mf.n = (uint8_t)n;
+    if (mfx_on() != was)
+        mfx_go();
+}
+static void mfx_put(int j, int v)                    /* the chosen key's value j (SL_*) */
+{
+    uint8_t *s = mfx_set[ui.mfx_k % NMFX];
+    if (s[j] == v)
+        return;
+    s[j] = (uint8_t)v;
+    ui.mfx_dirty = 1;
+    mark_dirty();
+    if (mfx_on() == ui.mfx_k)
+        mfx_go();
+}
+
+/* ---- SAVE: held, it asks; pressed again, it saves; any other key or a knob goes back */
+static int save_project(int slot);
+static void sv_show(int s)
+{
+    ui.sv = (uint8_t)s;
+    ui.sv_t = plat_ms() + PERF_SAVED_MS;
+}
+static void sv_tap(void)
+{
+    if (lst.open)
+        say("NOT SAVED", "hold SAVE");
+    else
+        sv_show(ui.dirty || proj_slot >= NPROJ ? SV_TAP : SV_SAME);
+}
+static void sv_ask(void)
+{
+    ui.card = 0;
+    lst.open = 0;
+    ui.sv = SV_ASK;
+}
+static void sv_yes(void)
+{
+    ui.sv = SV_NO;
+    if (save_project(proj_slot < NPROJ ? proj_slot : ui.pick_save % NPROJ) == 0)
+        sv_show(SV_DONE);
+}
 static void perf_now_key(int k, int w)               /* SEL held + a white key: at once */
 {
     char t[8];
@@ -202,6 +283,8 @@ static void pages_tick(void)                          /* once a frame */
         ui.hi = 0;
     if (ui.big && ((int32_t)(now - ui.big_t) >= 0 || (ui.page != P_ARRANGE && ui.page != P_PROJ)))
         ui.big = 0;
+    if (ui.sv > SV_ASK && (int32_t)(now - ui.sv_t) >= 0)
+        ui.sv = SV_NO;
     if (pj_start) {
         pj_started();
         return;
@@ -274,6 +357,20 @@ static int perf_knob(int k, int32_t e)               /* 1: done */
 {
     if (lst.open || ui.ask)
         return 0;
+    if (ui.page == P_MFX && !rec_settings()) {       /* (its first four knobs: a slot page's, ui.c) */
+        ui.touched = (int8_t)k;
+        if (!ui.mfx_x)
+            return 0;
+        const int ef = mfx_set[ui.mfx_k % NMFX][SL_EF];
+        if (!efx_knob_name(ef, 3 + k))
+            return 1;
+        if (home_held()) {
+            ui.btn_used |= 1u << B_SEL;
+            mfx_put(SL_X1 + k, EFX[ef].xdef[k]);
+        } else
+            slot_turn(P_MFX, SL_X1 + k, accel(EN_K1 + k, e));
+        return 1;
+    }
     if ((ui.page == P_TRACK || ui.page == P_TMIX) && !rec_settings()) {
         alias_t a;
         const alias_was_t w = alias_in(k, &a);
@@ -341,6 +438,11 @@ static int perf_select(int d)                        /* SELECT a step: 0 the pag
     case P_MIX: ui.mix_pg = (uint8_t)((ui.mix_pg & 2) | (d > 0)); return 1;
     case P_FXS: ui.fxs_pg = (uint8_t)((ui.fxs_pg & 2) | (d > 0)); return 1;
     case P_TMIX: return 1;
+    case P_MFX:
+        ui.mfx_k = (uint8_t)((ui.mfx_k + d + NMFX) % NMFX);
+        ui.mfx_x = 0;
+        ui.touched = -1;
+        return 1;
     default: return 0;
     }
     ui.big = 0;
@@ -351,6 +453,8 @@ static int perf_select(int d)                        /* SELECT a step: 0 the pag
 static int perf_sel(void)                            /* SEL let go: the one highlighted, as its key would */
 {
     const int n = ui.hi - 1;
+    if (ui.page == P_MFX)                            /* (SEL is only the latch's key there) */
+        return 1;
     if (n < 0 || (ui.page != P_ARRANGE && ui.page != P_PROJ))
         return 0;
     ui.hi = 0;
@@ -366,6 +470,10 @@ static int perf_oct(int d)                           /* OCT- or OCT+: 0 the octa
 {
     if (ui.held)
         return 0;
+    if (ui.page == P_MFX) {
+        ui.mfx_x = d > 0 && efx_knob_name(mfx_set[ui.mfx_k % NMFX][SL_EF], 3) != 0;
+        return 1;
+    }
     if (home_held() || ui.page == P_ARRANGE || ui.page == P_SONG) {   /* the white keys' scenes: 1-16, 17-32 */
         ui.scene_pg = (uint8_t)(d > 0);
         say_bb(S_SCENES_2, ui.scene_pg ? S_N_17_TO_32 : S_N_1_TO_16);

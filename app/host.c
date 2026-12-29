@@ -839,6 +839,22 @@ int app_expect(const char *what, int *got)
         *got = seq.kmute[(what[5] ? atoi(what + 5) - 1 : 0) & (NKITM - 1)];
     else if (!strcmp(what, "hi"))                   /* what SELECT is on (Scenes, Projects), from 1; 0 nothing */
         *got = ui.hi;
+    else if (!strcmp(what, "mfxon"))                /* Master FX: the white key heard (1..16, 0 none) */
+        *got = mfx_on() + 1;
+    else if (!strcmp(what, "mfxkey"))               /* ... the one chosen, its effect, its knobs 1 and 4 */
+        *got = ui.mfx_k + 1;
+    else if (!strcmp(what, "mfxef"))
+        *got = mfx_set[ui.mfx_k][SL_EF];
+    else if (!strcmp(what, "mfxk1"))
+        *got = mfx_set[ui.mfx_k][SL_K1];
+    else if (!strcmp(what, "mfxmix"))
+        *got = mfx_set[ui.mfx_k][SL_MIX];
+    else if (!strcmp(what, "mstef"))                /* the effect that runs in the master's slot */
+        *got = engine_master_effect();
+    else if (!strcmp(what, "sv"))                   /* SAVE's screen (perf.c SV_*) */
+        *got = ui.sv;
+    else if (!strcmp(what, "lights"))
+        *got = proj.lights;
     else if (!strcmp(what, "songwait"))             /* the bars a new scene chain still waits */
         *got = seq.song_wait != 0;
     else if (!strcmp(what, "swing"))                /* % */

@@ -106,6 +106,9 @@ expect par1.d5.model 20
 expect par1.d2.model 1
 expect par1.fine 77
 # the project saved (format 17): the key on sophie stays sophie after a reboot
+press SAVE
+wait 1000
+release SAVE
 tap SAVE
 wait 40
 reboot

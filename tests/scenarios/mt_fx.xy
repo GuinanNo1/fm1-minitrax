@@ -2,6 +2,7 @@
 # Circuit's reverbs and delays; then the two effects
 wait 300
 tap FX
+tap FX
 wait 100
 expect page Reverb_send
 expect par1.send2 0

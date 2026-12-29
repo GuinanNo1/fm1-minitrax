@@ -1,0 +1,92 @@
+# MiniTraxFM 0.6: FX's first page, an effect on each white key (held: heard; the newest of two; SEL + key: latched, the key
+# again: off), SELECT and PRESETS set a key up; the project's own master slot comes back; kept with SAVE alone
+wait 300
+tap FX
+wait 50
+expect page Master_FX
+expect mfxkey 1
+expect mstef 0
+key w0 down
+wait 100
+expect mfxon 1
+expect mstef 19
+key w4 down
+wait 200
+expect mfxon 5
+expect mstef 16
+key w4 up
+wait 100
+expect mfxon 1
+expect mstef 19
+key w0 up
+wait 100
+expect mfxon 0
+expect mstef 0
+# latched: on through the other pages; another key held over it, then it again; its own key lets it go
+press SEL
+tapkey w13
+release SEL
+wait 100
+expect mfxon 14
+expect mstef 4
+tap HOME
+tap PLAY
+wait 300
+expect mstef 4
+tap FX
+wait 50
+key w8 down
+wait 200
+expect mstef 11
+key w8 up
+wait 100
+expect mstef 4
+tap PLAY
+tapkey w13
+wait 100
+expect mfxon 0
+expect mstef 0
+# a black key mutes, a white one starts no scene
+tapkey b0
+wait 50
+expect mute 1
+tapkey b0
+wait 50
+expect mute 0
+expect scene 1
+# a key set up: SELECT to key 1, PRESETS its next effect, KNOB 1 and 4
+wait 1500
+expect mfxkey 14
+turn SELECT -13
+wait 50
+expect mfxkey 1
+turn PRESET 1
+wait 50
+expect mfxef 11
+turn K1 -5
+turn K4 -7
+wait 50
+expect mfxk1 45
+expect mfxmix 120
+expect dirty 1
+# not saved: gone after a restart
+reboot
+wait 400
+tap FX
+wait 50
+expect mfxef 19
+turn PRESET 1
+wait 50
+expect mfxef 11
+press SAVE
+wait 1000
+release SAVE
+tap SAVE
+wait 100
+expect sv 2
+expect dirty 0
+reboot
+wait 400
+tap FX
+wait 50
+expect mfxef 11
