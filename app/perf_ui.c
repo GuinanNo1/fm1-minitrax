@@ -509,10 +509,13 @@ static int perf_knob(int k, int32_t e)               /* 1: done */
         return 1;
     }
     if (ui.page == P_MIDI && !rec_settings()) {
-        const int t = ui.mt_k % NTRK, s = e > 0 ? 1 : -1;
-        if (k == 0)
-            g_set.in[t] = (uint8_t)clampi(g_set.in[t] + s, 0, 16);
-        else if (k == 1)
+        const int t = ui.mt_k % NTRK, s = (int)e;
+        if (k == 0) {
+            const uint8_t was = g_set.in[t];
+            g_set.in[t] = (uint8_t)clampi(was + s, 0, 16);
+            if (g_set.in[t] != was)
+                engine_keys_off(t);                  /* (a key held on the old channel would never end) */
+        } else if (k == 1)
             g_set.out[t] = (uint8_t)clampi(g_set.out[t] + s, 0, 16);
         else if (k == 2)
             g_set.quiet = (uint8_t)(e > 0 ? g_set.quiet & ~(1u << t) : g_set.quiet | 1u << t);   /* (left: off) */

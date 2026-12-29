@@ -5085,7 +5085,10 @@ static void list_change_do(int32_t e)
         break;
     case A_ONE_SCENE: g_set.rep = (uint8_t)clampi(g_set.rep + d, 0, NONE_SCENE - 1); break;
     case A_NEXT_PROJ: g_set.next = d > 0; break;
-    case A_PORT_IN: g_set.port_in = (uint8_t)clampi(g_set.port_in + d, 0, GP_JACK); break;
+    case A_PORT_IN:
+        for (int t = 0; t < NTRK; t++)
+            engine_keys_off(t);
+        g_set.port_in = (uint8_t)clampi(g_set.port_in + d, 0, GP_JACK); break;
     case A_PORT_OUT: g_set.port_out = (uint8_t)clampi(g_set.port_out + d, 0, GP_BT); break;
     case A_SCALE: case A_KEY: {                  /* the project's: every scene's the same */
         uint8_t *b = proj.trk[AUX_BRAIN].par;
@@ -5112,6 +5115,7 @@ static void list_change_do(int32_t e)
     }
     case A_MIDI_CH: {                            /* the track's channel, in and out: off, 1..16 (the FM-1's: g_set) */
         const int t = sel_trk();
+        engine_keys_off(t);
         g_set.in[t] = g_set.out[t] = (uint8_t)clampi((g_set.in[t] ? g_set.in[t] : g_set.out[t]) + d, 0, 16);
         break;
     }

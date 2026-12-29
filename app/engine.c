@@ -1142,7 +1142,7 @@ int engine_ch_tracks(int ch)                        /* the tracks a channel play
             m |= 1 << t;
     if (m || (ch >= CH_FX1 && ch <= CH_MASTER))
         return m;
-    return eng_midi_trk < NTRK ? 1 << eng_midi_trk : 0;
+    return eng_midi_trk < NTRK && g_set.in[eng_midi_trk] ? 1 << eng_midi_trk : 0;
 }
 static void midi_in(uint32_t pkt, uint32_t src)   /* src: the port it came from (plat_midi_in_from) */
 {
