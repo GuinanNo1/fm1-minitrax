@@ -5,7 +5,7 @@
   index.html              what it is, and the ways in
   emu/index.html          Try Out: the firmware itself in the browser (./build.sh --web), the demo pack in it
   install/index.html      Install: fm1-base's web installer (Chrome or Edge, USB)
-  guide/index.html        Quick Guide: a placeholder until the firmware's pages are settled
+  guide/index.html        Quick Guide, its pictures taken by tools/guide_shots.xy
   mirror/index.html       Mirror: the FM-1's screen and panel (fm1-base's; needs a firmware with mirror = true)
   backup/index.html       load a converted pack, back one up (fm1-base's, with app/web/backup/extras.js)
   licences/index.html     credits, licences, the source of this very build
@@ -89,10 +89,6 @@ SHOTS = [("scenes", "Scenes", "White keys start scenes, black keys mute tracks."
          ("projects", "Projects", "Line up the next project while this one plays."),
          ("mixer", "Mixer", "Four faders at a time on the four knobs."),
          ("masterfx", "Master FX", "An effect under each white key, while you hold it.")]
-BUTTONS = [("HOME", "Scenes, Projects, Scene chain"), ("SEQ", "Notes or Steps, Patterns"), ("EDIT", "Track, Track mix, the sound"),
-           ("FX", "Master FX, Sends, Reverb, Delay"), ("LFO", "The LFOs"), ("ENV", "Envelopes and Filter"),
-           ("ARP", "Mixer, Master filter, Master out"), ("GLO", "The FM-1's own settings"), ("SAVE", "Saving a project"),
-           ("SEL", "The shift key"), ("PLAY and REC", "Playing and recording")]
 
 
 def once(page, old, new, where):
@@ -229,7 +225,7 @@ def tool_pages(conf):
 
 
 def demo_and_shots(img):
-    """the demo pack, and the front page's pictures of it on the FM-1's screen (tools/page_shots.xy)"""
+    """the demo pack, and the front page's pictures of it on the FM-1's screen (tools/page_shots.xy) and the Quick Guide's (tools/guide_shots.xy)"""
     from PIL import Image
     host = SRC / "app" / "build" / "host" / "minitrax_host"
     if not host.exists():
@@ -242,13 +238,17 @@ def demo_and_shots(img):
                   if m.start() + 12 + int.from_bytes(demo[m.start() + 4:m.start() + 8], "little") == len(demo))
         (d / "demo.bak").write_bytes(demo[:at])
         (d / "bank.bin").write_bytes(demo[at + 8:-4])
-        (d / "shots.xy").write_text((SRC / "tools" / "page_shots.xy").read_text().replace("@", str(d)))
-        r = subprocess.run([str(host), str(d / "shots.xy"), str(d)], capture_output=True, text=True)
-        for f, _, _ in SHOTS:
-            if not (d / f"{f}.png").exists():
-                raise SystemExit(f"make_pages: no picture {f}: {r.stdout[-800:]}")
-            im = Image.open(d / f"{f}.png").convert("RGB")
-            im.resize((480, 480), Image.NEAREST).save(img / f"{f}.png", optimize=True)
+        guide = re.findall(r"img/(g_\w+)\.png", (SITE / "guide.html").read_text(encoding="utf-8"))
+        for xy, names in (("page_shots.xy", [f for f, _, _ in SHOTS]), ("guide_shots.xy", guide)):
+            (d / xy).write_text((SRC / "tools" / xy).read_text().replace("(@:", "(at:").replace("@", str(d)))
+            r = subprocess.run([str(host), str(d / xy), str(d)], capture_output=True, text=True)
+            if "FAIL" in r.stdout:                # (a page isn't where the guide says)
+                raise SystemExit(f"make_pages: {xy}: " + "; ".join(x for x in r.stdout.splitlines() if "FAIL" in x))
+            for f in names:
+                if not (d / f"{f}.png").exists():
+                    raise SystemExit(f"make_pages: no picture {f}: {r.stdout[-800:]}")
+                im = Image.open(d / f"{f}.png").convert("RGB")
+                im.resize((480, 480), Image.NEAREST).save(img / f"{f}.png", optimize=True)
     return demo
 
 
@@ -320,7 +320,7 @@ def main():
     put("mirror/index.html", dress(mirror.replace("</body>", FRAMED + "</body>"), "mirror/", note if has else
         f"<b>Not yet.</b> MiniTraxFM {html.escape(a.version)} doesn't send its screen to the computer. A later version will, and this page is ready for it."))
     guide = (SITE / "guide.html").read_text(encoding="utf-8")
-    put("guide/index.html", dress(guide.replace("{{BUTTONS}}", "".join(f"<li><h3>{b}</h3><span>{t}</span></li>" for b, t in BUTTONS)), "guide/", note))
+    put("guide/index.html", dress(guide, "guide/", note))
     sha = subprocess.run(["git", "-C", str(SRC), "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
     put("licences/index.html", licences_page(a.version, sha))
     shutil.copy(SRC / "LICENSE", out / "licences" / "MPL-2.0.txt")
@@ -332,8 +332,8 @@ def main():
                     f"<span>{c}</span></figcaption></figure>" for f, t, c in SHOTS)
     tracks = "".join(f'<li style="background:{c}">{TRACK_NAMES[i]}</li>'
                      for i, c in enumerate(TRACKS))
-    status = (f"This is version {html.escape(a.version)}, a test version. The modulation envelope, MIDI and a few extra pages are still being built" +
-              (", and the Quick Guide follows them." if has else ". The Quick Guide and Mirror follow them."))
+    status = (f"This is version {html.escape(a.version)}, a test version. Pages and buttons may still change" +
+              ("." if has else ", and Mirror comes with a later one."))
     for k, v in (("SHOTS", shots), ("TRACKS", tracks), ("STATUS", status),
                  ("CONVERT", f'<a href="{CONVERTER}">Convert your packs</a>' if CONVERTER else "The link to Circuit2MiniTrax goes here.")):
         land = land.replace("{{" + k + "}}", v)

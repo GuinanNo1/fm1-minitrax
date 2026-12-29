@@ -1,0 +1,156 @@
+# the Quick Guide's pictures (tools/make_pages.py), with the demo pack loaded (@: the folder it is in): each button pressed as
+# the guide says, so a firmware whose pages come in another order stops here
+samples @/bank.bin
+restore out:demo.bak
+wait 500
+tap SEL
+wait 1500
+tap HOME
+wait 200
+tap PLAY
+wait 9200
+goto Scenes
+wait 300
+expect page Scenes
+shot g_home1.png
+turn K1 1
+wait 120
+shot g_tempo.png
+wait 2500
+tap HOME
+wait 300
+expect page Projects
+shot g_home2.png
+tap HOME
+wait 300
+expect page Scene_chain
+shot g_home3.png
+tap HOME
+wait 300
+shot g_home4.png
+goto Scenes
+wait 2500
+tap SEQ
+wait 300
+expect page Steps
+shot g_seq1.png
+tap SEQ
+wait 300
+expect page Patterns
+shot g_seq2.png
+tap SEQ
+wait 300
+expect page Pattern
+shot g_seq3.png
+tap SEQ
+wait 300
+expect page Euclid
+shot g_seq4.png
+tap SEQ
+wait 300
+goto Scenes
+wait 2500
+tap EDIT
+wait 300
+expect page Track
+turn ALGO 1
+wait 300
+shot g_edit1.png
+tap EDIT
+wait 300
+expect page Track_mix
+shot g_edit2.png
+tap EDIT
+wait 300
+expect page Voice
+shot g_edit3.png
+tap EDIT
+wait 300
+expect page Output
+shot g_edit4.png
+tap EDIT
+wait 300
+goto Scenes
+wait 2500
+tap FX
+wait 300
+expect page Master_FX
+shot g_fx1.png
+tap FX
+wait 300
+expect page Sends
+shot g_fx2.png
+tap FX
+wait 300
+expect page Settings
+shot g_fx3.png
+tap FX
+wait 300
+expect page Insert_1
+shot g_fx4.png
+tap FX
+wait 300
+expect page Insert_2
+goto Scenes
+wait 2500
+tap LFO
+wait 300
+expect page LFO_1
+shot g_lfo1.png
+tap LFO
+wait 300
+expect page LFO_2
+tap LFO
+wait 300
+expect page Shared_LFO
+shot g_lfo3.png
+goto Scenes
+wait 2500
+tap ENV
+wait 300
+expect page Amp_env
+shot g_env1.png
+tap ENV
+wait 300
+expect page Filter_env
+shot g_env2.png
+tap ENV
+wait 300
+expect page Mod_env
+shot g_env3.png
+tap ENV
+wait 300
+expect page Filter
+shot g_env4.png
+goto Scenes
+wait 2500
+tap ARP
+wait 300
+expect page Mixer
+shot g_arp1.png
+tap ARP
+wait 300
+expect page Master_filter
+shot g_arp2.png
+tap ARP
+wait 300
+expect page Master_out
+shot g_arp3.png
+goto Scenes
+wait 2500
+tap GLO
+wait 300
+expect page Global
+shot g_glo1.png
+tap GLO
+wait 300
+expect page MIDI_tracks
+shot g_glo2.png
+goto Scenes
+wait 2500
+press SAVE
+wait 1200
+release SAVE
+wait 60
+shot g_save.png
+wait 200

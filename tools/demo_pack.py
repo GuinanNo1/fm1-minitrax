@@ -12,6 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "tools" / "ct2mtx")]
+import circuitpatch  # noqa: E402
 import pool  # noqa: E402
 import sampleio  # noqa: E402
 from consts import DM_SAMPLE, DP, NSMP_FACT_HOST, PM_CHOKE1, TP, tp_drum  # noqa: E402
@@ -20,6 +21,53 @@ from ct2mtx import backup_with_samples  # noqa: E402
 HOST = ROOT / "app" / "build" / "host" / "minitrax_host"
 KITS = [["kick", "tom"], ["snare", "clap"], ["hat", "openhat"], ["shaker", "rim", "cowbell"]]     # drums 1 to 4: their keys
 FLAT = [s for k in KITS for s in k]
+
+
+# a plain patch of the Circuit's kind (app/dsp/circuit.c circuit_default): one saw through an open low-pass
+PLAIN = {32: 2, 36: 2, 45: 2, 37: 127, 38: 64, 46: 127, 47: 64, 41: 64, 42: 64, 43: 64, 50: 64, 51: 64, 52: 64, 34: 64, 54: 127,
+         58: 64, 59: 64, 63: 1, 64: 90, 67: 64, 68: 64, 69: 64, 70: 2, 71: 90, 72: 100, 73: 40, 74: 64, 75: 2, 76: 75, 77: 35,
+         78: 45, 89: 68, 97: 68, 105: 64, 106: 64, 107: 64, 108: 64, 109: 125, 110: 64, 117: 100, 119: 20, 121: 74, 122: 64, 123: 64}
+# where a macro's row leads, by the patch byte it moves (circuit.c MACRO_TO); 51 on: a mod matrix row's depth
+TO = {42: 8, 52: 16, 55: 18, 57: 20, 61: 23, 64: 21, 66: 22, 68: 25, 70: 26, 71: 27, 73: 29, 76: 31, 102: 46}
+
+
+def patch(knobs, lfos, macros):
+    """a sound of our own for synth 1 or 2: {patch byte: value}, LFO 1 and 2 as (wave, synced rate, depth, target), and the
+    eight macros as (where it stands, [(patch byte or 51 + a matrix row, how far)])"""
+    b = bytearray(circuitpatch.PATCH)
+    for at, v in {**PLAIN, **knobs}.items():
+        b[at] = v
+    for r in range(20):
+        b[124 + 4 * r + 2] = 64                                          # (no depth)
+    for i, (wave, rate, depth, target) in enumerate(lfos):
+        b[84 + 8 * i], b[90 + 8 * i] = wave, rate
+        b[124 + 4 * i:128 + 4 * i] = bytes((7 + 2 * i, 0, 64 + depth, target))
+    for k, (at, moves) in enumerate(macros):
+        o = 204 + 17 * k
+        b[o] = at
+        for j in range(4):
+            to, far = moves[j] if j < len(moves) else (0, 0)
+            b[o + 1 + 4 * j:o + 5 + 4 * j] = bytes((TO.get(to, to), 0, 127, 64 + far))
+    return bytes(b)
+
+
+def macros(osc, mod, amp, env, cut, res, lfo, dirt):
+    """the eight as on the Circuit: oscillator, its tuning, amp envelope, filter envelope, cutoff, resonance, movement, drive"""
+    return [(osc, [(55, 40)]), (mod, [(52, 12)]), (amp, [(73, 30)]), (env, [(68, 30)]), (cut, [(64, 40)]), (res, [(66, 40)]),
+            (lfo, [(51, 16)]), (dirt, [(61, 40)])]
+
+
+FREQ, PITCH2 = 12, 2                     # where the mod matrix leads
+PATCHES = {
+    "deep_bass": patch({32: 0, 36: 2, 45: 0, 50: 52, 54: 110, 55: 70, 63: 1, 64: 62, 66: 28, 68: 92, 71: 80, 72: 90, 73: 22, 76: 52, 77: 8, 78: 20},
+                       [(0, 10, 0, FREQ), (0, 14, 0, FREQ)], macros(10, 0, 0, 20, 14, 10, 0, 16)),
+    "slow_pad": patch({36: 2, 45: 2, 51: 72, 54: 100, 55: 90, 63: 0, 64: 84, 66: 20, 68: 72, 70: 58, 71: 100, 72: 100, 73: 78, 75: 60, 102: 40},
+                      [(0, 23, 8, FREQ), (0, 14, 2, PITCH2)], macros(0, 10, 0, 0, 10, 0, 20, 0)),
+    "saw_growl": patch({32: 0, 36: 2, 45: 2, 51: 78, 54: 110, 55: 100, 63: 1, 64: 72, 66: 34, 68: 80, 71: 90, 72: 100, 73: 20},
+                       [(0, 14, 7, FREQ), (0, 10, 0, FREQ)], macros(0, 0, 0, 10, 10, 0, 0, 30)),
+    "short_stab": patch({36: 2, 45: 3, 51: 70, 54: 100, 55: 80, 63: 0, 64: 80, 66: 36, 68: 96, 71: 62, 72: 20, 73: 45, 76: 58, 77: 0, 78: 30, 102: 30},
+                        [(0, 17, 6, FREQ), (0, 14, 0, PITCH2)], macros(0, 0, 10, 10, 12, 0, 10, 0)),
+}
 
 
 def rows(track, pat, length, hits):
@@ -40,8 +88,11 @@ def notes(track, pat, length, evs):
 def project(bpm, sounds, bass, chords, lead, drums, scenes):
     out = ["mtclear", f"bpm {bpm}", "mtgroove 0"]
     for t, (preset, engine, level, s1, s2) in enumerate(sounds, 1):
-        out += [f"preset {t} {preset} {engine}", f"param {t} {TP.LEVEL} {level}", f"param {t} {TP.SEND1} {s1}",
-                f"param {t} {TP.SEND2} {s2}"]
+        if engine == "circuit":          # (as the converter writes a project's own patch)
+            out += [f"param {t} {p} {v}" for p, v in circuitpatch.params(PATCHES[preset])] + [f"mtname {t} {preset}"]
+        else:
+            out.append(f"preset {t} {preset} {engine}")
+        out += [f"param {t} {TP.LEVEL} {level}", f"param {t} {TP.SEND1} {s1}", f"param {t} {TP.SEND2} {s2}"]
     for d, kit in enumerate(KITS):
         for k, s in enumerate(kit):
             p = {DP.MODEL: DM_SAMPLE, DP.K1: NSMP_FACT_HOST + FLAT.index(s), DP.K2: 64, DP.VOLUME: 100 if d < 2 else 70,
@@ -78,7 +129,7 @@ def one():
              [{1: "x.x.x.x.x.x.x.x."}, {1: "xx..xx..xx..xx..", 2: "..X...X...X...X."}],
              [{1: "..x...x...x...x."}, {1: ".x.x.x.x.x.x.x.x", 2: "...x......x....."}]]
     m = lambda *ts: sum(1 << (t - 1) for t in ts)   # noqa: E731
-    return project(120, [("round_sub", "knit", 100, 0, 0), ("dusty_pad", "knit", 74, 0, 40), ("knit_pluck", "knit", 80, 44, 30)],
+    return project(120, [("deep_bass", "circuit", 116, 0, 0), ("slow_pad", "circuit", 84, 0, 40), ("knit_pluck", "knit", 80, 44, 30)],
                    bass, chords, lead, drums,
                    [([1, 1, 2, 1, 1, 1, 1, 1], m(5, 6, 8, 4)), ([1, 1, 1, 1, 1, 1, 1, 1], m(4)),
                     ([2, 2, 1, 1, 1, 2, 2, 2], m(4)), ([2, 2, 2, 1, 2, 2, 2, 2], m(4)), ([1, 1, 1, 1, 1, 1, 1, 1], m(5, 6, 4))])
@@ -98,7 +149,7 @@ def two():
              [{1: "....X.......X..."}, {1: "....X.......X..x", 2: "....X.......X..."}],
              [{1: "x.xxx.xxx.xxx.xx"}, {1: "x.x.x.x.x.x.x.x.", 2: "......X.......X."}],
              [{2: "...x..x....x...."}, {3: "x..x..x..x..x...", 1: "..x...x...x...x."}]]
-    return project(100, [("reese", "knit", 92, 0, 0), ("house_stab", "knit", 72, 30, 34), ("soft_lead", "knit", 74, 40, 36)],
+    return project(100, [("saw_growl", "circuit", 112, 0, 0), ("short_stab", "circuit", 104, 30, 34), ("soft_lead", "knit", 74, 40, 36)],
                    bass, chords, lead, drums,
                    [([1, 1, 1, 1, 1, 1, 1, 1], 0b01111000 | 0b100), ([1, 1, 1, 1, 1, 1, 1, 1], 0b1000),
                     ([2, 2, 1, 1, 2, 2, 2, 2], 0b1000), ([2, 1, 2, 1, 1, 2, 2, 1], 0b1000)])
