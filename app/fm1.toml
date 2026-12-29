@@ -20,9 +20,7 @@ usb_audio_channels = 10        # the master on 1 and 2, tracks 1..8 on 3..10 (ea
 usb_host = true                # the USB port as a MIDI host (SETTINGS' USB PORT): on again since 2026-12-23, copex freed its flash (off 0.19 to 0.42)
 app_end = 0x97000              # the app area to 0x97000 (fm1-base's bigger slot): 16 KB more, what was PLAT_XDATA0, the sample bank's
                                # third window until 0.19 (the bank 200 KB since: dsp/sample.h); the projects, presets and resources stay
-mirror = false                 # the screen and the panel on a computer over USB: off since 0.19, its RAM (~7.8 KB) for tulle's grains
-                               # and the strings' ensemble. A development build with it, without Bluetooth (room enough):
-                               # FM1B_MIRROR=1 ./build.sh --no-ble (build/loom-usb.fwsc)
+mirror = true                  # the screen and the panel on a computer over USB: on again in 0.9 (about 15.7 KB of RAM), for the web page's Mirror
 backup = true                  # projects and presets over USB (base/tools/fm1_backup.py); the page adds the samples (app/web/backup/extras.js)
 backup_ext = "mtxpack"             # the backup page's files: NAME.loom8
 backup_holds = "the projects (up to eight), the user presets and the samples"

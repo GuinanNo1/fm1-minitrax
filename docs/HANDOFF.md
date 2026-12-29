@@ -212,3 +212,24 @@ SAVE held + a scene's key on Scenes (Ian, 0.8): `sv_scene_key`, `sv_scene_btn` i
 over SAVE's own question whenever it comes while SAVE is down; only a new press answers. Deleting a scene (the list's CLEAR SCENE
 too) takes its slots out of the chain (`scene_unchain`); before, the chain went on playing it. After an undo the chain goes on from
 the scene playing. Tests: `mt6_scene_save.xy`, `mt6_scene_replace.xy`.
+
+## Stage 3: the remaining pages (29 Dec 2026, standard 0.9, SD 0.8)
+
+- **Large type everywhere** but Scene chain and the lock editor's pages: `big_page`, `app/pics.c` (the pictures), `app/ctpages.c` (the
+  Circuit engine's Mod env and its two LFOs, the patch's own bytes; LOOM's LFO is not on tracks 1 and 2 any more: the converter
+  always left it off). A knob's value takes the largest face it fits, words go over two lines (`pt_val`).
+- **Lists**: `lst.sub` says which. `SM_X` is a button's extras (its last press: `grp_extras`, `extras_open`), `SM_SETTINGS` GLO's first page,
+  always open (`pages_tick`), `SM_CHAIN` and `SM_PAGE + page` under the extras. SEL opens a list only for a step held and the MOD
+  page. After an action the extras stay open. SEL on a setting is `list_next`. Gone from the lists: RANDOMIZE T2 TO T8, PLAY CHAIN
+  (PLAY on the chain), ALL NOTES OFF (SEL + PLAY), GLO's project list (Projects), the effects' lists (PRESETS).
+- **SCALE** (HOME's extras) uses the brain track's `TP_E1` as "the keys follow the scale"; `key_note` snaps.
+- **The FM-1's settings** `g_set` (synth.h): MIDI channels in and out per track, tracks without sound, the ports, NEXT PROJECT, 1 SCENE.
+  In the presets object's tail, 32 bytes longer (`TAIL_G`); 0.7's and 0.8's are read. Going back to 0.8 it is not read: the settings
+  and Master FX start over there. `TP_CHAN` is no longer read.
+- **Moving on** (`proj_on`, perf_ui.c): `pj.go`, and the sequencer's `leave == 2`, the end of the scene playing.
+- **Black keys on a sampled track's** ENV and EDIT pages: `kit_blacks`, `kit_leds`.
+- **The screen mirror** is on (`mirror` in app/fm1.toml).
+- Tests: `mt9_moveon.xy`, `mt9_lists.xy`, `mt9_midi.xy`. In a scenario `sub HOME` (SEQ, EDIT, CHAIN, BT, USB, MIDI, SCREEN, PLAYING) opens a list.
+
+Planned, not built: a test build with the Circuit engine on all four synth tracks (`CT_NTRK` 2 to 4), to see if speed and memory
+allow it.
