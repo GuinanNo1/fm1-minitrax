@@ -3,7 +3,7 @@
 import { PB, EXTRAS, Link } from './vendor/fm1usb.js';
 
 const SAMPLES = EXTRAS.find((x) => x.tag === 'LSMP');
-const versionOf = (id) => Number(id.split('_')[1].slice(2));      // (FM-1_13000200: 200, version 0.2)
+const versionOf = (id) => Number(id.split('_')[1].slice(2));      // (FM-1_13000200: 200, version 0.2; from 0.9.2 on FM-1_07)
 const EIGHT_SONGS = 200, EIGHT_KITS = 400;      // (from 0.2 packs of eight songs, before it three; from 0.4 a drum kit for every track)
 const PICKED = 'fm1-ports';
 const fail = (code, text) => Object.assign(new Error(text), { code });
@@ -26,7 +26,7 @@ async function connect(only = null) {
   }
   try { return await PB.find(access, (i, o) => new Link(i, o), ports, only); } catch (e) {
     if (e.code === 'notfound') throw Object.assign(fail('notfound', 'No FM-1 with MiniTraxFM was found. Connect it with a USB data cable, close other apps that use its MIDI, and try again.'), { ports: PB.others(access, ports) });
-    if (e.code === 'model') throw fail('model', /FM-1_43/.test(e.message) ? 'This FM-1 has the SD version of MiniTraxFM. Pick SD in step 1, or install the standard version.' : 'This FM-1 has other firmware. Install MiniTraxFM standard first.');
+    if (e.code === 'model') throw fail('model', /FM-1_(09|43)/.test(e.message) ? 'This FM-1 has the SD version of MiniTraxFM. Pick SD in step 1, or install the standard version.' : 'This FM-1 has other firmware. Install MiniTraxFM standard first.');
     throw e;
   }
 }

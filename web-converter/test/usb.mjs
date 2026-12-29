@@ -44,6 +44,7 @@ await refuse('playing', { playing: true }, /Stop it/);
 await refuse('HOME', { answer: false }, /HOME/);
 await refuse('no answer', { answer: 13 }, /within a minute/);
 await refuse('the SD version', { id: 'FM-1_43000100' }, /SD version/);
+await refuse('the SD version, renumbered', { id: 'FM-1_09000802' }, /SD version/);
 await refuse('other firmware', { id: 'FM-1_10003800' }, /other firmware/);
 await refuse('unplugged on the way', { unplug: 30 }, /disconnected/);
 const hurt = song.slice(); hurt[900] ^= 1;

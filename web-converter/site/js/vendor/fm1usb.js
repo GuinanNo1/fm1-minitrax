@@ -3,7 +3,7 @@
 // Copyright (C) 2026 Chris Farrell (the FM-1's usual port names)
 // Made by firmware/usb.mjs from fm1-base's web/backup/index.html and web/fm1ports.js, and app/web/backup/extras.js. Don't edit.
 import { BANK_SIZE, BANK_HDR, READ_MAX, crc32, parseHeader, unpack7, frames, BANK_MAX_DATA, BANK_VER, BANK_MAGIC } from './loom_samples.js';
-const FW = { name: "MiniTraxFM", id: "FM-1_13", magic: "MTXB", version: Number("3"), versionMin: Number("1"), ext: "mtxpack" };
+const FW = { name: "MiniTraxFM", id: "FM-1_07|FM-1_13", magic: "MTXB", version: Number("3"), versionMin: Number("1"), ext: "mtxpack" };
 const PB = (() => {
   const HS_QUERY = [0xF0, 0x00, 0x32, 0x45, 0x00, 0x00, 0x00, 0x40, 0x7F, 0xF7];   // fm1_install.py / fm1ota.js
   // the one with the body 01: the whole identity (HS_QUERY gets NAME_ and three digits, M-UPGRADE 3.11's limit)

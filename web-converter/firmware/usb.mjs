@@ -9,7 +9,8 @@ const word = parseInt(one(app, /#define\s+APP_BACKUP_MAGIC\s+0x([0-9A-Fa-f]{8})/
 const fill = {
   NAME: 'MiniTraxFM', MAGIC: String.fromCharCode(...[0, 8, 16, 24].map((s) => word >>> s & 255)), BACKUP_VERSION: version,
   BACKUP_VERSION_MIN: /#define\s+APP_BACKUP_VERSION_MIN\s+(\d+)/.exec(app)?.[1] ?? version,
-  ID: one(conf, /^id_prefix = "([^"]+)"/m, 'id_prefix'), EXT: one(conf, /^backup_ext = "([^"]+)"/m, 'backup_ext'),
+  // both numbers of the standard version: FM-1_13 up to 0.9.1, FM-1_07 after it
+  ID: [...new Set(['FM-1_07', 'FM-1_13', one(conf, /^id_prefix = "([^"]+)"/m, 'id_prefix')])].join('|'), EXT: one(conf, /^backup_ext = "([^"]+)"/m, 'backup_ext'),
   PORTS_JS: read('base/web/fm1ports.js').replace(/^export\s+/gm, '').replace(/^import .*?;\n/gm, ''),
 };
 const protocol = one(page, /\/\/ --- backup protocol: begin[^\n]*\n([\s\S]*?)\/\/ --- backup protocol: end/, 'backup protocol').replace(/\{\{([A-Z_]+)\}\}/g, (m, k) => { if (!(k in fill)) throw new Error(`${m} is new in the backup page`); return fill[k]; });
