@@ -19,7 +19,14 @@ enum { BIG_NONE, BIG_TEMPO, BIG_SWING, BIG_PAT, BIG_END };
 static struct { uint8_t held[4], n, latch; } mf = {.latch = MF_NONE};
 static int mfx_on(void) { return mf.n ? mf.held[mf.n - 1] : mf.latch != MF_NONE ? mf.latch : -1; }   /* the key heard, -1 */
 /* ---- SAVE: nothing is saved unless SAVE is held and then pressed again */
-enum { SV_NO, SV_ASK, SV_DONE, SV_TAP, SV_SAME };
+enum { SV_NO, SV_ASK, SV_DONE, SV_TAP, SV_SAME, SV_SCENE, SV_SC_REP, SV_SC_DEL };   /* SV_SC*: SAVE + a scene's key */
+static int scenes_used(void)
+{
+    int n = 0;
+    for (int i = 0; i < NSCENE; i++)
+        n += pats.scene[i].used != 0;
+    return n;
+}
 #define PERF_SAVED_MS 1500u
 
 #define PJ_MAX 16
@@ -728,6 +735,48 @@ static void draw_mfx(void)
 }
 
 /* ---- SAVE's screens */
+static int sc_kept(int n)                            /* why scene n can't be deleted: 1 it is playing, 2 it is the only one */
+{
+    return scenes_used() < 2 ? 2 : playing() && n == cur_scene() ? 1 : 0;
+}
+static int sc_chained(int n)
+{
+    for (int i = 0; pats.song.len > 1 && i < pats.song.len; i++)
+        if (pats.song.slot[i].scene == n)
+            return 1;
+    return 0;
+}
+static void draw_save_scene(void)
+{
+    const int n = ui.sv_sc, no = sc_kept(n);
+    char t[16];
+    if (!begin_main(hash_u(hash_u(hash_tag(0xADu), ui.sv | (uint32_t)n << 4 | (uint32_t)no << 12), (uint32_t)sc_chained(n))))
+        return;
+    s_num(t, "SCENE ", (uint32_t)n + 1u);
+    if (ui.sv == SV_SCENE) {
+        cv_round(5, 2, 230, 50, 8, SCENE_GREEN);
+        big_text(120, 40, 38, t, AL_C, K_BG);
+        ui_r(5, 58, 230, HRC(36, 8, CK_TEXT));
+        pt(120, 83, &PF_N, "SAVE again: replace", AL_C, K_BG);
+        pt(120, 108, &PF_N2, "with what's playing", AL_C, K_DIM);
+        if (no) {
+            ui_fr(5, 118, 230, HFR(36, 8, CK_DIM, CK_BG));
+            pt(120, 143, &PF_N, no == 1 ? "playing: no delete" : "the only scene", AL_C, K_DIM);
+        } else {
+            cv_round(5, 118, 230, 36, 8, K_REC);
+            pt(120, 143, &PF_N, "OCT-: delete", AL_C, K_TEXT);
+            if (sc_chained(n))
+                pt(120, 167, &PF_N2, "and out of the chain", AL_C, K_DIM);
+        }
+        pt(120, 191, &PF_N, "any other key: back", AL_C, K_TEXT);
+    } else {
+        big_text(120, 60, 46, t, AL_C, SCENE_GREEN);
+        big_text(120, 105, 36, ui.sv == SV_SC_REP ? "REPLACED" : "DELETED", AL_C, K_TEXT);
+        pt(120, 142, &PF_N, "SEL + REC: undo", AL_C, K_TEXT);
+        pt(120, 172, &PF_N2, "not saved till you hold SAVE", AL_C, K_DIM);
+    }
+    main_blit();
+}
 static void draw_save(void)
 {
     static const loom_font_t *const F[4] = {&LFONT_L, &PF_N, &PF_H, &LFONT_B};
@@ -808,7 +857,9 @@ static __attribute__((noinline)) void draw_full(void)
     main_r0 = 0;                                     /* (as draw_page: the first strip decides) */
     main_drawn = 0;
     do {
-        if (ui.sv)
+        if (ui.sv >= SV_SCENE)
+            draw_save_scene();
+        else if (ui.sv)
             draw_save();
         else if (big)
             draw_big();

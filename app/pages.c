@@ -392,6 +392,7 @@ static struct {
     uint8_t mfx_dirty;                               /* ... changed since they were saved */
     uint8_t sv;                                      /* SAVE's screens (SV_*), the last ones until sv_t */
     uint32_t sv_t;
+    uint8_t sv_sc, sv_slot;                          /* SAVE + a scene's key: the scene asked about, in which project */
     uint8_t hi;                                      /* Scenes, Projects: the one SELECT has moved to, + 1 (0: none), until hi_t */
     uint8_t big;                                     /* a value over the whole screen (BIG_*), until big_t */
     uint32_t hi_t, big_t;

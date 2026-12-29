@@ -233,6 +233,7 @@ static void mfx_put(int j, int v)                    /* the chosen key's value j
 
 /* ---- SAVE: held, it asks; pressed again, it saves; any other key or a knob goes back */
 static int save_project(int slot);
+static int sv_asks(void) { return ui.sv == SV_ASK || ui.sv == SV_SCENE; }
 static void sv_show(int s)
 {
     ui.sv = (uint8_t)s;
@@ -256,6 +257,50 @@ static void sv_yes(void)
     ui.sv = SV_NO;
     if (save_project(proj_slot < NPROJ ? proj_slot : ui.pick_save % NPROJ) == 0)
         sv_show(SV_DONE);
+}
+/* SAVE held + a scene's key on Scenes, before or after SAVE's own question comes: asks about that scene. Then, by a new press,
+ * SAVE writes what sounds now over it, OCT- deletes it; anything else goes back */
+static int sv_scene_key(int k)
+{
+    const int w = ordinal(WHITE_K, 16, k), n = ui.scene_pg * 16 + w;
+    char t[8];
+    if (!(ui.btn >> B_SAVE & 1u) || w < 0 || ui.page != P_ARRANGE || lst.open || ui.ask)
+        return 0;
+    if (!pats.scene[n].used) {
+        s_num(t, "S", (uint32_t)n + 1u);
+        say_no(t, "is empty");
+        return 1;
+    }
+    ui.sv_sc = (uint8_t)n;
+    ui.sv_slot = proj_slot;
+    ui.sv = SV_SCENE;
+    return 1;
+}
+static void sv_scene_btn(int b)                      /* the answer */
+{
+    const int n = ui.sv_sc;
+    if (b == B_SAVE) {
+        undo_arr();
+        if (n != cur_scene())
+            pats.scene[n] = pats.scene[cur_scene()], pats.scene_mod[n] = 0;
+        scene_live(&pats.scene[n]);
+        pats.scene[n].used = 1;
+        if (n == cur_scene())
+            seq.bring = 0;
+        mark_dirty();
+        sv_show(SV_SC_REP);
+    } else if (b == B_OCTDN) {
+        if (sc_kept(n)) {                            /* (the question stays: it says why) */
+            ui.sv = SV_SCENE;
+            return;
+        }
+        ui.ask_arg = (uint8_t)n;
+        ui.scene_from = 0xFF;
+        act_clear_scene();
+        if (sc_pick == n + 1)
+            sc_pick = (uint8_t)(cur_scene() + 1);
+        sv_show(SV_SC_DEL);
+    }
 }
 static void perf_now_key(int k, int w)               /* SEL held + a white key: at once */
 {
@@ -289,7 +334,9 @@ static void pages_tick(void)                          /* once a frame */
         ui.hi = 0;
     if (ui.big && ((int32_t)(now - ui.big_t) >= 0 || (ui.page != P_ARRANGE && ui.page != P_PROJ)))
         ui.big = 0;
-    if (ui.sv > SV_ASK && (int32_t)(now - ui.sv_t) >= 0)
+    if (ui.sv && !sv_asks() && (int32_t)(now - ui.sv_t) >= 0)
+        ui.sv = SV_NO;
+    if (ui.sv == SV_SCENE && (ui.sv_slot != proj_slot || !pats.scene[ui.sv_sc].used))   /* (another project came) */
         ui.sv = SV_NO;
     if (pj_start) {
         pj_started();

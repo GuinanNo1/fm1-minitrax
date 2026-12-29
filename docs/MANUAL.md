@@ -57,6 +57,10 @@ brought up to date as the new pages are finished. Press a button for its first p
   track's pattern: the first click only shows it.
 - **New scenes**: on Scenes, hold **SEL** and press an empty white key to keep the patterns and mutes playing now there. What
   plays goes on. SEL and the key of a scene you already have switches to it at once and never overwrites it.
+- **Replace or delete a scene**: on Scenes, hold **SAVE** and press the scene's key; it doesn't start. Then press **SAVE** again to
+  replace the scene with the patterns and mutes playing now, or **OCT-** to delete it, also from the scene chain. Any other key
+  goes back. The scene playing can be replaced but not deleted. **SEL** + **REC** undoes it. Like any change, it is kept only when
+  you save the project: hold **SAVE** alone, then press it again.
 - **Projects**: white keys 1 to 8. Stopped, a project is loaded, ready for PLAY. Playing, it waits for this one to end: the end of
   its scene chain, or, with one scene, eight times its longest pattern. Press it again to go at once. Hold one and press another
   to chain them; **KNOB 4** says whether the chain stops or loops at its end. A scene picked by hand makes the next project wait.

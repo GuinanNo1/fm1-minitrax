@@ -207,3 +207,8 @@ Test: `mt6_scene_new.xy`.
 
 The Circuit engine's bit reducer no longer runs far past full level (`make_shape`, dsp/circuit.c; Ian: Synth 1 in Move Demo much
 too loud): the drive's follows the law found in Ian's recording of it. From the converter thread, checked in the emulator only.
+
+SAVE held + a scene's key on Scenes (Ian, 0.8): `sv_scene_key`, `sv_scene_btn` in perf_ui.c, `draw_save_scene` in perf.c. It wins
+over SAVE's own question whenever it comes while SAVE is down; only a new press answers. Deleting a scene (the list's CLEAR SCENE
+too) takes its slots out of the chain (`scene_unchain`); before, the chain went on playing it. After an undo the chain goes on from
+the scene playing. Tests: `mt6_scene_save.xy`, `mt6_scene_replace.xy`.

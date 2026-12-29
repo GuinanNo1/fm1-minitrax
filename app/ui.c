@@ -957,6 +957,19 @@ static __attribute__((noinline)) void do_undo(int redo)
         }
         if (ui.name_slot > pats.song.len)
             ui.name_slot = pats.song.len;
+        if (seq.song_on && !seq.song_wait && playing()) {   /* the chain goes on from the scene playing, wherever it is now */
+            const song_t *sg = &pats.song;
+            for (int d = 0; d < NSONG; d++) {
+                if (seq.song_pos + d < sg->len && sg->slot[seq.song_pos + d].scene == cur_scene()) {
+                    seq.song_pos = (uint8_t)(seq.song_pos + d);
+                    break;
+                }
+                if (seq.song_pos >= d && seq.song_pos - d < sg->len && sg->slot[seq.song_pos - d].scene == cur_scene()) {
+                    seq.song_pos = (uint8_t)(seq.song_pos - d);
+                    break;
+                }
+            }
+        }
         bpe_cat(t, S_SONG_AND_SCENES);
         break;
     }
@@ -2735,7 +2748,7 @@ static int key_plays(int k, int *tr, int *nt)
 {
     int trk = sel_trk(), w = ordinal(WHITE_K, 16, k), b = ordinal(BLACK_K, 11, k), p = ui.page;
     const int recording = (ui.btn >> B_SEQ & 1u) || ui.rec_armed || seq.rec || seq.rec_wait;
-    if (ui.ask || ui.sv == SV_ASK || (ui.btn & (1u << B_SAVE | 1u << B_ARP)))   /* (ARP held: Mix's mutes, silent) */
+    if (ui.ask || sv_asks() || (ui.btn & (1u << B_SAVE | 1u << B_ARP)))   /* (ARP held: Mix's mutes, silent) */
         return 0;
     if (!lst.open) {
         if (home_held())
@@ -5701,11 +5714,33 @@ static void do_clear_song(void)
 }
 /* clear a scene; the one playing hands over to the nearest other scene (below first) at once, or, the only one,
  * starts again plain: pattern 1 on every track, nothing muted */
+static void scene_unchain(int n)                 /* scene n's slots out of the scene chain; what plays plays on */
+{
+    song_t *sg = &pats.song;
+    const uint8_t rep = seq.song_rep, wait = seq.song_wait;
+    for (int i = sg->len - 1; i >= 0; i--)
+        if (sg->slot[i].scene == n) {
+            for (int j = i; j + 1 < sg->len; j++)
+                sg->slot[j] = sg->slot[j + 1];
+            sg->len--;
+            song_edited(i, 0);
+        }
+    if (wait) {                                  /* (a new chain waiting: from its first slot, when it was to come) */
+        seq.song_pos = 0;
+        seq.song_rep = rep;
+    }
+    if (!sg->len)
+        seq.song_on = seq.song_wait = 0;
+    if (ui.name_slot > sg->len)
+        ui.name_slot = sg->len;
+}
 static void act_clear_scene(void)
 {
     int n = ui.ask_arg % NSCENE, to = -1;
     char t[16];
     undo_arr();
+    if (scenes_used() > 1)
+        scene_unchain(n);
     if (seq.cue == n)
         engine_scene(cur_scene(), SCENE_BAR);    /* (cued: the cue is off) */
     if (n == cur_scene()) {
@@ -6611,14 +6646,17 @@ static void input_do(void)
             ui.btn_used &= ~m;
             ui.btn_t[i] = plat_ms();
             if (ui.sv) {                         /* SAVE?: SAVE again saves, any other goes back */
-                const int asked = ui.sv == SV_ASK;
-                ui.sv = SV_NO;
-                if (asked) {
-                    if (i == B_SAVE)
+                const int asked = ui.sv;
+                if (sv_asks()) {
+                    ui.sv = SV_NO;
+                    if (asked == SV_SCENE)
+                        sv_scene_btn((int)i);
+                    else if (i == B_SAVE)
                         sv_yes();
                     ui.btn_used |= m;
                     continue;
                 }
+                ui.sv = SV_NO;
             }
             if (i == B_HOME && ui.ask) {
                 ask_end(0);
@@ -6711,11 +6749,11 @@ static void input_do(void)
     for (i = 0; i < NKEYS; i++)
         if (ch >> i & 1u) {
             if (keys >> i & 1u) {
-                const int asked = ui.sv == SV_ASK;
+                const int asked = sv_asks();
                 ui.card = 0;
                 ui.sv = SV_NO;
                 ui.btn_used |= btn;
-                if (asked)
+                if (sv_scene_key((int)i) || asked)
                     ui.kmode[i] = KM_IDLE;
                 else
                     key_down((int)i);
@@ -6728,7 +6766,7 @@ static void input_do(void)
             sp_in_t = plat_ms();
             ui.card = 0;
             ui.btn_used |= btn;
-            if (ui.sv == SV_ASK)
+            if (sv_asks())
                 ev[i] = 0;
             ui.sv = SV_NO;
         }
