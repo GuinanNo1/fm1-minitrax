@@ -92,6 +92,7 @@ async function open(from) {
     const buffer = await from.arrayBuffer(), p = await ask('open', { buffer, name: from.name }, [buffer]);
     if (mine !== round) return;
     if (!p.projects.length) throw new Error('This pack has no projects with notes in them.');
+    if ($('chainonly').checked) { p.projects = await ask('chainOnly', { on: true }); if (mine !== round) return; }
     pack = p; choice = {}; rates = {}; fitted = { rates: new Set(), off: new Set() }; say('fitstate', ''); picks = {}; names = {}; places = fill([]);
     place = 0; needs = []; needing++;
     say('packinfo', `${p.name}: a Circuit ${p.rhythm ? 'Rhythm' : 'Tracks'} pack, ${count(p.projects.length, 'project')}, ${kb(p.bytes)}.${p.errors.length ? ` ${count(p.errors.length, 'project')} could not be read.` : ''}`);
@@ -112,7 +113,7 @@ const facts = (x) => el('span', { className: 'facts' }, ...[x.bars ? count(x.bar
 /** the projects saved with several scenes and no chain: each can have PLAY run through all of them, left to right */
 function showChains() {
   const list = [...pack.projects.entries()].filter(([, x]) => x.alone);
-  $('unchained').hidden = !list.length;
+  $('unchained').hidden = !list.length; $('smaller').hidden = !pack.projects.some((x) => x.parts < x.scenes);
   $('chains').replaceChildren(...list.map(([i, { slot, name, alone }]) => el('label', { className: 'check' }, el('input', { type: 'checkbox', onchange: async (e) => {
     const from = pack, x = await ask('chain', { project: i, on: e.target.checked });
     if (pack !== from) return;
@@ -705,6 +706,7 @@ setVersion((versions.find((x) => x.value === versionBefore) ?? versions.find((x)
 versions.find((x) => x.value === (standard ? 'standard' : 'sd')).checked = true;
 for (const id of ['loop', 'standins']) $(id).onchange = () => update();
 $('tracksets').onchange = () => relay();
+$('chainonly').onchange = async (e) => { const from = pack; if (!from) return; const list = await ask('chainOnly', { on: e.target.checked }); if (pack === from) { from.projects = list; relay(); } };
 $('rate').onchange = () => { unfit(); update(); if (pack) findNeeds(); };
 $('playslot').onchange = (e) => { place = +e.target.value; song = places[place] ?? song; player?.stop(); quiet(); };
 $('slot').append(...Array.from({ length: SLOTS }, (_, i) => el('option', { value: i + 1, textContent: i + 1 })));
@@ -725,7 +727,7 @@ function setMode(advanced) {
   $('advanced').checked = advanced;
   document.body.classList.toggle('simple', !advanced);
   modeTip.set(advanced ? "You're in Advanced mode: every setting is shown. Switch back to Simple at any time; your settings are kept and still applied."
-    : "You're in simple mode: the main choices, with settings that suit most projects. Switch on Advanced to change the normal sample quality, turn looping off, chain scenes that were saved without a chain, or keep the projects already on your FM-1.");
+    : "You're in simple mode: the main choices, with settings that suit most projects. Switch on Advanced to change the normal sample quality, turn looping off, chain scenes that were saved without a chain, make a smaller pack, or keep the projects already on your FM-1.");
   modeNote();
 }
 $('advanced').onchange = (e) => { try { localStorage.setItem(MODE, e.target.checked ? '1' : '0'); } catch { /* a private window */ } setMode(e.target.checked); };

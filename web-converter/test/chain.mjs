@@ -51,6 +51,21 @@ if (want.length) {
   await page.locator('.modeswitch').click();
   await box.uncheck(); await settled();
   check(await facts() === before[0] && Buffer.compare(Buffer.from(before[2]), Buffer.from(await bars('back.mtxpack'))) === 0, 'unticked: as before, byte for byte');
+  // a smaller pack: the scenes outside the chain left out, and back
+  const small = page.locator('#chainonly'), used = () => page.locator('#room').innerText();
+  check(await page.isVisible('#smaller') && !(await small.isChecked()), 'smaller pack: offered, off to begin with');
+  const full = await used();
+  await small.check(); await settled();
+  const left = await bars('small.mtxpack');
+  check(/Left out, as they are not in the scene chain: scene/.test(await notes()) && await used() !== full, `smaller: ${full.replace(/\s+/g, ' ')} -> ${(await used()).replace(/\s+/g, ' ')}; ${/Left out, as[^]*?Advanced\./.exec(await notes())?.[0]}`);
+  check(Buffer.compare(Buffer.from(before[2]), Buffer.from(left)) !== 0, 'smaller: another file');
+  await page.locator('#smaller').scrollIntoViewIfNeeded(); await page.screenshot({ path: `${shots}/smaller.png` });
+  await page.setInputFiles('#file', []); await page.setInputFiles('#file', path); await page.waitForSelector('#songs .pick'); await page.waitForTimeout(1500);
+  if (await card.getAttribute('aria-pressed') !== 'true') await card.click();
+  await settled();
+  check(await small.isChecked() && /Left out, as/.test(await notes()), 'smaller: still on for a pack opened after');
+  await small.uncheck(); await settled();
+  check(Buffer.compare(Buffer.from(before[2]), Buffer.from(await bars('back2.mtxpack'))) === 0, 'smaller off: as before, byte for byte');
   await page.setViewportSize({ width: 375, height: 800 });
   check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scroll on a phone');
 }

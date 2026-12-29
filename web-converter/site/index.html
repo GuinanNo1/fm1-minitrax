@@ -12,7 +12,7 @@
 <body class="simple is-standard">
 <header class="wrap">
   <h1>Circuit2MiniTrax <span>Circuit Tracks and Rhythm projects on the FM-1</span></h1>
-  <p class="version">Version <b id="version">1.4</b>, made <time id="made" datetime="2026-12-29T05:08Z">2026-12-29, 05:08 UTC</time></p>
+  <p class="version">Version <b id="version">1.5</b>, made <time id="made" datetime="2026-12-29T06:57Z">2026-12-29, 06:57 UTC</time></p>
   <p class="lede">Open a Circuit Tracks or Circuit Rhythm pack, choose up to eight of its projects, and play them on MiniTraxFM below. The page runs the real firmware, so what it saves is what your FM-1 would open.</p>
   <p class="tried">Packs of up to eight Circuit Tracks projects and Rhythm projects made here load and play on a real FM-1. The SD version's files have only been tried in the emulator so far.</p>
 </header>
@@ -50,8 +50,13 @@
     <div class="songs" id="songs"></div>
     <div class="adv unchained" id="unchained" hidden>
       <h3>Scenes not chained</h3>
-      <p class="hint">These projects have several scenes, but were saved without a scene chain, so PLAY repeats one of them. All their scenes go to the FM-1 either way, each under its own number. Tick a project to have PLAY run through them all, left to right. The pack itself isn't changed.</p>
+      <p class="hint">These projects have several scenes, but were saved without a scene chain, so PLAY repeats one of them. All their scenes go to the FM-1 either way, each under its own number, unless you choose a smaller pack below. Tick a project to have PLAY run through them all, left to right. The pack itself isn't changed.</p>
       <div id="chains"></div>
+    </div>
+    <div class="adv unchained" id="smaller" hidden>
+      <h3>Smaller pack</h3>
+      <p class="hint">Every scene saved in a project normally goes to the FM-1, even those its scene chain doesn't play, and they can bring samples of their own. Leaving them out can save a lot of room, but changes the project: their keys on the Scenes page are empty, so you can't switch to them live. The scenes in the chain keep their numbers, patterns and lengths. The pack itself isn't changed.</p>
+      <label class="check"><input type="checkbox" id="chainonly"> Leave out scenes that aren't in the scene chain</label>
     </div>
     <p class="status" id="hearstate" role="status"></p>
     <div class="standard mtpack" id="mtpack">

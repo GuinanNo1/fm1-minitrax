@@ -13,7 +13,7 @@ const RATE_NAME = ['1/32T', '1/32', '1/16T', '1/16', '1/8T', '1/8', '1/4T', '1/4
 export const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 export const tempoOf = (ncs) => clamp(ncs.tempo, 40, 240);
 
-const storedScenes = (ncs) => ncs.scenes.map((_, i) => i).filter((i) => ncs.scenes[i].flags !== 0);
+export const storedScenes = (ncs) => ncs.scenes.map((_, i) => i).filter((i) => ncs.scenes[i].flags !== 0);
 
 const partsOf = ({ ncs }, order) => order.map((i) => ({
   chains: ncs.scenes[i].trackChains.map((c) => [c.start, c.end]), scene: i,
@@ -31,9 +31,12 @@ export function songParts(project) {
 }
 
 /** every stored scene: the chain's first (songParts), then the others, marked extra. What goes on from one part into the next (a tie, a
- *  held knob) is worked out in the order they play, by run(parts) -> one result a part: the chain, and for the others all the scenes left to right */
+ *  held knob) is worked out in the order they play, by run(parts) -> one result a part: the chain, and for the others all the scenes left to right.
+ *  project.chainOnly: the others are left out */
 export function allParts(project, run = (parts) => parts) {
-  const chain = songParts(project), has = new Set(chain.map((p) => p.scene)), line = partsOf(project, storedScenes(project.ncs)).map((p) => (has.has(p.scene) ? p : { ...p, extra: true }));
+  const chain = songParts(project);
+  if (project.chainOnly) return run(chain);
+  const has = new Set(chain.map((p) => p.scene)), line = partsOf(project, storedScenes(project.ncs)).map((p) => (has.has(p.scene) ? p : { ...p, extra: true }));
   return [...run(chain), ...(line.some((p) => p.extra) ? run(line).filter((_, i) => line[i].extra) : [])];
 }
 
@@ -51,7 +54,8 @@ export function unchained(project) {
 }
 /** what the page says of scenes that the chain doesn't play: [text, strong], null when it plays them all */
 function chainNote(project) {
-  const alone = unchained(project), extra = allParts(project).filter((p) => p.extra).map((p) => p.scene);
+  const alone = unchained(project), has = songParts(project).map((p) => p.scene), extra = storedScenes(project.ncs).filter((i) => !has.includes(i));
+  if (project.chainOnly) return extra.length ? [`Left out, as they are not in the scene chain: ${sceneNames(extra)}, and the samples only they play.${alone ? ` The project was saved without a scene chain, so only scene ${alone.only + 1} is here.` : ''} The setting is under "Smaller pack" in step 2, in Advanced.`, true] : null;
   if (alone) return [`${alone.scenes === 2 ? 'Both' : `All ${alone.scenes}`} scenes are here, but the project was saved without a scene chain, so PLAY repeats scene ${alone.only + 1} until you pick another. To have PLAY run through them all, switch on Advanced and tick the project under "Scenes not chained" in step 2.`, true];
   const names = sceneNames(extra);
   return extra.length ? [`${names[0].toUpperCase()}${names.slice(1)} ${extra.length > 1 ? 'are' : 'is'} outside the project's scene chain. ${extra.length > 1 ? 'They are' : 'It is'} on the FM-1 under ${extra.length > 1 ? 'their own numbers' : 'its own number'}, but PLAY doesn't reach ${extra.length > 1 ? 'them' : 'it'} by itself.`, false] : null;
@@ -81,7 +85,7 @@ export function sceneRoom(project, warn) {
   const lines = (loop) => {
     if (more.size) warn(`Longer than an FM-1 pattern can be, so split up: ${[...more].map(([i, rest]) => `scene ${i + 1} goes on in ${sceneNames([...rest])}`).join(', ')}.`, true);
     if (cut.size) warn(`The FM-1 has no scenes left for the end of ${sceneNames([...cut])}, so that is missing.`, true);
-    if (!scenes.has(0)) { scenes.set(0, { slots: Array(8).fill(0), mutes: 0xff }); warn('The project has no scene 1. The FM-1 always has one, so it is there, silent.'); }
+    if (!scenes.has(0)) { scenes.set(0, { slots: Array(8).fill(0), mutes: 0xff }); warn(`${storedScenes(project.ncs).includes(0) ? 'Scene 1 is left out' : 'The project has no scene 1'}. The FM-1 always has one, so it is there, silent.`); }
     return [...[...scenes].sort((a, b) => a[0] - b[0]).map(([i, s]) => `mtscene ${i + 1} ${s.slots.map((p) => p + 1).join(' ')}${s.mutes ? ` ${s.mutes}` : ''}`),
       ...(song.length > 1 ? [`mtsong ${song.length} ${loop ? 1 : 0}`, ...song.map((s, i) => `mtslot ${i + 1} ${s.scene + 1} ${s.bars}`)] : []), `mtstart ${song[0].scene + 1}`, ...(song[0].scene ? ['wait 20'] : [])];      // (projsave keeps the scene the sequencer is on: it goes there in its own time)
   };

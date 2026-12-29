@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // The conversions, off the page's thread. In: { id, do: 'open' | 'list' | 'sample' | 'convert', ... }; out: { id, ok } or { id, error }.
 import { loadPack } from './pack.js';
-import { allParts, songParts, unchained } from './convert.js';
+import { songParts, storedScenes, unchained } from './convert.js';
 import { projectScript } from './song.js';
 import { songSamples, convertSong, cardBytes, whole } from './job.js';
 import * as mtx from './standard.js';
@@ -16,7 +16,7 @@ const barsOf = (p) => { try { return projectScript(p, { sampleAt: new Map(), sam
 // a Rhythm pack's projects on a track each (own), or on four shared drum tracks
 const each = (own) => { for (const p of pack.projects) p.own = !!(pack.rhythm && own); };
 // what the page's list says of a project; alone: it has several scenes and no chain, so PLAY repeats that one
-const factsOf = (p) => ({ slot: p.slot, name: p.name, tempo: p.ncs.tempo, parts: songParts(p).length, scenes: allParts(p).length, bars: barsOf(p), alone: unchained(p), midi: [2, 3].map((t) => !p.rhythm && hasNotes(p, t)) });
+const factsOf = (p) => ({ slot: p.slot, name: p.name, tempo: p.ncs.tempo, parts: songParts(p).length, scenes: storedScenes(p.ncs).length || 1, bars: barsOf(p), alone: unchained(p), midi: [2, 3].map((t) => !p.rhythm && hasNotes(p, t)) });
 const acts = {
   async open({ buffer, name }) {
     pack = await loadPack(buffer, name);
@@ -25,6 +25,8 @@ const acts = {
   },
   /** PLAY goes through all of a project's scenes, left to right (on), or its own scene chain. (A new object: what was worked out for the other is kept by project) */
   chain: ({ project, on }) => factsOf(pack.projects[project] = { ...pack.projects[project], chained: on }),
+  /** scenes outside the scene chains left out (on), for a smaller pack, or every scene */
+  chainOnly: ({ on }) => (pack.projects = pack.projects.map((p) => ({ ...p, chainOnly: on }))).map(factsOf),
   async list({ project, trim }) {
     const rows = await songSamples(pack, pack.projects[project], { trim });
     return rows.map(({ all, wav, spans, ...r }) => ({ ...r, tracks: [...r.tracks].sort(), frames: all?.length ?? 0,
