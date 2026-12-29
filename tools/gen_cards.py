@@ -35,7 +35,7 @@ CARDS = [
      'Press EDIT again for its mix, then for more of its sound.'),
     ("B_ENV", "PG(P_MENV1) | PG(P_MENV2)", "Mod env",
      "Moves the sound from the start of each note.",
-     "SELECT goes through what it moves and how much."),
+     "What it moves belongs to the sound."),
     ('B_ENV', 'PG_ANY', 'Envelopes',
      'Amp envelope, then filter envelope, then the filter.',
      'Press ENV again for the next.'),
