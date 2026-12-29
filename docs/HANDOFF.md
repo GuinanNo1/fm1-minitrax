@@ -242,3 +242,7 @@ thread; every page test had passed. Since then: `mt9_circuit_level.xy` measures 
 converted projects a track at a time in an older simulator and the new one: **run it before every hand-over**. With
 `CC` set to a wrapper adding `-fsanitize=address,bounds`, `build.sh --host` makes a simulator that stops at memory faults (it found one, in
 the Scene chain page's "looping into slot").
+
+**Standard 0.9.2, SD 0.8.2: a new identity, nothing else.** `FM-1_07` (standard) and `FM-1_09` (SD, and its card folder `/FM1/FM-1_09`) in place of
+`FM-1_13` and `FM-1_43`, which are in LOOM-8's range. Keep them as text: the 0 counts. The short handshake answers `FM-1_070`, which looks like
+M-VAVE's own numbers, but the installers ask for the whole identity next and call only a *package* named so M-VAVE's.

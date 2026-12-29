@@ -64,7 +64,7 @@ On Linux x86-64 the toolchain runs natively and Docker is not needed.
 
 `JIELI_TOOLCHAIN` and `AC79_SDK` override the default locations (`~/.jieli/toolchain`, `~/fw-AC79_AIoT_SDK`).
 `./build.sh --release 0.1` makes a release build: the package is `app/build/loom-0.1.fwsc`, its identity
-FM-1_10XXYYZZ (a dev build's is FM-1_1000).
+FM-1_07XXYYZZ (a dev build's is FM-1_0700; SD: FM-1_09).
 
 A release build leaves the diagnostics out (`app/diag.h`: `LOOM_DIAG` 0): the render's profiler, the SysEx commands
 `PROF` and `SOUND`, the card build's test commands and GLO's Debug page. That saves about 3.5 KB of flash and 1.5 KB of
