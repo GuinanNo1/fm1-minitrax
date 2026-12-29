@@ -1,0 +1,34 @@
+# the master's one block of memory (a chorus') taken over by a delay, playing: a delay needs more, it moves, and never runs
+# with a line of no length (a division by zero until 0.9); from the Master FX keys and from the sends' effects
+wait 300
+hits 1 1 1 x...x...x...x...
+goto Master_FX
+turn SELECT 10
+tap PLAY
+wait 500
+key w5 down
+wait 200
+key w5 up
+key w10 down
+wait 120
+key w4 down
+wait 120
+key w10 up
+wait 120
+key w4 up
+key w10 down
+wait 60
+key w4 down
+wait 200
+expect playing 1
+key w4 up
+key w10 up
+param 11 ctype 12
+wait 300
+param 11 ctype 16
+wait 300
+param 11 ctype 14
+wait 300
+param 11 ctype 16
+wait 300
+expect playing 1

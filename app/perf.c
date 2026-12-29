@@ -891,7 +891,7 @@ static void foot_next(char *e, int p, int brief)
 static void list_foot(char *t)                       /* a list's: what SEL or ALGORITHM does on the row, and the way back */
 {
     const int k = lst.row[lst.sel].kind, g = page_group(ui.page);
-    char *e = s_cat(t, lst.row[lst.sel].off || k == LK_NOTE ? "SELECT move|" : k == LK_MENU ? "SELECT move|SEL open|"
+    char *e = s_cat(t, lst.row[lst.sel].off || k == LK_NOTE ? "SELECT move|" : k == LK_MENU ? "SEL open|"
                        : k == LK_ACTION ? "SELECT move|SEL OK|" : k == LK_PICK && !pick_sets(lst.row[lst.sel].id)
                        ? "ALGO change|SEL OK|" : "SELECT move|SEL set|");
     const char *b = BTN_LABEL[PAGE_BTN[g].btn];

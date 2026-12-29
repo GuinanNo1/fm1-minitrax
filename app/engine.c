@@ -1522,6 +1522,9 @@ static int send_fit(int k, int need, int no, const efx_mask_t *m)
         at = -2;
     return at;
 }
+#define DLY_LEAST 2048                                    /* (a delay keeps the memory it is in only if that holds a line: a
+                                                            * chorus' one block, taken over by a delay, left it none,
+                                                            * a line of no length: a crash, in 0.8 too) */
 static __attribute__((noinline)) void pool_sends(void)
 {
     int k, need[2];
@@ -1545,7 +1548,7 @@ static __attribute__((noinline)) void pool_sends(void)
         int md;
         need[k] = fx_need(FXS(k));
         if (snd_at[k] >= 0 && snd_nb[k] != need[k]) {
-            if (fx_effect(FXS(k), &md) == EF_DELAY && need[k] > snd_nb[k] &&
+            if (fx_effect(FXS(k), &md) == EF_DELAY && need[k] > snd_nb[k] && efx_delay_len(snd_nb[k], 1) >= DLY_LEAST &&
                 (send_fit(k, need[k], snd_nb[!k], &m) == -1 || fx_regrow(FXS(k))))
                 need[k] = snd_nb[k];               /* (a delay's longer time: no run for it, it keeps its own and halves
                                                     * its time, efx_delay_secs; a run, a block fading first) */
@@ -1572,7 +1575,7 @@ static __attribute__((noinline)) void pool_sends(void)
     {
         int mn = master_need(MST);
         if (mpl_at >= 0 && mpl_nb != mn) {
-            if (master_effect(MST) == EF_DELAY && mn > mpl_nb && (efx_fit(&t, mn) < 0 || master_regrow(MST)))
+            if (master_effect(MST) == EF_DELAY && mn > mpl_nb && efx_delay_len(mpl_nb, 2) >= DLY_LEAST && (efx_fit(&t, mn) < 0 || master_regrow(MST)))
                 mn = mpl_nb;                       /* (as a send's delay: it keeps its own, or fades a block first) */
             else
                 mpl_at = -1;

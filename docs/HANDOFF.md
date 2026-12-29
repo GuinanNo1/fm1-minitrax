@@ -228,8 +228,10 @@ the scene playing. Tests: `mt6_scene_save.xy`, `mt6_scene_replace.xy`.
   and Master FX start over there. `TP_CHAN` is no longer read.
 - **Moving on** (`proj_on`, perf_ui.c): `pj.go`, and the sequencer's `leave == 2`, the end of the scene playing.
 - **Black keys on a sampled track's** ENV and EDIT pages: `kit_blacks`, `kit_leds`.
-- **The screen mirror** is on (`mirror` in app/fm1.toml).
-- Tests: `mt9_moveon.xy`, `mt9_lists.xy`, `mt9_midi.xy`. In a scenario `sub HOME` (SEQ, EDIT, CHAIN, BT, USB, MIDI, SCREEN, PLAYING) opens a list.
+- **The screen mirror** is on (`mirror` in app/fm1.toml; `MR_SEGW`, `MR_PUMP_MS` in app.h make it smaller and quicker to give way).
+- **A crash fixed** (0.8 has it): a delay in the master's slot straight after a one-block effect (chorus, juno, tape) kept that
+  block when no longer run was free or while it faded, a line of no length: a division by zero. `DLY_LEAST`, engine.c.
+- Tests: `mt9_moveon.xy`, `mt9_lists.xy`, `mt9_midi.xy`, `mt9_mfx_delay.xy`. In a scenario `sub HOME` (SEQ, EDIT, CHAIN, BT, USB, MIDI, SCREEN, PLAYING) opens a list.
 
 Planned, not built: a test build with the Circuit engine on all four synth tracks (`CT_NTRK` 2 to 4), to see if speed and memory
 allow it.
