@@ -51,7 +51,7 @@ const hears = async (li, what) => {
 const full = page.locator('#samples li', { hasText: "Doesn't fit" });
 if (await full.count()) { await hears(full.first(), "one that doesn't fit can be heard"); await page.click('#fit'); await page.waitForFunction(() => !document.getElementById('fit').disabled, null, { timeout: 60000 }); await settled(); }
 const now = () => page.textContent('#roomnow'), used = async () => parseFloat(await now()), playing = () => page.waitForFunction(() => /^Playing/.test(document.getElementById('hearstate2').textContent), null, { timeout: 60000 });
-const boxes = page.locator('#samples input:enabled'), n = await boxes.count(), start = await now();
+const boxes = page.locator('#samples input:enabled'), n = await boxes.count(), start = await now(), gone = +(/(\d+) samples? left out/.exec(start)?.[1] ?? 0);      // (gone: those Make them all fit has no room for)
 console.log(`     ${n} samples: ${start || '(SD)'}`);
 await page.selectOption('#order', 'long');
 const secs = await page.locator('#samples .size').evaluateAll((l) => l.map((x) => parseFloat(x.textContent) || 0));
@@ -59,10 +59,10 @@ check(secs.every((v, i) => !i || v <= secs[i - 1]), `longest first: ${secs.slice
 await page.click('#hearsong'); await playing();
 const loud = await page.evaluate(() => louder(3000)), made = await page.evaluate(() => globalThis.made);
 check(loud > 0.02, `the song sounds: ${loud.toFixed(3)}`);
-const name = await page.locator('#samples li b').first().textContent();
-await boxes.first().uncheck(); await settled(); await playing();
-check(await page.evaluate(() => globalThis.made) > made && /1 sample left out/.test(await now()), `"${name}" left out while it plays: it starts again; ${await now()}`);
-check(/Left out, so its hits are silent/.test(await page.locator('#samples li').first().textContent()), 'its row says so');
+const at = await page.locator('#samples li:not(.off)').first().getAttribute('data-slot'), name = await page.locator('#samples li:not(.off) b').first().textContent();
+await page.locator('#samples li:not(.off) input').first().uncheck(); await settled(); await playing();
+check(await page.evaluate(() => globalThis.made) > made && new RegExp(`\\b${gone + 1} samples? left out`).test(await now()), `"${name}" left out while it plays: it starts again; ${await now()}`);
+check(/Left out, so its hits are silent/.test(await page.locator(`#samples li[data-slot="${at}"]`).textContent()), 'its row says so');
 if (!sd) {
   for (const b of await boxes.all()) if (parseFloat(await b.evaluate((x) => x.closest('li').querySelector('.size').textContent)) > 1.5) await b.uncheck();
   await settled();
@@ -82,7 +82,7 @@ if (!sd) {
 await page.click('#hearsong'); await hears(page.locator('#samples li.off').first(), 'one left out can be heard');
 check(await page.textContent('#hearstate2') === '', 'stopped');
 await page.click('#allin'); await settled();
-check(await now() === start && await page.locator('#samples input:checked').count() === n, `all put back: ${await now()}`);
+check(!/left out/.test(await now()) && (gone || await now() === start) && await page.locator('#samples input:checked').count() === n, `all put back: ${await now()}`);
 await page.setViewportSize({ width: 375, height: 800 });
 check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scroll on a phone');
 await page.locator('.samplebar').evaluate((x) => x.scrollIntoView()); await page.screenshot({ path: `${shots}/leaveout-phone.png` });

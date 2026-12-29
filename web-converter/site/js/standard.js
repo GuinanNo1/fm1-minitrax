@@ -31,20 +31,20 @@ function shorten({ frames, rate }, heard) {
   return { frames: out, cut: true };
 }
 
-/** the samples the songs play together, most played first (all: those of patterns outside the songs too) */
+/** the samples the projects play together, most played first, but those only scenes outside a chain play (extra) after the others (all: those of patterns outside the songs too) */
 function songsSamples(projects, all) {
   const use = new Map();
   for (const u of projects.flatMap((p, k) => sampleRows(p).filter((x) => all || x.inSong).map((x) => ({ ...x, songs: [k] })))) {
     const r = use.get(u.slot);
     if (!r) { use.set(u.slot, { ...u, tracks: new Set(u.tracks), spans: u.spans && [...u.spans] }); continue; }
-    r.hits += u.hits;
+    r.hits += u.hits; r.extra &&= u.extra;
     r.songs.push(...u.songs);
     for (const t of u.tracks) r.tracks.add(t);
     r.spans?.push(...u.spans);
     if (u.sounded) r.heard = !r.sounded ? u.heard : r.heard === null || u.heard === null ? null : Math.max(r.heard, u.heard);
     r.sounded ||= u.sounded;
   }
-  return [...use.values()].sort((a, b) => b.hits - a.hits);
+  return [...use.values()].sort((a, b) => a.extra - b.extra || b.hits - a.hits);
 }
 
 // a sample's bank copy, kept between conversions (a tick in the page's list converts again)
@@ -112,8 +112,8 @@ async function fitRates(pack, projects, kept, { choice = {}, rate = RATE, pinned
   const loss = (x, k) => (x.at[k].loss ??= Math.sqrt(Math.max(0, 1 - power(bankCopy(x.s, x.frames, x.at[k].rate / x.tune)) / x.all)) * Math.log2(2 + x.u.hits));
   const total = () => list.reduce((n, x) => n + x.at[x.k].bytes, 0), least = () => list.reduce((n, x) => n + x.at.at(-1).bytes, 0);
   for (let room = ROOM - taken; ; room -= 4096) {
-    while (list.length && (least() > room || list.length + has.length > BANK_N)) {      // the most room for the fewest hits goes first
-      const x = list.reduce((a, b) => (b.at.at(-1).bytes / b.u.hits > a.at.at(-1).bytes / a.u.hits ? b : a));
+    while (list.length && (least() > room || list.length + has.length > BANK_N)) {      // the most room for the fewest hits goes first, of those no chain plays while there are any
+      const x = (list.some((y) => y.u.extra) ? list.filter((y) => y.u.extra) : list).reduce((a, b) => (b.at.at(-1).bytes / b.u.hits > a.at.at(-1).bytes / a.u.hits ? b : a));
       leave.push(x.u.slot); list.splice(list.indexOf(x), 1);
     }
     while (total() > room) {
@@ -161,7 +161,7 @@ async function plan(pack, projects, kept, { choice, rate, rates, standins, all }
     if (!alts.has(cat)) { const k = add({ name: `alt ${cat}`.slice(0, 11), frames: make(cat), rate: RATE }); if (k < 0) return; alts.set(cat, k); }
     r.state = 'alt'; r.alt = cat; at.set(r.slot, alts.get(cat));
   };
-  const order = [...rows.filter((x) => !x.long), ...rows.filter((x) => x.long)];
+  const order = [false, true].flatMap((extra) => [false, true].flatMap((long) => rows.filter((x) => !!x.long === long && x.extra === extra)));
   for (const r of [...order.filter((x) => x.hits), ...order.filter((x) => !x.hits)]) {     // (one no step plays: only if there is room)
     if (r.state === 'off' || r.missing) continue;
     const frames = bankCopy(r.s, r.frames, r.kept / 2 ** ((fine.get(r.slot) ?? 0) / 12)), x = { name: r.name.slice(0, 11).toLowerCase(), frames, rate: r.kept };

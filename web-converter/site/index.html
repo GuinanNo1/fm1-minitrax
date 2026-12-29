@@ -4,17 +4,17 @@
 <head>
 <meta charset="utf-8">
 <title>Circuit2MiniTrax converter</title>
-<meta name="claude:search" content="A converter that turns songs from a Novation Circuit Tracks or Circuit Rhythm pack into a MiniTraxFM project for the M-VAVE FM-1. You open a pack, pick a song, listen to its samples and choose which to keep, see how much memory it needs, play it on an FM-1 emulator on the page, and download it for the standard firmware (a .mtx file loaded over USB) or for the SD version (files for an SD card or USB stick). Numbered steps in a plain light or dark layout, like the RosettaGM converters.">
+<meta name="claude:search" content="A converter that turns projects from a Novation Circuit Tracks or Circuit Rhythm pack into a MiniTraxFM project for the M-VAVE FM-1. You open a pack, pick a project, listen to its samples and choose which to keep, see how much memory it needs, play it on an FM-1 emulator on the page, and download it for the standard firmware (a .mtx file loaded over USB) or for the SD version (files for an SD card or USB stick). Numbered steps in a plain light or dark layout, like the RosettaGM converters.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="page.css">
 </head>
 <body class="simple is-standard">
 <header class="wrap">
-  <h1>Circuit2MiniTrax <span>Circuit Tracks and Rhythm songs on the FM-1</span></h1>
-  <p class="version">Version <b id="version">1.2</b>, made <time id="made" datetime="2026-12-29T00:16Z">2026-12-29, 00:16 UTC</time></p>
+  <h1>Circuit2MiniTrax <span>Circuit Tracks and Rhythm projects on the FM-1</span></h1>
+  <p class="version">Version <b id="version">1.3</b>, made <time id="made" datetime="2026-12-29T02:05Z">2026-12-29, 02:05 UTC</time></p>
   <p class="lede">Open a Circuit Tracks or Circuit Rhythm pack, choose up to eight of its projects, and play them on MiniTraxFM below. The page runs the real firmware, so what it saves is what your FM-1 would open.</p>
-  <p class="tried">Packs of up to eight Circuit Tracks songs and Rhythm songs made here load and play on a real FM-1. The SD version's files have only been tried in the emulator so far.</p>
+  <p class="tried">Packs of up to eight Circuit Tracks projects and Rhythm projects made here load and play on a real FM-1. The SD version's files have only been tried in the emulator so far.</p>
 </header>
 <main class="wrap">
   <section>
@@ -36,12 +36,12 @@
     <fieldset class="versions" id="version">
       <legend>MiniTraxFM version on your FM-1</legend>
       <label><input type="radio" name="version" value="standard" checked> <span><b>Standard</b> One MiniTrax pack of up to eight projects in the FM-1's own memory, loaded over USB. They share the room for samples, so long ones may not fit.</span></label>
-      <label><input type="radio" name="version" value="sd"> <span><b>SD</b> Up to 16 songs on a card or USB stick, with their samples at full length.</span></label>
+      <label><input type="radio" name="version" value="sd"> <span><b>SD</b> Up to 16 projects on a card or USB stick, with their samples at full length.</span></label>
     </fieldset>
   </section>
 
   <section id="s-song" hidden>
-    <h2><span class="standard">2. Choose up to eight projects</span><span class="sd">2. Pick a song</span></h2>
+    <h2><span class="standard">2. Choose up to eight projects</span><span class="sd">2. Pick a project</span></h2>
     <p class="hint">▶ plays a project as the FM-1 will. Press it again to stop.</p>
     <div class="layout standard" id="layout" hidden>
       <label class="field" for="tracksets">Rhythm tracks <select id="tracksets"><option value="own">A track each (MiniTraxFM 0.4 on)</option><option value="shared">Shared drum tracks (0.2, 0.3)</option></select></label>
@@ -50,7 +50,7 @@
     <div class="songs" id="songs"></div>
     <div class="adv unchained" id="unchained" hidden>
       <h3>Scenes not chained</h3>
-      <p class="hint">These projects have several scenes, but were saved without a scene chain, so only one scene plays. Tick one to play all its scenes, left to right. The pack itself isn't changed.</p>
+      <p class="hint">These projects have several scenes, but were saved without a scene chain, so PLAY repeats one of them. All their scenes go to the FM-1 either way, each under its own number. Tick a project to have PLAY run through them all, left to right. The pack itself isn't changed.</p>
       <div id="chains"></div>
     </div>
     <p class="status" id="hearstate" role="status"></p>
@@ -75,8 +75,8 @@
     <div class="meters sd" id="meters"></div>
     <div class="sounds" id="sounds" hidden></div>
     <div class="adv options">
-      <label class="check"><input type="checkbox" id="loop" checked> Loop each song</label>
-      <label class="check sd"><input type="checkbox" id="trim"> Cut each sample where the song stops hearing it</label>
+      <label class="check"><input type="checkbox" id="loop" checked> Loop each project</label>
+      <label class="check sd"><input type="checkbox" id="trim"> Cut each sample where the project stops hearing it</label>
       <label class="check standard"><input type="checkbox" id="standins" checked> Play a built-in drum for one that doesn't fit</label>
       <label class="field standard" for="rate">Normal quality <select id="rate"><option value="22050">22 kHz</option><option value="16000">16 kHz, a quarter less room</option><option value="11025">11 kHz, half the room</option><option value="8000">8 kHz, a third of the room</option></select></label>
     </div>
@@ -85,10 +85,10 @@
       <div class="row"><button class="btn" id="fit" type="button">Make them all fit</button><button class="btn" id="unfit" type="button" hidden>All back to normal quality</button>
         <span class="status" id="fitstate" role="status"></span></div>
     </div>
-    <h3 class="sd">Samples this song plays</h3>
-    <p class="hint"><b>Untick a sample to leave it out.</b> Its hits are then silent on the FM-1, and the room it took is free for others. You can still play it here, to decide. If the song is playing, it starts again without it.</p>
+    <h3 class="sd">Samples this project plays</h3>
+    <p class="hint"><b>Untick a sample to leave it out.</b> Its hits are then silent on the FM-1, and the room it took is free for others. You can still play it here, to decide. If the project is playing, it starts again without it.</p>
     <div class="samplebar">
-      <button class="btn" id="hearsong" type="button" aria-pressed="false">▶ Hear the song</button>
+      <button class="btn" id="hearsong" type="button" aria-pressed="false">▶ Hear the project</button>
       <span class="count" id="roomnow" role="status"></span>
       <button class="btn" id="allin" type="button" hidden>Put them all back</button>
       <label class="field" for="order">Order <select id="order"><option value="hits">Most played first</option><option value="long">Longest first</option></select></label>
@@ -138,11 +138,11 @@
     <div class="row">
       <label class="field" for="slot">Project slot <select id="slot"></select></label>
       <label class="field">Name on the FM-1 <span id="cardname"></span></label>
-      <button class="btn primary" id="save" type="button">Download this song</button>
+      <button class="btn primary" id="save" type="button">Download this project</button>
       <button class="btn" id="saveall" type="button">Download the whole pack</button>
     </div>
     <p class="status" id="savestate" role="status"></p>
-    <p class="hint">Unzip it onto the card, letting the folders merge. A song only replaces the one in the same slot, so you can add songs one at a time. Songs from one pack share their samples.</p>
+    <p class="hint">Unzip it onto the card, letting the folders merge. A project only replaces the one in the same slot, so you can add projects one at a time. Projects from one pack share their samples.</p>
     <p class="hint">The FM-1 needs the MiniTraxFM SD test package of 26 December 2026 or later. Older ones don't have the Circuit synth engine. Tied notes hold from the 27 December package on; before it, they are struck again.</p>
   </section>
 </main>

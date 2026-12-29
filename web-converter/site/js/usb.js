@@ -32,7 +32,7 @@ async function connect(only = null) {
 }
 
 // an FM-1 from before the packs of eight songs keeps its songs and samples in another layout: neither read nor written
-const current = (id) => { if (versionOf(id) < EIGHT_SONGS) throw fail('old', 'Your FM-1 has an older MiniTraxFM, from before the 8-song packs. Update it to the newest standard version first. Nothing on it was changed.'); };
+const current = (id) => { if (versionOf(id) < EIGHT_SONGS) throw fail('old', 'Your FM-1 has an older MiniTraxFM, from before the packs of 8 projects. Update it to the newest standard version first. Nothing on it was changed.'); };
 
 /** a port the person picked from the list 'notfound' gives: asked, and remembered when an FM-1 answers */
 export async function tryPort(name) {
@@ -75,12 +75,12 @@ export async function sendAll(file, on = () => {}, own = false) {
   let code;
   try {
     current(id);
-    if (own && versionOf(id) < EIGHT_KITS) throw fail('shared', 'Rhythm songs with a track each need MiniTraxFM 0.4 or newer. Your FM-1 has an older one, so nothing was sent.');
+    if (own && versionOf(id) < EIGHT_KITS) throw fail('shared', 'Rhythm projects with a track each need MiniTraxFM 0.4 or newer. Your FM-1 has an older one, so nothing was sent.');
     on('song', 0);
     try { code = await PB.restore(link, image, (what, pct) => (what === 'ask' ? on('ask') : on('song', pct / 100))); } catch (e) { throw fail(e.code, plain(e)); }
-    if (code) throw fail('refused', REFUSED[code] ?? `The FM-1 could not take the song: ${PB.ERRORS[code] ?? `error ${code}`}.`);
+    if (code) throw fail('refused', REFUSED[code] ?? `The FM-1 could not take the project: ${PB.ERRORS[code] ?? `error ${code}`}.`);
     if (!data) return;
     on('samples', 0);
-    try { await SAMPLES.restore(link, data, (f) => on('samples', f)); } catch (e) { throw fail('samples', `The song is on the FM-1, but not its samples. ${plain(e)} Send it again.`); }
+    try { await SAMPLES.restore(link, data, (f) => on('samples', f)); } catch (e) { throw fail('samples', `The project is on the FM-1, but not its samples. ${plain(e)} Send it again.`); }
   } finally { link.close(); }
 }

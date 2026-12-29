@@ -101,15 +101,15 @@ async function open(from) {
     $('s-song').hidden = false; $('layout').hidden = !p.rhythm;
     showChains();
     $('saveall').hidden = p.projects.length < 2;
-    $('saveall').textContent = `Download ${p.projects.length > SLOTS ? `the first ${SLOTS}` : `all ${p.projects.length}`} songs`;
+    $('saveall').textContent = `Download ${p.projects.length > SLOTS ? `the first ${SLOTS}` : `all ${p.projects.length}`} projects`;
     if (p.projects.length === 1) await pick(0); else await update();
     if (standard && pack === p) findNeeds();
   } catch (e) { if (mine === round) say('packinfo', e.message, true); }
 }
 
-const facts = (x) => el('span', { className: 'facts' }, ...[x.bars ? count(x.bars, 'bar') : '', `${x.tempo} BPM`, x.alone ? `1 of ${x.alone.scenes} scenes` : count(x.parts, 'scene'), x.bars ? time(x.bars * 240 / x.tempo) : ''].map((t) => el('span', { textContent: t })), el('span', { className: 'need' }));
+const facts = (x) => el('span', { className: 'facts' }, ...[x.bars ? count(x.bars, 'bar') : '', `${x.tempo} BPM`, x.parts < x.scenes ? `${x.parts} of ${x.scenes} chained` : count(x.scenes, 'scene'), x.bars ? time(x.bars * 240 / x.tempo) : ''].map((t) => el('span', { textContent: t })), el('span', { className: 'need' }));
 
-/** the projects saved with several scenes and no chain: each can have all its scenes, left to right */
+/** the projects saved with several scenes and no chain: each can have PLAY run through all of them, left to right */
 function showChains() {
   const list = [...pack.projects.entries()].filter(([, x]) => x.alone);
   $('unchained').hidden = !list.length;
@@ -119,7 +119,7 @@ function showChains() {
     pack.projects[i] = x;
     $('songs').querySelectorAll('.facts')[i].replaceWith(facts(x));
     relay();
-  } }), `${slot + 1} ${name.trim()}: play all ${alone.scenes} scenes, not just scene ${alone.only + 1}`)));
+  } }), `${slot + 1} ${name.trim()}: PLAY runs through all ${alone.scenes} scenes, not just scene ${alone.only + 1}`)));
 }
 
 /** a .mtx file saved before: played and sent as it is */
@@ -135,7 +135,7 @@ async function openSaved(from) {
     const r = await ask('saved', { buffer: await from.arrayBuffer() });
     if (mine !== round) return;
     const at = r.projects.flatMap((n, k) => (n === null ? [] : [k + 1]));
-    if (!at.length) throw new Error('This file has no songs in it.');
+    if (!at.length) throw new Error('This file has no projects in it.');
     result = { ...r, at };
     if (!standard) pickVersion('standard');
     place = at[0] - 1;
@@ -228,7 +228,7 @@ async function update() {
     player ??= new Player($('device'), playerState);
     for (const b of ['play', 'save', 'savemtx', 'send']) $(b).disabled = busy || (/mtx|send/.test(b) && tooBig(r.report));
     say('savestate', ''); if (!busy) say('mtxstate', '');
-    if (playing) say('playstate', 'The song has changed. Press Load and play to hear it.');
+    if (playing) say('playstate', 'The project has changed. Press Load and play to hear it.');
   } catch (e) {
     if (mine !== round) return;
     $('s-size').hidden = false;
@@ -319,8 +319,8 @@ function meter(title, value, note, share) {
 }
 function showSizes(r) {
   $('meters').replaceChildren(
-    meter('Song', kb(r.projectBytes), `${r.share}% of the most one song can take. ${count(r.bars, 'bar')} at ${r.tempo} BPM. The card holds ${SLOTS} songs.`, r.share / 100),
-    meter('Samples on the card', kb(r.sampleBytes), `${count(r.samples, 'sample')} of 32, ${$('trim').checked ? 'cut to what the song plays' : 'at full length'}, packed to 4 bits so the FM-1 can play them straight away.`, r.samples / 32),
+    meter('Project', kb(r.projectBytes), `${r.share}% of the most one project can take. ${count(r.bars, 'bar')} at ${r.tempo} BPM. The card holds ${SLOTS} projects.`, r.share / 100),
+    meter('Samples on the card', kb(r.sampleBytes), `${count(r.samples, 'sample')} of 32, ${$('trim').checked ? 'cut to what the project plays' : 'at full length'}, packed to 4 bits so the FM-1 can play them straight away.`, r.samples / 32),
     meter("The FM-1's own memory", `${r.startSectors * 4} of ${r.startRoom * 4} KB`, `It holds the start of every sample so hits are on time. ${r.streamed ? `${count(r.streamed, 'sample plays', 'samples play')} the rest from the card.` : 'All of these fit in it whole.'}`, r.startSectors / r.startRoom));
 }
 
@@ -361,7 +361,7 @@ function showSamples() {
     } });
     const hear = el('button', { type: 'button', className: 'hear', disabled: !!s.missing, ariaLabel: `Play ${s.name}`, onclick: () => (ear?.slot === s.slot && !ear.original ? quiet() : preview(s, false)) });
     const li = el('li', { className: on ? '' : 'off' }, box, hear,
-      el('div', {}, el('b', { textContent: s.name }), el('small', { textContent: s.missing ? 'This slot is empty in the pack.' : `${s.tracks.map((t) => (pack.rhythm ? RHYTHM_TRACKS[t] : TRACKS[4 + t])).join(', ')}, ${count(s.hits, 'hit')}${s.heard !== null && s.heard > 0 && s.heard < secs - 0.01 ? `, heard for up to ${s.heard.toFixed(2)} s` : ''}` }),
+      el('div', {}, el('b', { textContent: s.name }), el('small', { textContent: s.missing ? 'This slot is empty in the pack.' : `${s.tracks.map((t) => (pack.rhythm ? RHYTHM_TRACKS[t] : TRACKS[4 + t])).join(', ')}, ${count(s.hits, 'hit')}${s.extra && s.inSong !== false ? ', only in scenes outside the chain' : ''}${s.heard !== null && s.heard > 0 && s.heard < secs - 0.01 ? `, heard for up to ${s.heard.toFixed(2)} s` : ''}` }),
         ...(!on && !s.missing ? [el('small', { className: 'why', textContent: ` ${WHY.off}.` })] : s.state === 'out' || s.state === 'alt' ? [el('small', { className: 'why', textContent: ` ${s.state === 'alt' ? `Doesn't fit, so a built-in ${s.alt === 'openhat' ? 'open hat' : s.alt} plays` : WHY.out}.` })] : []),
         ...(standard && !s.missing ? [el('div', { className: 'tone' }, quality(s), el('button', { type: 'button', textContent: 'Original', ariaLabel: `Original of ${s.name}`, onclick: () => (ear?.slot === s.slot && ear.original ? quiet() : preview(s, true)) }))] : [])),
       el('div', { className: 'size' }, s.missing ? '' : `${secs.toFixed(2)} s`, el('small', { textContent: s.missing || !s.size ? '' : kb(s.size) })));
@@ -425,7 +425,7 @@ function showSongNotes(r) {
 function notesOf(r, lead = '') {
   const n = [], add = (text, strong = false) => n.push(el('li', { className: strong ? 'strong' : '', textContent: lead + text })), s = r.stats;
   for (const w of r.warnings) add(w.text, w.strong);
-  if (r.over.length) add(`A song can use 32 samples. Left out: ${r.over.join(', ')}.`, true);
+  if (r.over.length) add(`A project can use 32 samples. Left out: ${r.over.join(', ')}.`, true);
   if (r.missing.length) add(`Missing from the pack: ${r.missing.join(', ')}.`, true);
   if (s.notesDropped) add(`${count(s.notesDropped, 'note')} dropped from chords of more than four notes.`);
   if (s.hitsMerged) add(`${count(s.hitsMerged, 'drum hit')} too close together to keep apart.`);
@@ -487,7 +487,7 @@ function hearButton(i) {
   return b;
 }
 function showHeard(list = document.querySelectorAll('.hear[data-song]')) {
-  $('hearsong').textContent = heard && heard.i === song ? '■ Stop' : `▶ Hear ${song === null || !pack ? 'the song' : nameOf(song)}`;
+  $('hearsong').textContent = heard && heard.i === song ? '■ Stop' : `▶ Hear ${song === null || !pack ? 'the project' : nameOf(song)}`;
   $('hearsong').setAttribute('aria-pressed', !!heard && heard.i === song);
   for (const b of list) { const mine = heard?.i === +b.dataset.song; b.classList.toggle('on', mine); b.classList.toggle('wait', mine && !heard.on); b.setAttribute('aria-pressed', mine); }
 }
@@ -576,7 +576,7 @@ $('saveall').onclick = () => saving(async () => {
   }
   if (!all.size) throw new Error(failed.join(', '));
   const size = await save([...all.values()].sort((a, b) => isMarker(a) - isMarker(b)), `${plain(pack.name)}.zip`);
-  say('savestate', `Saved ${count(list.length - failed.length, 'song')} in slots 1 to ${list.length}, ${kb(size)}.${failed.length ? ` Not converted: ${failed.join(', ')}.` : ''}`, failed.length > 0);
+  say('savestate', `Saved ${count(list.length - failed.length, 'project')} in slots 1 to ${list.length}, ${kb(size)}.${failed.length ? ` Not converted: ${failed.join(', ')}.` : ''}`, failed.length > 0);
 });
 
 const mtxName = () => { const names = chosen().map(nameOf); return `${plain(names.length > 1 ? pack.name : names[0])}.mtxpack`; };
@@ -621,8 +621,8 @@ addEventListener('beforeunload', (e) => { if (busy) e.preventDefault(); });
 function usbHere() {
   const can = usable();
   document.body.classList.toggle('no-usb', can !== 'yes');
-  $('nousb').textContent = can === 'browser' ? 'This browser can\'t talk to the FM-1. Open this page in Chrome or Edge to send songs straight to it.'
-    : 'This copy of the page isn\'t allowed to use USB. Download the page, open the downloaded file in Chrome or Edge, and it can send songs straight to the FM-1 and read what\'s on it.';
+  $('nousb').textContent = can === 'browser' ? 'This browser can\'t talk to the FM-1. Open this page in Chrome or Edge to send projects straight to it.'
+    : 'This copy of the page isn\'t allowed to use USB. Download the page, open the downloaded file in Chrome or Edge, and it can send projects straight to the FM-1 and read what\'s on it.';
   $('getpage').hidden = oneFile || can !== 'page';
 }
 const pct = (f) => `${Math.floor(f * 100)}%`;
@@ -653,7 +653,7 @@ const send = () => transfer('mtxstate', async () => {
   const show = (text, f) => { say('mtxstate', text); bar.hidden = f === undefined; if (f !== undefined) bar.value = f; };
   await sendAll(mtx, (step, f) => ({
     find: () => show('Looking for the FM-1…'),
-    song: () => show(`Sending the ${at.length > 1 ? 'pack' : 'song'}: ${pct(f)}`, f),
+    song: () => show(`Sending the ${at.length > 1 ? 'pack' : 'project'}: ${pct(f)}`, f),
     ask: () => show('Look at the FM-1. Its screen asks whether to load this. Press SEL to load, or HOME to keep what you have.'),
     samples: () => show(`Loaded. Now sending the samples: ${pct(f)}. Leave the FM-1 connected.`, f),
   })[step](), result.own);
@@ -661,7 +661,7 @@ const send = () => transfer('mtxstate', async () => {
     const kept = await ask('base', { buffer: mtx.slice().buffer });
     if (base && pack) { base = { ...kept, file: mtx, ext: 'mtxpack' }; say('baseinfo', `On your FM-1 now: projects ${base.projects.filter((x) => x !== null).join(', ')}.`); showPlaces(result?.report); }
   }
-  show(`Done. The FM-1 has ${at.length > 1 ? `the songs in projects ${at.slice(0, -1).join(', ')} and ${at.at(-1)}` : `the song in project ${at[0]}`}. Press PLAY on it.`);
+  show(`Done. The FM-1 has ${at.length > 1 ? `projects ${at.slice(0, -1).join(', ')} and ${at.at(-1)}` : `project ${at[0]}`}. Press PLAY on it.`);
 }, send);
 $('send').onclick = send;
 
@@ -725,7 +725,7 @@ function setMode(advanced) {
   $('advanced').checked = advanced;
   document.body.classList.toggle('simple', !advanced);
   modeTip.set(advanced ? "You're in Advanced mode: every setting is shown. Switch back to Simple at any time; your settings are kept and still applied."
-    : "You're in simple mode: the main choices, with settings that suit most songs. Switch on Advanced to change the normal sample quality, turn looping off, chain scenes that were saved without a chain, or keep the projects already on your FM-1.");
+    : "You're in simple mode: the main choices, with settings that suit most projects. Switch on Advanced to change the normal sample quality, turn looping off, chain scenes that were saved without a chain, or keep the projects already on your FM-1.");
   modeNote();
 }
 $('advanced').onchange = (e) => { try { localStorage.setItem(MODE, e.target.checked ? '1' : '0'); } catch { /* a private window */ } setMode(e.target.checked); };

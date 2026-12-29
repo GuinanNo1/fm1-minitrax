@@ -7,7 +7,7 @@
 //   CHAIN=1: all the scenes, left to right
 import { readFileSync } from 'node:fs';
 import { loadPack } from '../site/js/pack.js';
-import { songParts } from '../site/js/convert.js';
+import { allParts } from '../site/js/convert.js';
 import { fineTunes, projectScript, usedSamples } from '../site/js/song.js';
 import { Firmware } from '../site/js/firmware.js';
 
@@ -73,6 +73,7 @@ for (const path of process.argv.slice(2)) {
       const fw = await Firmware.start(wasm, {}), rows = [];
       for (const l of script.lines) { const said = fw.run(l); if (/no lane/.test(said)) rows.push(`${l}: ${said}`); }
       const keys = {}, pats = {}, scenes = [], song = [];
+      let start = 0;
       for (const line of script.lines) {
         const [cmd, ...x] = line.split(' '), n = x.map(Number), at = (s) => pats[`${n[0]} ${n[1]}`].steps.get(s);
         if (cmd === 'param' && n[1] >= 52 && n[1] < 52 + 220 && n[0] <= 8) (keys[`${n[0]} ${Math.floor((n[1] - 52) / 20) + 1}`] ??= {})[(n[1] - 52) % 20] = n[2];
@@ -81,17 +82,23 @@ for (const path of process.argv.slice(2)) {
         else if (cmd === 'mtkitadd') at(n[2]).hits.push({ key: n[3], vel: n[4] });
         else if (cmd === 'mtcond') for (const h of at(n[2]).hits) h.cond = n[3];
         else if (cmd === 'chance') at(n[2]).hits.find((h) => h.key === n[4]).cond = n[3];
-        else if (cmd === 'mtscene') scenes.push({ slots: n.slice(1, 9), mutes: n[9] ?? 0 });
+        else if (cmd === 'mtscene') scenes[n[0]] = { slots: n.slice(1, 9), mutes: n[9] ?? 0 };
         else if (cmd === 'mtslot') song.push([n[1], n[2]]);
+        else if (cmd === 'mtstart') start = n[0];
       }
-      if (!song.length) song.push([1, 64]);
+      if (!song.length) song.push([start, 64]);
+      // every stored scene under its own number, and the song in the chain's order
+      const stored = pr.ncs.scenes.flatMap((x, i) => (x.flags ? [i + 1] : [])), ends = [pr.ncs.sceneChain.start + 1, pr.ncs.sceneChain.end + 1].sort((a, b) => a - b), order = pr.chained ? stored : stored.filter((i) => i >= ends[0] && i <= ends[1]), slots0 = song.map(([k]) => k).filter((k) => k <= 16);
+      if (stored.some((i) => !scenes[i])) { bad++; rows.push(`scenes ${stored.filter((i) => !scenes[i])} are not there`); }
+      if (stored.length && `${slots0}` !== `${order.length ? order : stored.slice(0, 1)}`) { bad++; rows.push(`plays scenes ${slots0}, not ${order}`); }
       const groups = script.groups, home = new Map(groups.flatMap((g, i) => g.map((t, k) => [t, [own ? t + 1 : 5 + i, g.length > 1 ? k : 0]])));
       const near = { gate: 0, semis: 0, level: 0, send: 0 }; let total = 0, lost = 0, moved = 0, shift = 0, extra = 0;
       const step = 60 / pr.ncs.tempo / 4;
-      for (const { len, out } of rhythm(pr, songParts(pr))) {
+      const rounds = [], parts = allParts(pr, (p) => { rounds.push(rhythm(pr, p).map((x, i) => ({ ...x, scene: p[i].scene, extra: p[i].extra }))); return rounds.at(-1); });
+      for (const { len, out, scene, extra: alone } of parts) {
         const got = [];
-        for (let from = 0; from < len - 1e-9 && song.length;) {
-          const [k, bars] = song.shift(), sc = scenes[k - 1], to = Math.min(len, from + bars * 16);
+        for (let from = 0; from < len - 1e-9 && (alone || song.length);) {
+          const [k, bars] = alone ? [scene + 1, 64] : song.shift(), sc = scenes[k], to = Math.min(len, from + bars * 16);
           for (let t = 1; t <= 8; t++) {
             const p = pats[`${t} ${sc.slots[t - 1]}`];
             if (!p) continue;
@@ -109,7 +116,7 @@ for (const path of process.argv.slice(2)) {
           total++;
           const [t, group] = home.get(w.track), i = slots.indexOf(w.slot);
           const cand = got.filter((x) => x.free && x.t === t && Math.abs(x.at - w.at) < 0.4 && keys[`${t} ${x.key}`]?.[DP.K1] === 17 + i && keys[`${t} ${x.key}`][DP.MODE] === 3 + group).sort((a, c) => Math.abs(a.at - w.at) - Math.abs(c.at - w.at))[0];
-          if (!cand) { lost++; if (rows.length < 6) rows.push(`track ${w.track + 1} at ${w.at.toFixed(2)}, sample ${w.slot + 1}: no such hit`); continue; }
+          if (!cand) { lost++; if (rows.length < 6) rows.push(`scene ${(scene ?? 0) + 1}${alone ? ', outside the chain' : ''}, track ${w.track + 1} at ${w.at.toFixed(2)}, sample ${w.slot + 1}: no such hit`); continue; }
           cand.free = false;
           if (Math.abs(cand.at - w.at) > 0.03) moved++;
           shift = Math.max(shift, Math.abs(cand.at - w.at) * step * 1000);

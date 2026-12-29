@@ -6,7 +6,7 @@
 // Firmware with a kit for every track (project.own, set by whoever converts) has Rhythm track n on its track n.
 // The Rhythm's laws (Tune, Slope, the filters ...) are RosettaGM's measurements (circuit-rhythm-calibration.md).
 import { TP, DP, DF, tpDrum, DM_SAMPLE, PM_CHOKE1, SC_MULTIPLY, TS, LIMIT, pyRound } from './consts.js';
-import { SIXTEENTHS, DRUM_GAIN, chainSequence, chance, clamp, dbVolume, effects, mod, songParts, tempoOf, unchained, unchainedNote, word } from './convert.js';
+import { SIXTEENTHS, DRUM_GAIN, allParts, chainSequence, chance, clamp, dbVolume, effects, mod, patternsOver, sceneRoom, tempoOf, word } from './convert.js';
 import { reverbSend } from './fx.js';
 
 export const TRACKS = Array.from({ length: 8 }, (_, t) => `Track ${t + 1}`);
@@ -47,12 +47,12 @@ function driveOf(v) {
   return best;
 }
 
-/** the song's parts, each the eight tracks' runs of steps: { len (sixteenths), mutes, runs: [{ steps, k (a step's sixteenths), hits }] },
+/** the scenes given, in that order, each the eight tracks' runs of steps: { len (sixteenths), mutes, runs: [{ steps, k (a step's sixteenths), hits }] },
  *  a hit { track, at (sixteenths into the run), step, bits (its step's micro-steps), cond, vel, level, gate (sixteenths), play }. A recorded knob move holds until the next one, as on the Rhythm */
-function readParts(project, warn = () => {}) {
-  const { ncs } = project, rows = ncs.mix.rows, parts = songParts(project);
+function readParts(project, parts, warn = () => {}) {
+  const { ncs } = project, rows = ncs.mix.rows;
   const held = rows.map((r) => ({ ...Object.fromEntries(MACROS.map((m, i) => [m, r[ROW.MACROS + i]])), level: r[ROW.LEVEL], pan: r[ROW.PAN], reverb_send: r[ROW.REVERB], delay_send: r[ROW.DELAY] }));
-  return parts.map(({ chains, mutes }) => {
+  return parts.map(({ chains, mutes, scene, extra }) => {
     const seqs = chains.map((c, t) => chainSequence(ncs, t, c, warn, TRACKS[t]));
     const span = Math.max(...seqs.map(([s, r]) => s.length * SIXTEENTHS[r])) || 16;
     const runs = seqs.map(([steps, rate], t) => {
@@ -74,7 +74,7 @@ function readParts(project, warn = () => {}) {
       }
       return { length: steps.length * k, k, hits };
     });
-    return { span, len: parts.length > 1 ? Math.ceil(span / 16) * 16 : span, mutes, runs };
+    return { span, len: parts.length > 1 ? Math.ceil(span / 16) * 16 : span, mutes, runs, scene, extra };
   });
 }
 
@@ -111,17 +111,20 @@ function planOf(project) {
   const own = !!project.own, made = cache.get(project) ?? {};
   if (made[own]) return made[own];
   const warnings = [], warn = (text, strong = false) => { if (!warnings.some((w) => w.text === text)) warnings.push({ text, strong }); };
-  const parts = readParts(project, warn), rows = project.ncs.mix.rows, ms = 60 / tempoOf(project.ncs) / 4;
+  const rounds = [], parts = allParts(project, (p) => { rounds.push(readParts(project, p, warn)); return rounds.at(-1); }), rows = project.ncs.mix.rows, ms = 60 / tempoOf(project.ncs) / 4;
   // (a track muted all through the song is left out when there is no drum track over for it)
   const played = [0, 1, 2, 3, 4, 5, 6, 7].filter((t) => parts.some((p) => p.runs[t].hits.length)), heard = played.filter((t) => parts.some((p) => p.runs[t].hits.length && !(p.mutes >> t & 1)));
   const used = !own && played.length > 4 && heard.length ? heard : played;
   for (const t of used) {
-    const gap = gaps(parts, t), mode = rows[t][ROW.MODE];
-    for (const p of parts) for (const h of p.runs[t].hits) {
-      h.gap = (gap.get(h) ?? 0) * ms;
-      // (a gate as long as the time to the next hit changes nothing: that one cuts it)
-      h.hold = (mode === GATED || mode === LOOP) && h.gate * ms < (gap.has(h) ? h.gap : Infinity) - 1e-6 ? h.gate * ms : null;
-      h.id = JSON.stringify([h.play, h.hold]);
+    const mode = rows[t][ROW.MODE];
+    for (const round of rounds) {
+      const gap = gaps(round, t);
+      for (const h of round.filter((p) => parts.includes(p)).flatMap((p) => p.runs[t].hits)) {
+        h.gap = (gap.get(h) ?? 0) * ms;
+        // (a gate as long as the time to the next hit changes nothing: that one cuts it)
+        h.hold = (mode === GATED || mode === LOOP) && h.gate * ms < (gap.has(h) ? h.gap : Infinity) - 1e-6 ? h.gate * ms : null;
+        h.id = JSON.stringify([h.play, h.hold]);
+      }
     }
   }
   const sounds = (t) => new Set(parts.flatMap((p) => p.runs[t].hits.map((h) => h.id))).size;
@@ -144,9 +147,7 @@ function planOf(project) {
   if (used.some((t) => parts.some((p) => p.runs[t].hits.some((h) => filterOf(h.play.knobs).both)))) warn('A sound with both the high-pass and the low-pass filter on has only the low-pass here.');
   const chokes = used.filter((t) => rows[t][ROW.CHOKE]), apart = plan.groups.filter((g) => g.some((t) => chokes.includes(t)));
   if (chokes.length > 1 && apart.length > 1) warn('Tracks that choke each other are on different drum tracks here, so they do not cut each other.');
-  const alone = unchained(project);
-  if (alone) warn(unchainedNote(alone), true);
-  if (plan.groups.some((g) => g.length > 1)) warn(`This song uses ${used.length} Rhythm tracks and the FM-1 has four drum tracks for samples, so some share: ${plan.groups.map((g, i) => `Drum ${i + 1} plays ${g.length > 1 ? 'tracks' : 'track'} ${g.map((t) => t + 1).join(' and ')}`).join(', ')}.`);
+  if (plan.groups.some((g) => g.length > 1)) warn(`This project uses ${used.length} Rhythm tracks and the FM-1 has four drum tracks for samples, so some share: ${plan.groups.map((g, i) => `Drum ${i + 1} plays ${g.length > 1 ? 'tracks' : 'track'} ${g.map((t) => t + 1).join(' and ')}`).join(', ')}.`);
   cache.set(project, { ...made, [own]: plan });
   return plan;
 }
@@ -229,8 +230,8 @@ export function heardOf(row, secs) {
 export function sampleRows(project) {
   const { parts, groups } = planOf(project), use = new Map();
   for (const part of parts) for (const t of groups.flatMap((g) => loud(part.mutes, g))) for (const h of part.runs[t].hits) {
-    const { slot } = h.play, r = use.get(slot) ?? { slot, hits: 0, tracks: new Set(), heard: null, sounded: true, inSong: true, spans: [] };
-    r.hits++; r.tracks.add(t);
+    const { slot } = h.play, r = use.get(slot) ?? { slot, hits: 0, tracks: new Set(), heard: null, sounded: true, inSong: true, extra: true, spans: [] };
+    r.hits++; r.tracks.add(t); r.extra &&= !!part.extra;
     const s = spanOf(h);
     if (!r.spans.some((x) => x[0] >= s[0] && x[1] >= s[1] && x[2] >= s[2] && x[3] === s[3])) r.spans.push(s);
     use.set(slot, r);
@@ -263,20 +264,20 @@ export function projectScript(project, { sampleAt, sampleBase, peak = () => 1, f
     for (const part of plan.parts) for (const x of loud(part.mutes, group)) for (const h of part.runs[x].hits) {
       const at = sampleAt.get(h.play.slot), id = `${x} ${h.id}`;
       if (at === undefined) continue;                      // (left out: its hits are silent)
-      if (!sounds.has(id)) sounds.set(id, { ids: [id], track: x, slot: h.play.slot, hits: 0, loudest: 0, need: 0, key: keyOf(h, x, at, group, choke) });
+      if (!sounds.has(id)) sounds.set(id, { ids: [id], track: x, slot: h.play.slot, hits: 0, extra: true, loudest: 0, need: 0, key: keyOf(h, x, at, group, choke) });
       const s = sounds.get(id);
-      s.hits++; s.loudest = Math.max(s.loudest, h.level); s.need = Math.max(s.need, h.gap || Infinity);
+      s.hits++; s.extra &&= !!part.extra; s.loudest = Math.max(s.loudest, h.level); s.need = Math.max(s.need, h.gap || Infinity);
     }
     const keys = [];
     for (const s of sounds.values()) {                     // (alike once in the key's own steps: one key)
       const same = keys.find((k) => JSON.stringify(k.key) === JSON.stringify(s.key));
-      if (!same) keys.push(s); else { same.ids.push(...s.ids); same.hits += s.hits; same.loudest = Math.max(same.loudest, s.loudest); same.need = Math.max(same.need, s.need); }
+      if (!same) keys.push(s); else { same.ids.push(...s.ids); same.hits += s.hits; same.extra &&= s.extra; same.loudest = Math.max(same.loudest, s.loudest); same.need = Math.max(same.need, s.need); }
     }
-    while (keys.length > LIMIT.KEYS) {                     // the two most alike share a key, as the more played one has it
+    while (keys.length > LIMIT.KEYS) {                     // the two most alike share a key, as the more played one has it (one that the chain plays gives way only to another)
       let near = null;
-      keys.forEach((a, i) => keys.forEach((b, j) => { if (i !== j) { const d = apart(a, b); if (!near || d < near.d) near = { d, a, b }; } }));
+      keys.forEach((a, i) => keys.forEach((b, j) => { if (i !== j) { const d = apart(a, b), by = d + (b.extra ? 0 : 1e6); if (!near || by < near.by) near = { by, d, a, b }; } }));
       const { a, b, d } = near;
-      a.ids.push(...b.ids); a.hits += b.hits; a.loudest = Math.max(a.loudest, b.loudest); a.need = Math.max(a.need, b.need);
+      a.ids.push(...b.ids); a.hits += b.hits; a.extra &&= b.extra; a.loudest = Math.max(a.loudest, b.loudest); a.need = Math.max(a.need, b.need);
       keys.splice(keys.indexOf(b), 1);
       if (d >= 2) warn(d >= 1000 ? `${label(g)} needs more than ${LIMIT.KEYS} different sounds, so some play another sample.` : `${label(g)} needs more than ${LIMIT.KEYS} different sounds, so some that are nearly alike play the same way.`, d >= 100);
     }
@@ -314,8 +315,8 @@ export function projectScript(project, { sampleAt, sampleBase, peak = () => 1, f
 
   // scenes and patterns
   const byTrack = (list) => Array.from({ length: 8 }, (_, t) => list[plan.tracks.indexOf(t)] ?? 0);
-  const pats = plan.groups.map(() => []), seen = plan.groups.map(() => new Map()), scenes = [], song = [];
-  const pattern = (g, fit) => {
+  const pats = plan.groups.map(() => []), seen = plan.groups.map(() => new Map()), room = sceneRoom(project, warn), over = patternsOver(warn);
+  const pattern = (g, fit, part) => {
     const cells = fit.cells.map(({ at, nudge, hits, roll }) => {
       const keyed = [];
       for (const h of hits) {
@@ -329,30 +330,22 @@ export function projectScript(project, { sampleAt, sampleBase, peak = () => 1, f
     const id = JSON.stringify([fit.n, fit.scale, fit.straight, cells]);
     if (seen[g].has(id)) return seen[g].get(id);
     stats.hitsMerged += fit.lost; stats.hitsEarly += fit.moved;
-    if (pats[g].length >= LIMIT.PATTERNS) { warn(`${label(g)} needs more than ${LIMIT.PATTERNS} different patterns; the extra ones replay pattern ${LIMIT.PATTERNS}.`, true); return LIMIT.PATTERNS - 1; }
+    if (pats[g].length >= LIMIT.PATTERNS) { over.add(label(g), part); return LIMIT.PATTERNS - 1; }
     pats[g].push({ ...fit, cells });
     seen[g].set(id, pats[g].length - 1);
     return pats[g].length - 1;
   };
-  const scene = (fits, mutes, bars) => {
-    if (song.length >= LIMIT.SONG) { warn(`The song is longer than ${LIMIT.SONG} parts, so it is cut there.`, true); return false; }
-    const slots = byTrack(fits.map((f, g) => pattern(g, f))), quiet = plan.groups.reduce((m, group, g) => m | (group.every((t) => mutes >> t & 1) ? 1 << plan.tracks[g] : 0), 0);
-    let i = scenes.findIndex((s) => `${s.slots} ${s.mutes}` === `${slots} ${quiet}`);
-    if (i < 0) {
-      if (scenes.length >= LIMIT.SCENES) { warn(`The song needs more than ${LIMIT.SCENES} scenes, so it stops early.`, true); return false; }
-      i = scenes.push({ slots, mutes: quiet }) - 1;
+  const scene = (part, fits, bars, first) => room.add(part, byTrack(fits.map((f, g) => pattern(g, f, part))),
+    plan.groups.reduce((m, group, g) => m | (group.every((t) => part.mutes >> t & 1) ? 1 << plan.tracks[g] : 0), 0), bars, first);
+  for (const part of plan.parts) {
+    const whole = plan.groups.map((g) => layOut(part, g));
+    if (!whole.some((f) => f.long)) { scene(part, whole, Math.ceil(part.len / 16), true); continue; }
+    for (let from = 0; from < part.len; from += 64) {      // (longer than a pattern can be: four bars at a time)
+      const to = Math.min(part.len, from + 64);
+      if (!scene(part, plan.groups.map((g) => layOut(part, g, from, to)), Math.ceil((to - from) / 16), !from)) break;
     }
-    song.push({ scene: i, bars: clamp(bars, 1, 64) });
-    return true;
-  };
-  song: for (const part of plan.parts) {
-    const whole = plan.groups.map((g) => layOut(part, g)), sum = (fits) => fits.reduce((n, f) => n + f.bad, 0);
-    const blocks = [];                                     // (a long scene four bars at a time: a pattern holds more hits' times when it is short)
-    if (sum(whole)) for (let from = 0; from < part.len; from += 64) blocks.push(plan.groups.map((g) => layOut(part, g, from, Math.min(part.len, from + 64))));
-    if (blocks.length > 1 && blocks.reduce((n, b) => n + sum(b), 0) < sum(whole)) {
-      for (const [i, b] of blocks.entries()) if (!scene(b, part.mutes, Math.ceil(Math.min(64, part.len - i * 64) / 16))) break song;
-    } else if (!scene(whole, part.mutes, Math.ceil(part.len / 16))) break;
   }
+  over.say();
   const swing = clamp(pyRound((ncs.swing - 50) * 3.3), -99, 99);
   pats.forEach((list, g) => list.forEach(({ n, scale, straight, cells }, i) => {
     const at = `${plan.tracks[g] + 1} ${i + 1}`;
@@ -369,10 +362,9 @@ export function projectScript(project, { sampleAt, sampleBase, peak = () => 1, f
       }
     }
   }));
-  scenes.forEach((s, i) => out.push(`mtscene ${i + 1} ${s.slots.map((p) => p + 1).join(' ')}${s.mutes ? ` ${s.mutes}` : ''}`));
-  if (song.length > 1) out.push(`mtsong ${song.length} ${loop ? 1 : 0}`, ...song.map((s, i) => `mtslot ${i + 1} ${s.scene + 1} ${s.bars}`));
-  out.push('mtstart 1');
-  return { lines: out, warnings, stats, sounds: [], groups: plan.groups, patterns: byTrack(pats.map((p) => p.length)), scenes: scenes.length, song,
+  out.push(...room.lines(loop));
+  const { song } = room;
+  return { lines: out, warnings, stats, sounds: [], groups: plan.groups, patterns: byTrack(pats.map((p) => p.length)), scenes: room.scenes.size, song,
     bars: song.reduce((n, s) => n + s.bars, 0), tempo: tempoOf(ncs), word: word(project.name) };
 }
 

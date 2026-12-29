@@ -27,7 +27,7 @@ page.on('pageerror', (e) => errors.push(e.message));
 await page.goto(`http://localhost:${server.address().port}/`);
 await page.setInputFiles('#file', path);
 await page.waitForSelector('#songs .pick');
-const settled = async () => { await page.waitForTimeout(400); await page.waitForFunction(() => !document.getElementById('play').disabled, null, { timeout: 60000 }); };
+const settled = async () => { await page.waitForTimeout(400); await page.waitForFunction(() => !document.getElementById('play').disabled && [...document.querySelectorAll('#songs .need')].every((x) => x.textContent), null, { timeout: 60000 }); };
 check(!(await page.isVisible('#unchained')), 'not in Simple');
 await page.locator('.modeswitch').click();
 check(await page.locator('#chains label').count() === want.length && await page.isVisible('#unchained') === want.length > 0, `offered: ${want.length ? (await page.locator('#chains label').allTextContents()).join(' | ') : 'none, as it should be'}`);
@@ -39,11 +39,11 @@ if (want.length) {
   // what the FM-1's firmware has in the song: its slots, played back from the file saved
   const bars = async (name) => { const [d] = await Promise.all([page.waitForEvent('download'), page.click('#savemtx')]); await d.saveAs(`${shots}/${name}`); await settled(); const m = readMtx(Uint8Array.from(readFileSync(`${shots}/${name}`))); await Firmware.start(wasm, m); return m.backup; };
   const before = [await facts(), await notes(), await bars('one.mtxpack')];
-  check(before[0].includes(`1 of ${n} scenes`) && /no scene chain/.test(before[1]), `said: ${before[0].replace(/\s+/g, ' ')}; ${/The project has.*?plays\./.exec(before[1])?.[0]}`);
+  check(before[0].includes(`1 of ${n} chained`) && /saved without a scene chain/.test(before[1]), `said: ${before[0].replace(/\s+/g, ' ')}; ${/(Both|All \d+) scenes are here.*?another\./.exec(before[1])?.[0]}`);
   await box.check(); await settled();
   const after = [await facts(), await notes(), await bars('all.mtxpack')];
-  check(after[0].includes(`${n} scenes`) && !/1 of/.test(after[0]) && !/no scene chain/.test(after[1]), `chained: ${after[0].replace(/\s+/g, ' ')}; notes: ${after[1]}`);
-  check(Buffer.compare(Buffer.from(before[2]), Buffer.from(after[2])) !== 0, 'the file has another song');
+  check(after[0].includes(`${n} scenes`) && !/1 of/.test(after[0]) && !/without a scene chain/.test(after[1]), `chained: ${after[0].replace(/\s+/g, ' ')}; notes: ${after[1]}`);
+  check(Buffer.compare(Buffer.from(before[2]), Buffer.from(after[2])) !== 0, 'the file has another scene chain');
   await page.locator('#unchained').scrollIntoViewIfNeeded(); await page.screenshot({ path: `${shots}/chain.png` });
   await page.click('#play'); await page.waitForFunction(() => /Playing/.test(document.getElementById('playstate').textContent), null, { timeout: 30000 });
   await page.locator('.modeswitch').click();

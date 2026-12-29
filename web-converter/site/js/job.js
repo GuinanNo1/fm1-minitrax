@@ -88,7 +88,7 @@ export async function convertSong(pack, project, wasm, { choice, trim, slot = 1,
   const mine = new RegExp(`^${CARD_DIR}/(PROJ/S${slot}K[^/]*|TAB/PROJ${slot})$`, 'i');
   const files = [...fw.files('/FM1').filter((f) => mine.test(f.path)), ...samples, marker(slot)];
   const song = files.filter((f) => f.path.startsWith(`${CARD_DIR}/PROJ/S`));
-  if (!song.length) throw new Error(`The firmware did not save the song (${said || 'it gave no reason'}).`);
+  if (!song.length) throw new Error(`The firmware did not save the project (${said || 'it gave no reason'}).`);
   return { files, report: {
     said, projectBytes: song.reduce((n, f) => n + f.data.length, 0), share: +(/(\d+) ?%/.exec(said)?.[1] ?? NaN),
     sampleBytes: bytes, samples: samples.length, startSectors: memory.sectors, startRoom: ROOM, streamed: memory.streamed,
