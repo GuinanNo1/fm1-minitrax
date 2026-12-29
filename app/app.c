@@ -398,9 +398,18 @@ static void drive_poll(void)
     }
 }
 #endif
+#define SPLASH_MORE_MS 500u
 void app_ui_init(void)                              /* boot; again after an update that did not happen, a restore */
 {
     res_load();
+#ifndef PLAT_HOST
+    {   /* the logo half a second longer (Ian, 29 Dec 2026: "boots very fast"); at power-on alone */
+        static uint8_t shown;
+        for (const uint32_t t = plat_ms(); !shown && plat_ms() - t < SPLASH_MORE_MS; )
+            ;
+        shown = 1;
+    }
+#endif
 #if FM1B_USB_DRIVE
     if (want_drive()) {                             /* the USB drive: looked for after the grace (drive_poll) */
         if (plat_drive() == PLAT_DRIVE_USB)
