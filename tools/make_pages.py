@@ -201,6 +201,8 @@ def install_page(pkg, version, note, why):
         return dress(INSTALL_NONE.format(why=why), "install/", note)
     import offline_installer
     page = offline_installer.page_of(pkg, version, backup=True)
+    # the site's header reaches out over 16 px of the body's padding, which the installer keeps on its main instead
+    page = page.replace("</head>", "<style>body { padding: 0 16px; } body > main { padding-left: 0; padding-right: 0; }</style></head>")
     return dress(page.replace("</body>", FRAMED + "</body>"), "install/", note)
 
 

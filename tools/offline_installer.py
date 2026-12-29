@@ -54,8 +54,8 @@ def page_of(package, version, backup=False):
                     'confirmbak: "Installing erases the projects and presets the FM-1 has saved now. Save them first with the '
                     'page or tool of the firmware on it."')
         page = once(page, '  <p><a href="../" data-t="manual">Back to {{NAME}}</a></p>\n', "")
-    page = once(page, '<p data-t="warn">', f'<p><b>A test build ({html.escape(version)}).</b> It has not run on a real '
-                'FM-1 yet.</p>\n  <p data-t="warn">')
+        page = once(page, '<p data-t="warn">', f'<p><b>A test build ({html.escape(version)}).</b> It has not run on a real '
+                    'FM-1 yet.</p>\n  <p data-t="warn">')
     conf = M.base_site.read_conf(M.SRC / "app" / "fm1.toml")
     for key, val in (("RES", conf.get("resources_what", "")), ("RES_JA", conf.get("resources_what_ja", "")), ("NAME", name),
                      ("REPO", M.REPO), ("REPO_SHORT", M.REPO.replace("https://", "")),
