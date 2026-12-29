@@ -1,15 +1,23 @@
 diff --git a/app/dsp/circuit.c b/app/dsp/circuit.c
-index ca6edd1..77d2a81 100644
+index ca6edd1..1a07922 100644
 --- a/app/dsp/circuit.c
 +++ b/app/dsp/circuit.c
-@@ -339,6 +339,10 @@ static void make_shape(shape_t *s, int kind, int type, int amount, float g)
-         y1 = Y(128);
-         sb = (Y(1) - y0) * 64.0f * 3.0f;
-         st = (y1 - Y(127)) * 64.0f * 3.0f;
-+        if (type == 5) {                         /* (the bit reducer's stairs: its last step says nothing of the way on) */
-+            sb = fm_clampf(sb, -3.0f * fm_fabsf(y0), 3.0f * fm_fabsf(y0));
-+            st = fm_clampf(st, -3.0f * fm_fabsf(y1), 3.0f * fm_fabsf(y1));
+@@ -347,6 +347,18 @@ static void make_shape(shape_t *s, int kind, int type, int amount, float g)
+         }
+     }
+ #undef Y
++    if (type == 5 && !kind) {
++        /* the drive's bit reducer: stairs, not a blend of two settings' stairs. A step's width grows with the amount and its height
++           lags behind (this fits the four settings measured), and it clips at full scale first: AcidWave's hot saw at 103 comes
++           out of the Circuit as a square */
++        const float w = (float)amount * .01024f, h = w * (1.0f - .00255f * (float)amount);
++        pk = 1e-6f;
++        for (i = 0; i <= SHAPE_N; i++) {
++            const float x = (float)(i - SHAPE_N / 2) * (8.0f / (float)SHAPE_N);
++            cyc[i] = i == SHAPE_N / 2 ? 0.0f : ((float)(int)(fm_minf(fm_fabsf(x), 1.0f) / w) + .5f) * (x < 0.0f ? -h : h);
++            pk = fm_maxf(pk, fm_fabsf(cyc[i]));
 +        }
-         for (i = 0; i <= SHAPE_N; i++) {
-             const float x = (float)(i - SHAPE_N / 2) * (8.0f / (float)SHAPE_N);
-             cyc[i] = x > 1.0f ? y1 + st * fm_tanhf((x - 1.0f) * (1.0f / 3.0f))
++    }
+     for (i = 0; i <= SHAPE_N; i++)
+         s->c[i] = (int16_t)(cyc[i] * (32767.0f / pk));
+     s->g = g * pk * (1.0f / 32767.0f);
