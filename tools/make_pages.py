@@ -35,7 +35,7 @@ from make_site import product_of, strip_module  # noqa: E402
 NAME = "MiniTraxFM"
 REPO = "https://github.com/GuinanNo1/fm1-minitrax"
 SITE = SRC / "app" / "web" / "site"
-CONVERTER = ""                           # Circuit2MiniTrax's public address, once it has one (one copy, with RosettaGM's converters)
+CONVERTER = "https://guinanno1.github.io/RosettaGM/m-vave/fm-1/circuit2minitrax/"    # one copy, with RosettaGM's converters
 # the Circuit Tracks' track colours, as app/pages.c's "circuit" theme: synth 1 violet, synth 2 pale green, midi 1
 # blue, midi 2 pink, drum 1 orange, drum 2 yellow, drum 3 purple, drum 4 aqua
 TRACKS = ["#9660ec", "#8ce28c", "#468cff", "#ff6ebe", "#ff8c28", "#fad632", "#b854d6", "#3cdcdc"]
@@ -338,6 +338,10 @@ def main():
                  ("CONVERT", f'<a href="{CONVERTER}">Convert your packs</a>' if CONVERTER else "The link to Circuit2MiniTrax goes here.")):
         land = land.replace("{{" + k + "}}", v)
     put("index.html", dress(land, "", note))
+    for old in ("quickstart", "manual"):         # (the addresses of the site before this one)
+        (out / old).mkdir()
+        put(f"{old}/index.html", '<!doctype html><meta charset="utf-8"><title>MiniTraxFM Quick Guide</title>'
+            '<meta http-equiv="refresh" content="0; url=../guide/index.html"><a href="../guide/index.html">Quick Guide</a>\n')
     (out / ".nojekyll").write_text("")
     print(f"site: {out}: {sum(f.stat().st_size for f in out.rglob('*') if f.is_file()) / 1048576:.1f} MB" + ("" if a.package else ", no firmware"))
 

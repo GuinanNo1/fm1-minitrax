@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MPL-2.0
-# MiniTraxFM's site (https://guinanno1.github.io/fm1-minitrax/), rebuilt on every push to main: the firmware (a test
-# build, by the shared FM-1 builder, attested), the browser emulator (Emscripten), the installer that writes that very
+# MiniTraxFM's site (https://guinanno1.github.io/fm1-minitrax/), rebuilt on every push to main: the firmware (by
+# the shared FM-1 builder, attested), the browser emulator (Emscripten), the installer that writes that very
 # build, the Quick Guide, the mirror and the page that loads a pack; then published to GitHub Pages. So
 # each change can be tried in the emulator, or installed, minutes after it is pushed.
 name: Site and test build
@@ -29,10 +29,10 @@ jobs:
       tests-block: false
       build: |
         set -euo pipefail
-        # Installing on the FM-1 held back until the controls and screens are finalised: no installer, no firmware
-        # download, no firmware in the build's published packages; the emulator and the guides as usual.
-        # "false" to open it again. (Here, in the script: a reusable workflow's steps see none of this file's env.)
-        INSTALL_HOLD=true
+        VERSION=0.9.1       # the standard build's version: the installer's, and what the pages say
+        # "true" holds installing back: no installer, no firmware download, no firmware in the build's published packages;
+        # the rest as usual. (Here, in the script: a reusable workflow's steps see none of this file's env.)
+        INSTALL_HOLD=false
         git submodule update --init --recursive
         sudo apt-get install -y -qq libfribidi0
         python3 -c "from PIL import features; assert features.check('raqm'), 'Pillow without raqm'"
@@ -42,23 +42,18 @@ jobs:
         "$RUNNER_TEMP/emsdk/emsdk" install 6.0.10
         "$RUNNER_TEMP/emsdk/emsdk" activate 6.0.10
         set +u; source "$RUNNER_TEMP/emsdk/emsdk_env.sh"; set -u
-        # the test build (identity FM-1_1300) and its emulator
-        ./build.sh
+        ./build.sh --release "$VERSION"
         ./build.sh --web
-        sha=$(git rev-parse --short HEAD)
-        version="test-$(date -u +%Y%m%d)-$sha"
-        mkdir -p build/release-assets
         ./build.sh --host
-        npm install --silent --prefix "$RUNNER_TEMP/js" esbuild@0.25.12
-        pages() { python3 tools/make_pages.py "$version" build/site --esbuild "$RUNNER_TEMP/js/node_modules/.bin/esbuild" "$@"; }
-        if [ "$INSTALL_HOLD" = "true" ]; then
-          pages                      # (on hold: the site without the firmware, and the firmware not among the packages)
-        else
-          cp app/build/minitrax.fwsc "app/build/minitrax-$version.fwsc"
-          [ -f app/build/minitrax-res.bin ] && cp app/build/minitrax-res.bin "app/build/minitrax-$version-res.bin"
-          pages --package "app/build/minitrax-$version.fwsc"
-          cp "app/build/minitrax-$version.fwsc" build/release-assets/
-        fi
+        mkdir -p build/release-assets "$RUNNER_TEMP/js"
+        npm install --silent --prefix "$RUNNER_TEMP/js" esbuild@0.25.12 playwright@1.56.1
+        "$RUNNER_TEMP/js/node_modules/.bin/playwright" install --with-deps chromium
+        pkg="app/build/minitrax-$VERSION.fwsc"
+        with=(--package "$pkg")
+        [ "$INSTALL_HOLD" = true ] && with=()
+        python3 tools/make_pages.py "$VERSION" build/site --esbuild "$RUNNER_TEMP/js/node_modules/.bin/esbuild" "${with[@]}"
+        NODE_PATH="$RUNNER_TEMP/js/node_modules" node tests/web_pages.mjs build/site      # (a page that fails is not published)
+        [ "$INSTALL_HOLD" = true ] || cp "$pkg" build/release-assets/
         tar -C build/site -czf build/release-assets/site.tar.gz .
       packages: build/release-assets/*
 

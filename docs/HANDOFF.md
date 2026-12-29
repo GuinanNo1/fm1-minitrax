@@ -57,7 +57,7 @@ Candidates, roughly biggest first. Check each before removing it.
 
 - **Host simulator:** `cd ~/fm1-minitrax && ./build.sh --host`, giving `app/build/host/minitrax_host SCRIPT.xy OUTDIR` (commands: `tap/press/release BTN`, `turn ENC n`, `key n down/up`, `tapkey n`, `wait ms`, `shot name.png`).
 - **A real pack in the simulator:** `python3 tools/ct2mtx/ct2mtx.py "<pack>.circuittrackspack" -o /tmp/ui/x.mtx --keep` writes an `.xy` alongside. Its lines 2–582 load the first project; append UI commands and a `shot`. `/tmp/ui/mk.sh` did this, but it lives in /tmp and may be gone.
-- **Test packs:** in the user's `~/Documents/Claude` (staged at `/mnt/user-data/uploads/Claude/CircuitGM-testdata/tracks/`). Converted outputs are in `~/Documents/Claude/MiniTraxFM/`.
+- **Test packs:** Ian's own, on Ian's computer: never in the repository.
 - **Sequencer tests:** `tests/host/seq_test.c` (68 pass). Scenario smoke test: `tests/scenarios/mt_layout.xy`. 35 of LOOM's 77 scenarios still fail on the old layout; rewrite or delete them during the strip.
 - **Web emulator, locally:** `./build.sh --web` (clang + wasi-sdk-24 through `~/bin/emcc`). CI builds and deploys it anyway.
 

@@ -10,9 +10,9 @@ MiniTraxFM plays Novation Circuit Tracks packs on the M-VAVE FM-1. It is a fork 
 A converted pack's song plays from PLAY, and each part starts every track from step 1, as a Circuit scene does.
 LOOM-8's factory sounds and breaks are not used: the sample bank holds only the pack's samples.
 
-**The site**: <https://guinanno1.github.io/fm1-minitrax/>: try it in the browser (load a converted pack), install
-the latest test build, the [quick start](docs/QUICKSTART.md) and the [user guide](docs/MANUAL.md). Every push to
-`main` rebuilds the firmware, the emulator and the site (`.github/workflows/pages.yml`, `tools/make_pages.py`).
+**The site**: <https://guinanno1.github.io/fm1-minitrax/>: try it in the browser, install it on the FM-1 (Chrome or
+Edge), the quick guide, and the FM-1's screen on your computer. Every push to `main` rebuilds the firmware, the emulator
+and the site (`.github/workflows/pages.yml`, `tools/make_pages.py`).
 
 **Converting a pack**: `tools/ct2mtx/` turns a `.circuittrackspack` into a MiniTraxFM backup with up to three
 projects and the samples they play. See [tools/ct2mtx/README.md](tools/ct2mtx/README.md).
