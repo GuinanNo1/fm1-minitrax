@@ -339,6 +339,10 @@ static void make_shape(shape_t *s, int kind, int type, int amount, float g)
         y1 = Y(128);
         sb = (Y(1) - y0) * 64.0f * 3.0f;
         st = (y1 - Y(127)) * 64.0f * 3.0f;
+        if (type == 5) {                         /* (the bit reducer's stairs: its last step says nothing of the way on) */
+            sb = fm_clampf(sb, -3.0f * fm_fabsf(y0), 3.0f * fm_fabsf(y0));
+            st = fm_clampf(st, -3.0f * fm_fabsf(y1), 3.0f * fm_fabsf(y1));
+        }
         for (i = 0; i <= SHAPE_N; i++) {
             const float x = (float)(i - SHAPE_N / 2) * (8.0f / (float)SHAPE_N);
             cyc[i] = x > 1.0f ? y1 + st * fm_tanhf((x - 1.0f) * (1.0f / 3.0f))

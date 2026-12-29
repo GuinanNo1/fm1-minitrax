@@ -204,3 +204,6 @@ page, Scenes; it was SEQ for a project without a scene chain. Tests written for 
 SEL + an empty key on Scenes makes a scene there from what plays now (`scene_make`, ui.c; Ian, as Shift on the Tracks); the
 scene playing goes on. SEL + a scene in use still switches at once and never overwrites it (Ian prefers this to the Tracks).
 Test: `mt6_scene_new.xy`.
+
+The Circuit engine's bit reducer no longer runs far past full level (`make_shape`, dsp/circuit.c; Ian: Synth 1 in Move Demo much
+too loud): from the converter thread, checked in the emulator only.
