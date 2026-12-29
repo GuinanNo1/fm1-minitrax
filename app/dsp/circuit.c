@@ -53,7 +53,7 @@ void circuit_patch(uint8_t *patch, const uint8_t *par, const uint8_t *lock)
     patch[32] = patch[32] == VM_POLY ? 2 : patch[32] == VM_LEGATO;   /* (legato: the Circuit's auto glide) */
     for (i = 0; i < LEN(KEPT); i++)
         for (j = 0; j < KEPT[i][1]; j++)
-            patch[KEPT[i][0] + j] = KNOB(kept_at(n)), n++;
+            patch[KEPT[i][0] + j] = par[kept_at(n++)];   /* (no locks: they have no place in lock[]) */
     for (k = 0; k < 8; k++) {
         patch[CT_MACRO(k)] = k < 4 ? KNOB(TP_E1 + k) : KNOB(TP_X1 + k - 4);
         for (j = 1; j <= 16; j++)
