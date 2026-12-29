@@ -2052,20 +2052,22 @@ static void song_edited(int at, int added)
 }
 /* a scene: stopped, at once; playing, cued (SCENE_BAR / SCENE_END; the scene playing while another waits:
  * the cue is off) */
+static void scene_make(int n)                    /* empty scene n: what sounds now */
+{
+    char t[16];
+    undo_arr();
+    pats.scene[n] = pats.scene[cur_scene()];
+    scene_live(&pats.scene[n]);
+    pats.scene[n].used = 1;
+    pats.scene_mod[n] = 0;                       /* (a new scene's MOD: none, "-") */
+    mark_dirty();
+    s_num(t, "S", (uint32_t)n + 1u);
+    say_bs(S_NEW_SCENE, t);
+}
 static void scene_go(int n, int when)
 {
-    int cur = cur_scene();
-    char t[16];
-    if (!pats.scene[n].used) {
-        undo_arr();
-        pats.scene[n] = pats.scene[cur];
-        scene_live(&pats.scene[n]);              /* (as it sounds now) */
-        pats.scene[n].used = 1;
-        pats.scene_mod[n] = 0;                   /* (a new scene's MOD: none, "-") */
-        mark_dirty();
-        s_num(t, "S", (uint32_t)n + 1u);
-        say_bs(S_NEW_SCENE, t);
-    }
+    if (!pats.scene[n].used)
+        scene_make(n);
     engine_scene(n, playing() ? when : SCENE_NOW);
     proj.scene = (uint8_t)n;
 }

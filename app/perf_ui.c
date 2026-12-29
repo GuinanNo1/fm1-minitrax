@@ -267,9 +267,15 @@ static void perf_now_key(int k, int w)               /* SEL held + a white key: 
             proj_now(w);
         return;
     }
-    if (!keys_scenes(ui.page) || !pats.scene[ui.scene_pg * 16 + w].used)
+    if (!keys_scenes(ui.page))
         return;
     w += ui.scene_pg * 16;
+    if (!pats.scene[w].used) {                       /* an empty key on Scenes: what sounds now kept there as a new scene, as
+                                                      * Shift does on the Tracks (Ian); what plays goes on undisturbed */
+        if (ui.page == P_ARRANGE)
+            scene_make(w);
+        return;
+    }
     scene_by_hand(w);
     seq.song_wait = 0;
     scene_go(w, SCENE_NOW);

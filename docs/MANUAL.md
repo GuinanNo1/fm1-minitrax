@@ -17,7 +17,7 @@ LOOM-8's own reference, edited for MiniTraxFM.
 - [Playing a converted song](#playing-a-converted-song)
 - [The tracks](#the-tracks)
 - [Cheat sheet](#cheat-sheet)
-- [The pages in 0.7](#the-pages-in-07)
+- [The pages in 0.8](#the-pages-in-08)
 - [Getting around](#getting-around)
 - [Steps](#steps)
 - [Recording](#recording)
@@ -36,7 +36,7 @@ LOOM-8's own reference, edited for MiniTraxFM.
 The [quick start](https://guinanno1.github.io/fm1-minitrax/quickstart/) takes you from a Circuit Tracks pack to a song playing on the FM-1, or in
 the [emulator](https://guinanno1.github.io/fm1-minitrax/emu/) if you have no FM-1 at hand.
 
-## The pages in 0.7
+## The pages in 0.8
 
 This version puts playing first. **Where the rest of this guide says otherwise, this section is right**; the guide is
 brought up to date as the new pages are finished. Press a button for its first page, and again for the next, round.
@@ -55,6 +55,8 @@ brought up to date as the new pages are finished. Press a button for its first p
 - **Scenes**: white keys start scenes, black keys mute. Hold one scene and press another to chain them; while playing, the
   chain starts when the scene playing ends, and flashes till then. **KNOB 1** is the tempo, **KNOB 2** the swing, **KNOB 4** the
   track's pattern: the first click only shows it.
+- **New scenes**: on Scenes, hold **SEL** and press an empty white key to keep the patterns and mutes playing now there. What
+  plays goes on. SEL and the key of a scene you already have switches to it at once and never overwrites it.
 - **Projects**: white keys 1 to 8. Stopped, a project is loaded, ready for PLAY. Playing, it waits for this one to end: the end of
   its scene chain, or, with one scene, eight times its longest pattern. Press it again to go at once. Hold one and press another
   to chain them; **KNOB 4** says whether the chain stops or loops at its end. A scene picked by hand makes the next project wait.

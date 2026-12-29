@@ -65,7 +65,7 @@ CARDS = [
      'Hold one and press another to chain them. SEL + key: at once.'),
     ('B_HOME', 'PG_ANY', 'Scenes',
      'White keys: scenes. Hold one, press another to chain them.',
-     'KNOB 1 tempo, KNOB 2 swing. HOME again: projects.'),
+     'SEL + key: at once. SEL + an empty key: a new scene.'),
     ('B_SEL', 'PG(P_CHARACTER) | PG(P_INSERT) | PG(P_FX1) | PG(P_FX2) | PG(P_MASTER2)', 'Effects',
      'Effects first, then extra settings. Press SEL to use one.',
      "Dimmed ones don't fit in memory."),

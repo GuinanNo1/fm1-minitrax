@@ -200,3 +200,7 @@ Tests: `mt6_scenes.xy`, `mt6_projects.xy`; `goto PAGE` in a scenario opens a pag
 
 Standard 0.8, SD 0.7 (Ian, on trying 0.7): the logo 0.5 s longer (`SPLASH_MORE_MS`, app.c), and every start opens HOME's first
 page, Scenes; it was SEQ for a project without a scene chain. Tests written for a start on SEQ begin with `goto Notes`.
+
+SEL + an empty key on Scenes makes a scene there from what plays now (`scene_make`, ui.c; Ian, as Shift on the Tracks); the
+scene playing goes on. SEL + a scene in use still switches at once and never overwrites it (Ian prefers this to the Tracks).
+Test: `mt6_scene_new.xy`.
