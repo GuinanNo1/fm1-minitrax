@@ -733,11 +733,19 @@ static void s_bend(void *x, int trk, int cents)
     if (trk >= 0 && trk < NTRK)
         bend_c[trk] = (int16_t)cents;
 }
+uint32_t midi_out_to(void)                                /* where MIDI goes: GLO, MIDI OUT */
+{
+    return g_set.port_out == GP_USB ? TO_USB : g_set.port_out == GP_BT ? TO_BLE : TO_USB | TO_BLE;
+}
+static int midi_port_ok(int port)                         /* a message from a port GLO's MIDI IN takes */
+{
+    return g_set.port_in == GP_ALL || port == (g_set.port_in == GP_USB ? PORT_USB : g_set.port_in == GP_BT ? PORT_BLE : PORT_TRS);
+}
 #if defined(PLAT_HOST) && !defined(PLAT_WEB)
 static void host_midi_out(uint32_t pkt);                  /* (host.c: the simulator's log of it not counted as work) */
 #define ENG_MIDI_OUT host_midi_out
 #else
-static void eng_midi_out(uint32_t pkt) { plat_midi_send(pkt, TO_USB | TO_BLE); }   /* USB and Bluetooth */
+static void eng_midi_out(uint32_t pkt) { plat_midi_send(pkt, midi_out_to()); }
 #define ENG_MIDI_OUT eng_midi_out
 #endif
 /* a MIDI track's knob (synth.h EG_MIDI) moved: its CC on the track's channel, if not the value it sent last */
@@ -749,10 +757,10 @@ static void midi_knob_cc(int trk, int param, int val)
     int k = midi_knob(param);
     if (k < 0 || (mm_on[trk] >> k & 1))           /* (an LFO on it: midi_mods sends the knob's value and the LFO's) */
         return;
-    if (midi_cc_sent[trk][k] == (uint8_t)(val > 127 ? 127 : val))
+    if (midi_cc_sent[trk][k] == (uint8_t)(val > 127 ? 127 : val) || !g_set.out[trk])
         return;
     midi_cc_sent[trk][k] = (uint8_t)(val > 127 ? 127 : val);
-    ENG_MIDI_OUT(0x0Bu | (uint32_t)(0xB0 | tp_midi_ch(epar[trk], trk)) << 8 | (uint32_t)(epar[trk][midi_cc_par(k)] % NMIDI_CC) << 16 |
+    ENG_MIDI_OUT(0x0Bu | (uint32_t)(0xB0 | mt_ch_out(trk)) << 8 | (uint32_t)(epar[trk][midi_cc_par(k)] % NMIDI_CC) << 16 |
                  (uint32_t)midi_cc_sent[trk][k] << 24);
 }
 static void midi_cc_forget(int trk)                      /* (a load, an engine change: the next move always goes out) */
@@ -771,7 +779,9 @@ static int16_t mm_bend[NTRK];
 static uint8_t mm_cc7[NTRK], mm_cc10[NTRK];
 static void mm_send(int trk, int st, int d1, int d2)
 {
-    const int ch = tp_midi_ch(epar[trk], trk);
+    const int ch = mt_ch_out(trk);
+    if (ch < 0)
+        return;
     ENG_MIDI_OUT((uint32_t)(st >> 4) | (uint32_t)(st | ch) << 8 | (uint32_t)d1 << 16 | (uint32_t)d2 << 24);
 }
 static int mm_cc(float v)
@@ -879,7 +889,7 @@ static void s_midi(void *x, uint8_t st, uint8_t d1, uint8_t d2)
     if ((st & 0xF0) == 0x90 && d2)                   /* (a MIDI track's picture: its port lights; every track on
                                                       * the channel) */
         for (int t = 0; t < NTRK; t++)
-            if (tp_midi_ch(epar[t], t) == (st & 15))
+            if (mt_ch_out(t) == (st & 15))
                 eng_midi_hit[t] = 255;
     ENG_MIDI_OUT(cin | ((uint32_t)st << 8) | ((uint32_t)d1 << 16) | ((uint32_t)d2 << 24));
 }
@@ -1110,7 +1120,7 @@ static void perf_tick(void)
         p->cut = 0;
         p->hp = 0;
         p->pan = perf_pan_base[t];
-        p->mute = (uint8_t)((eng_amix[t] == AMIX_MUTE) | (eng_amix[t] == AMIX_WET) << 1);   /* (synth.h) */
+        p->mute = (uint8_t)((eng_amix[t] == AMIX_MUTE || (g_set.quiet >> t & 1u)) | (eng_amix[t] == AMIX_WET) << 1);   /* (synth.h) */
         p->send1 = 0;
         p->send2 = 0;
         p->long_tail = 0;
@@ -1128,7 +1138,7 @@ int engine_ch_tracks(int ch)                        /* the tracks a channel play
 {
     int m = 0;
     for (int t = 0; t < NTRK; t++)
-        if (tp_midi_ch(epar[t], t) == ch)
+        if (g_set.in[t] == ch + 1)
             m |= 1 << t;
     if (m || (ch >= CH_FX1 && ch <= CH_MASTER))
         return m;
@@ -1266,6 +1276,8 @@ static void midi_block(uint32_t n)
     int port, guard = 64;
     mt_block(&mt, plat_ticks24(), n);
     while (guard-- && mt_room(&mt) && plat_midi_in(&pkt, &port)) {
+        if (!midi_port_ok(port))
+            continue;
         if (port == PORT_BLE || ((pkt >> 12 & 15u) == 0xBu && (pkt >> 16 & 127u) != 64u))
             midi_in(pkt, plat_midi_in_from());
         else
@@ -1820,7 +1832,7 @@ static void render_drums(uint32_t n, float *d1, float *d2)
             drumline_render(DL(t), tl, tr, ts1, ts2, n);
         synth_kit_slots(SY, t, tl, tr, rumble ? tk : 0, n);   /* its slots, after its bus filter (the keys' sends
                                                           * taken before them, through the filter too) */
-        g = eng_amix[t] == AMIX_MUTE || !HOST_ON(t) ? 0.0f : tp_level_gain(epar[t][TP_LEVEL]);
+        g = eng_amix[t] == AMIX_MUTE || (g_set.quiet >> t & 1u) || !HOST_ON(t) ? 0.0f : tp_level_gain(epar[t][TP_LEVEL]);
         pan_gains(epar[t][TP_PAN] + perf_pan_base[t], &gl, &gr);
         dry = eng_amix[t] == AMIX_WET ? 0.0f : g;         /* (wet only: the dry off, the sends on) */
         glide_set(&trk_glide[t][GL_L], dry * gl);

@@ -81,6 +81,7 @@ void engine_pool_fresh(void);                            /* the pool starts over
 void engine_panic(void);
 /* the Mix page's audio mutes (the UI's, every frame): track trk's channel on (0), muted (1: its dry and sends off) or
  * wet only (2: its dry off, its sends on), and its kit keys muted (bit k: key k); faded ~5 ms. The notes play on */
+uint32_t midi_out_to(void);
 enum { AMIX_ON, AMIX_MUTE, AMIX_WET };
 void engine_amix(int trk, int st, int keys);
 extern volatile uint8_t eng_amix[NTRK];

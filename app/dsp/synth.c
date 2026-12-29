@@ -4881,6 +4881,7 @@ static const tp_info_t CIRCUIT_P[TP_FTYPE - TP_A + 1] = {
     {"type", 0, 5, 0, PK_NAMES, CIRCUIT_FT_N}};
 static const tp_info_t CIRCUIT_KEPT_P = {"-", 0, 127, 0, PK_NUM, 0};
 /* (but for the third envelope, the LFOs and the mod matrix: app/ctpages.c) */
+g_set_t g_set = G_SET_DEF;                               /* (synth.h: read by the render and the interrupts) */
 const char *const CT_WAVE_N[38] = {
     "sine", "tri", "saw", "square", "S+H", "T+H", "piano", "seq 1", "seq 2", "seq 3", "seq 4", "seq 5", "seq 6", "seq 7",
     "alt 1", "alt 2", "alt 3", "alt 4", "alt 5", "alt 6", "alt 7", "alt 8", "chrom", "chrom16", "major", "major 7", "minor 7",

@@ -272,9 +272,14 @@ static void big_sends(int set)                       /* Sends, and Settings: REV
     if (!begin_main(hash_s(hash_s(hash_u(hash_tag(0x3Du), (uint32_t)f2 | (uint32_t)(set ? ui.fx_x : ui.fxs_pg & 1) << 1 | (uint32_t)set << 2), nm), r)))
         return;
     big_bar(44, nm, r);
-    if (!set || slot_xk(ui.page))
-        seg2(52, "1-4", "5-8", set ? ui.fx_x : ui.fxs_pg & 1);
-    pt(232, 67, &LFONT_B, f2 ? "OCT+ delay" : "OCT- reverb", AL_R, K_DIM);
+    if (set) {                                       /* (SELECT: its knobs, its extra ones, what goes into it) */
+        const int x = slot_xk(ui.page);
+        seg2(52, "1-4", x ? "5-8" : "input", ui.fx_x == 2 ? x ? -1 : 1 : ui.fx_x);
+        if (x)
+            seg_at(2, 52, "input", ui.fx_x == 2);
+    } else
+        seg2(52, "1-4", "5-8", ui.fxs_pg & 1);
+    pt(232, 67, &LFONT_B, set && slot_xk(ui.page) ? "" : f2 ? "OCT+ delay" : "OCT- reverb", AL_R, K_DIM);
     main_blit();
 }
 static void big_insert(int pg)

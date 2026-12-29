@@ -571,13 +571,17 @@ extern volatile uint32_t synth_prof[2][SY_NPROF];
 extern volatile uint32_t synth_vworst[3];
 extern volatile uint32_t synth_vblk[NVOICE];
 extern volatile uint8_t synth_vinfo[NVOICE];
-/* a track's MIDI channel (0..15) from its TP_CHAN: notes and CCs go out on it, and come in on it */
+/* MiniTraxFM: what belongs to the FM-1, not to a project (GLO; project.c keeps it): each track's MIDI channels, 1..16,
+ * 0 off, in and out; the tracks that make no sound here (bits); the ports MIDI comes from (GP_IN) and goes to (GP_OUT);
+ * how many times a project of one scene plays before the next (perf.c ONE_SCENE), and whether the next project comes by
+ * itself (0) or by hand (1). (TP_CHAN: LOOM-8's, in the project, no longer read) */
+typedef struct { uint8_t in[8], out[8], quiet, port_in, port_out, rep, next; } g_set_t;
+enum { GP_ALL, GP_USB, GP_BT, GP_JACK };                 /* (out: GP_ALL USB and Bluetooth, no jack) */
+#define NONE_SCENE 5
+#define G_SET_DEF {{1, 2, 3, 4, 5, 6, 7, 8}, {1, 2, 3, 4, 5, 6, 7, 8}, 0, GP_ALL, GP_ALL, 3, 0}
+extern g_set_t g_set;
 #define TP_CHAN_MAX 33                                   /* (channel 16, on) */
-static inline int tp_midi_ch(const uint8_t *par, int t)
-{
-    int c = par[TP_CHAN] >> 1;
-    return (c ? c - 1 : t) & 15;
-}
+static inline int mt_ch_out(int t) { return g_set.out[t & 7] ? (g_set.out[t & 7] - 1) & 15 : -1; }   /* 0..15, -1 off */
 
 #ifdef PLAT_HOST
 extern uint16_t synth_host_solo;              /* the host's stems (host.c LOOM_SOLO): bits 0-7 tracks, 8 / 9 FX I / II */

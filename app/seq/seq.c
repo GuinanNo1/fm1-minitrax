@@ -485,10 +485,8 @@ static void midi_on(seq_t *s, int t, int note, int vel, const seq_sink_t *o)
 {
     uint32_t *w, b = 1u << (note & 31);
     int ch;
-    if (t >= NTRK || s->quiet ||
-        (s->par[t][TP_ENGINE] != EG_MIDI && (!s->send_notes || !(s->par[t][TP_CHAN] & 1u))))
+    if (t >= NTRK || s->quiet || (ch = mt_ch_out(t)) < 0 || (s->par[t][TP_ENGINE] != EG_MIDI && !s->send_notes))
         return;
-    ch = tp_midi_ch(s->par[t], t);
     if (ch != s->player[t].sent_ch) {            /* another channel now: what is still on ends on the old one */
         for (int i = 0; i < 128; i++)
             midi_off(s, t, i, o);
@@ -1720,6 +1718,10 @@ static uint32_t bar_end(seq_t *s, int start, const seq_sink_t *o, int *end)
         s->song_wait = 0;
     } else if (song_plays(s) && !start && s->song_wait > 1) {   /* (the new chain waits for the scene's end) */
         s->song_wait--;
+        s->cue = 0xFF;
+    } else if (song_plays(s) && !start && s->leave > 1 && s->song_rep <= 1) {   /* moved on by hand: at this scene's end */
+        *end = 1;
+        s->left = 1;
         s->cue = 0xFF;
     } else if (song_plays(s)) {
         const song_t *sg = &s->P->song;
@@ -3115,7 +3117,7 @@ static void six_tick(seq_t *s, const seq_sink_t *o)
         int end = 0;
         if (line && !s->bar_fresh) {
             s->scene_bar++;
-            if (s->leave && !song_plays(s) && s->cue >= NSCENE && s->scene_bar >= s->leave_bars) {   /* a project of one scene: its
+            if (s->leave && !song_plays(s) && (s->cue >= NSCENE || s->leave > 1) && s->scene_bar >= s->leave_bars) {   /* a project of one scene: its
                                        * turns are over, the next project comes */
                 s->left = 1;
                 stop_now(s, o);

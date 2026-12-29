@@ -285,11 +285,15 @@ typedef char preset_packed[(sizeof(user_preset_t) == NAME_LEN + 42u + NTP_SOUND 
  * (fm1_set_t), written by themselves when they change (project_device_keep), and the pack's sixteen Master FX (mfx_set),
  * written with SAVE. A pack brings its own presets object, without these or with its Master FX alone: the settings are
  * then written again from RAM. A firmware before 0.6 reads no kits from an object this long */
-#define TAIL_LEN 160u
+#define TAIL_LEN7 160u                                             /* (0.7, 0.8: without g_set) */
+#define TAIL_LEN 192u
 #define TAIL_MAGIC 0x3658544Du                                     /* "MTX6" */
 #define TAIL_DEV 1u
 #define TAIL_MFX 2u
+#define TAIL_G 4u                                                  /* g_set (synth.h), at TAIL_G_AT */
+#define TAIL_G_AT TAIL_LEN7
 #define PRESETS_LEN6 (PRESETS_LEN + TAIL_LEN)
+#define TAILED(n) ((n) == (int)PRESETS_LEN6 || (n) == (int)(PRESETS_LEN + TAIL_LEN7))
 #define UP_PER 32                                                  /* user presets an object (OBJ_UP0, OBJ_UP1) */
 #define UP_LEN (4u + UP_PER * (uint32_t)sizeof(user_preset_t))
 typedef char presets_fit[(PRESETS_LEN6 <= PLAT_STORE_MAX && PRESETS_LEN18 <= PLAT_STORE_MAX && UP_LEN <= PLAT_STORE_MAX && PRESETS_V7 == 836u &&
@@ -1656,7 +1660,7 @@ static uint32_t kits_at(uint32_t fmt, int n, uint32_t *cnt, uint32_t *len)
     *len = fmt >= 21u ? KIT_LEN : fmt >= 17u ? KIT_LEN17 : KIT_LEN16;
     *cnt = NUSER_KITS;
     if (fmt >= 19u && fmt <= PRESETS_FORMAT &&           /* (the kits alone, or with 0.6's tail) */
-        (n == (int)(fmt >= 21u ? PRESETS_LEN : PRESETS_LEN20) || (fmt == PRESETS_FORMAT && n == (int)PRESETS_LEN6)))
+        (n == (int)(fmt >= 21u ? PRESETS_LEN : PRESETS_LEN20) || (fmt == PRESETS_FORMAT && TAILED(n))))
         return PRESETS_KITS;
     if ((fmt == 17u || fmt == 18u) && n == (int)PRESETS_LEN18)
         return PRESETS_KITS18;
@@ -1853,7 +1857,7 @@ static void mfx_load(void);
 int presets_load(void)
 {
     mfx_load();                                  /* (io_buf the presets object after it) */
-    if (dev_known && (plat_store_load(OBJ_PRESETS, io_buf, sizeof io_buf) != (int)PRESETS_LEN6 ||
+    if (dev_known && (!TAILED(plat_store_load(OBJ_PRESETS, io_buf, sizeof io_buf)) ||
                       !(io_buf[PRESETS_LEN + 4u] & TAIL_DEV)))
         dev_known = 0;                           /* (a pack came: the FM-1's settings again) */
 
@@ -1916,12 +1920,11 @@ static void kit_keys_dev(uint8_t *img)
  * in io_buf: into t, empty where it has none */
 static void tail_get(int n, uint8_t *t)
 {
-    if (n == (int)PRESETS_LEN6 && get32(io_buf + PRESETS_LEN) == TAIL_MAGIC)
-        memcpy(t, io_buf + PRESETS_LEN, TAIL_LEN);
-    else {
-        memset(t, 0, TAIL_LEN);
+    memset(t, 0, TAIL_LEN);
+    if (TAILED(n) && get32(io_buf + PRESETS_LEN) == TAIL_MAGIC)
+        memcpy(t, io_buf + PRESETS_LEN, (uint32_t)n - PRESETS_LEN);
+    else
         put32(t, TAIL_MAGIC);
-    }
 }
 /* the presets object in io_buf as it will be saved (19: the kits alone): the kits as the flash holds them, moved down
  * from an older format's place (after its presets), each made this format's; none, from an unknown one. (Down, the
@@ -1961,6 +1964,18 @@ int presets_save(void)
  * project is loaded (0: none kept yet). project_device_changed: not as they were last kept. project_device_keep: into
  * the flash */
 static uint8_t dev_kept[sizeof(fm1_set_t) + 1u];
+static g_set_t g_kept = G_SET_DEF;
+static void g_check(void)                         /* (each in its range: another build's) */
+{
+    for (int t = 0; t < NTRK; t++) {
+        g_set.in[t] = (uint8_t)(g_set.in[t] > 16u ? 0u : g_set.in[t]);
+        g_set.out[t] = (uint8_t)(g_set.out[t] > 16u ? 0u : g_set.out[t]);
+    }
+    g_set.port_in &= 3u;
+    g_set.port_out = (uint8_t)(g_set.port_out > GP_BT ? GP_ALL : g_set.port_out);
+    g_set.rep = (uint8_t)(g_set.rep < NONE_SCENE ? g_set.rep : 3u);
+    g_set.next &= 1u;
+}
 static uint8_t dev_slot = 0xFF;                   /* the slot they say was open last */
 static void dev_now(uint8_t *o)
 {
@@ -1980,19 +1995,24 @@ int project_device_boot(void)
     memcpy(dev_kept, t + 5, sizeof dev_kept);
     memcpy(&dev, dev_kept, sizeof dev);
     dev_slot = dev_kept[sizeof dev];
+    if (t[4] & TAIL_G) {
+        memcpy(&g_set, t + TAIL_G_AT, sizeof g_set);
+        g_check();
+        g_kept = g_set;
+    }
     return dev_known = 1;
 }
 uint32_t project_device_sum(void)                 /* the settings alone, as they are now */
 {
     uint8_t o[sizeof dev_kept];
     dev_now(o);
-    return hash_of(o, sizeof(fm1_set_t));
+    return hash_of(o, sizeof(fm1_set_t)) ^ hash_of((const uint8_t *)&g_set, sizeof g_set) * 31u;
 }
 int project_device_changed(void)
 {
     uint8_t o[sizeof dev_kept];
     dev_now(o);
-    return !dev_known || memcmp(o, dev_kept, sizeof o) != 0;
+    return !dev_known || memcmp(o, dev_kept, sizeof o) != 0 || memcmp(&g_set, &g_kept, sizeof g_set) != 0;
 }
 int project_device_keep(void)
 {
@@ -2000,10 +2020,12 @@ int project_device_keep(void)
     int rc;
     dev_now(o);
     presets_image();
-    io_buf[PRESETS_LEN + 4u] |= TAIL_DEV;
+    io_buf[PRESETS_LEN + 4u] |= TAIL_DEV | TAIL_G;
+    memcpy(io_buf + PRESETS_LEN + TAIL_G_AT, &g_set, sizeof g_set);
     memcpy(io_buf + PRESETS_LEN + 5u, o, sizeof o);
     if ((rc = save_buf(OBJ_PRESETS, PRESETS_LEN6)) == 0) {
         memcpy(dev_kept, o, sizeof o);
+        g_kept = g_set;
         dev_known = 1;
     }
     return rc;
@@ -2011,7 +2033,7 @@ int project_device_keep(void)
 /* the sixteen Master FX on the white keys, the pack's: each an effect and its values (synth.h SL_*) */
 uint8_t mfx_set[NMFX][SL_N];
 #define TAIL_MFX_AT 16u
-_Static_assert(TAIL_MFX_AT + sizeof mfx_set <= TAIL_LEN && 5u + sizeof dev_kept <= TAIL_MFX_AT, "the tail's room");
+_Static_assert(TAIL_MFX_AT + sizeof mfx_set <= TAIL_G_AT && TAIL_G_AT + sizeof(g_set_t) <= TAIL_LEN && 5u + sizeof dev_kept <= TAIL_MFX_AT, "the tail's room");
 static void mfx_defaults(void)
 {
 #define DLT(d) (13 * (d) + 6)                     /* (efx.h fx_delay_at) */
