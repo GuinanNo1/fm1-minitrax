@@ -37,13 +37,23 @@ jobs:
         sudo apt-get install -y -qq libfribidi0
         python3 -c "from PIL import features; assert features.check('raqm'), 'Pillow without raqm'"
         test "$(git -C "$AC79_SDK" rev-parse HEAD)" = d179b4484759423312073f5fbb232501aa491047
+        # the open pi32v2 LLVM and UPKR, as in release.yml
+        TC_VER=23.1.8-4
+        TC_TAR=pi32v2-llvm-$TC_VER-linux-x64.tar.xz
+        curl -fsSL --retry 3 -o "$RUNNER_TEMP/$TC_TAR" \
+          "https://github.com/jvitkauskas/pi32v2-llvm/releases/download/pi32v2-$TC_VER/$TC_TAR"
+        echo "9139a1a850f2af8a25539ebe57a7aa9e8c43c4de681c036d83037bd9eac4d9f4  $RUNNER_TEMP/$TC_TAR" | sha256sum -c -
+        mkdir -p "$HOME/.pi32v2-llvm"
+        tar -xJf "$RUNNER_TEMP/$TC_TAR" -C "$HOME/.pi32v2-llvm"
+        ln -sfn "pi32v2-llvm-$TC_VER-linux-x64" "$HOME/.pi32v2-llvm/current"
+        cargo install --locked --git https://github.com/exoticorn/upkr --rev a9e56d9d50d1f64cab7590f2c584a12b173e7715 --root "$RUNNER_TEMP/upkr" upkr
+        export UPKR="$RUNNER_TEMP/upkr/bin/upkr"
+        ./build.sh --release "$VERSION"
         git clone -q https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
         git -C "$RUNNER_TEMP/emsdk" checkout -q a2b92777574c2feda07994cd4f1079a3dfc151f8   # emsdk 6.0.10
         "$RUNNER_TEMP/emsdk/emsdk" install 6.0.10
         "$RUNNER_TEMP/emsdk/emsdk" activate 6.0.10
-        set +u; source "$RUNNER_TEMP/emsdk/emsdk_env.sh"; set -u
-        ./build.sh --release "$VERSION"
-        ./build.sh --web
+        (set +u; source "$RUNNER_TEMP/emsdk/emsdk_env.sh"; set -u; ./build.sh --web)
         ./build.sh --host
         mkdir -p build/release-assets "$RUNNER_TEMP/js"
         npm install --silent --prefix "$RUNNER_TEMP/js" esbuild@0.25.12 playwright@1.56.1
