@@ -4,14 +4,14 @@
 (base/tools/build.py). Without LOOM_CARD it prints nothing: the standard build is fm1.toml as it is.
 
 The card build (docs/card/STREAMING.md): fm1-base's SD card code (sd = true: FM1B_SD, which app.h keys the card's
-flash map and the card code on), its own package (loom-card.fwsc, identity FM-1_43...), and the app area to 0xB3000:
+flash map and the card code on), its own package (loom-card.fwsc, identity FM-1_09...), and the app area to 0xB3000:
 the project pool's first 10 sectors and 72 KB of the resource region for code (the open project in
 the flash, the others on the card: app/lproj.c)."""
 import os
 
 if os.environ.get("LOOM_CARD") == "1":
     print('name = "minitrax-sd"')
-    print('id_prefix = "FM-1_43"')
+    print('id_prefix = "FM-1_09"')
     print('usb_product = "MiniTraxFM SD FM-1"')
     print("sd = true")
     # crash records not kept across power-offs (fm1-base crash_history, off by default): its 2.2 KB of flash for the

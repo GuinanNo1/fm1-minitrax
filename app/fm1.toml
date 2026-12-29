@@ -1,7 +1,7 @@
 # LOOM-8's build settings (fm1-base's tools/build.py: ./build.sh)
 name = "minitrax"                # the build's files: minitrax.fwsc, minitrax-X.Y.fwsc, minitrax_host (APP_NAME is in app.h)
 conf_gen = "../tools/card_conf.py"   # the SD version's changes (./build.sh --card: LOOM_CARD=1; none otherwise)
-id_prefix = "FM-1_13"          # package identity: dev FM-1_1000, releases FM-1_10XXYYZZ (every single digit was taken)
+id_prefix = "FM-1_07"          # package identity: dev FM-1_0700, releases FM-1_07XXYYZZ; free in The Firmware Hub's list (2026-12-29; FM-1_13 to 0.9.1). SD: FM-1_09 (tools/card_conf.py)
 usb_manufacturer = "MiniTraxFM"
 usb_product = "MiniTraxFM FM-1"
 usb_serial = true              # a serial from the chip ID and the USB audio options: Windows sees it as its own device

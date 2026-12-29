@@ -29,7 +29,7 @@ jobs:
       tests-block: false
       build: |
         set -euo pipefail
-        VERSION=0.9.1       # the standard build's version: the installer's, and what the pages say
+        VERSION=0.9.2       # the standard build's version: the installer's, and what the pages say
         # "true" holds installing back: no installer, no firmware download, no firmware in the build's published packages;
         # the rest as usual. (Here, in the script: a reusable workflow's steps see none of this file's env.)
         INSTALL_HOLD=false
