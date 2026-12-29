@@ -206,4 +206,4 @@ scene playing goes on. SEL + a scene in use still switches at once and never ove
 Test: `mt6_scene_new.xy`.
 
 The Circuit engine's bit reducer no longer runs far past full level (`make_shape`, dsp/circuit.c; Ian: Synth 1 in Move Demo much
-too loud): from the converter thread, checked in the emulator only.
+too loud): the drive's follows the law found in Ian's recording of it. From the converter thread, checked in the emulator only.
