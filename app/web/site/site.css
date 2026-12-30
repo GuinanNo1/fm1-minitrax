@@ -59,3 +59,5 @@ p.mt-note, .own p.mt-note { max-width: 68rem; margin: 0 auto 22px; padding: 12px
   .hero { grid-template-columns: 1fr; } .hero img { max-width: 20rem; grid-row: 1; } .shots { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .steps { grid-template-columns: 1fr; } .words { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tracks { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
+.adds { padding-left: 1.2em; }
+.adds li { margin: 0 0 .5em; }
