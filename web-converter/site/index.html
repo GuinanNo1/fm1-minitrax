@@ -12,7 +12,7 @@
 <body class="simple is-standard">
 <header class="wrap">
   <h1>Circuit2MiniTrax <span>Circuit Tracks and Rhythm projects on the FM-1</span></h1>
-  <p class="version">Version <b id="version">1.5.1</b>, made <time id="made" datetime="2026-12-29T07:21Z">2026-12-29, 07:21 UTC</time></p>
+  <p class="version">Version <b id="version">1.5.2</b>, made <time id="made" datetime="2026-12-30T01:40Z">2026-12-30, 01:40 UTC</time></p>
   <p class="lede">Open a Circuit Tracks or Circuit Rhythm pack, choose up to eight of its projects, and play them on MiniTraxFM below. The page runs the real firmware, so what it saves is what your FM-1 would open.</p>
   <p class="tried">Packs of up to eight Circuit Tracks projects and Rhythm projects made here load and play on a real FM-1. The SD version's files have only been tried in the emulator so far.</p>
 </header>
@@ -55,8 +55,8 @@
     </div>
     <div class="adv unchained" id="smaller" hidden>
       <h3>Smaller pack</h3>
-      <p class="hint">Every scene saved in a project normally goes to the FM-1, even those its scene chain doesn't play, and they can bring samples of their own. Leaving them out can save a lot of room, but changes the project: their keys on the Scenes page are empty, so you can't switch to them live. The scenes in the chain keep their numbers, patterns and lengths. The pack itself isn't changed.</p>
-      <label class="check"><input type="checkbox" id="chainonly"> Leave out scenes that aren't in the scene chain</label>
+      <p class="hint">Leaves out scenes that aren't in the scene chain, to save room. You won't be able to launch them live.</p>
+      <label class="check"><input type="checkbox" id="chainonly"> Make the pack smaller</label>
     </div>
     <p class="status" id="hearstate" role="status"></p>
     <div class="standard mtpack" id="mtpack">
