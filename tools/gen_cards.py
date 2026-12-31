@@ -214,7 +214,7 @@ STRS_CORE = [
     ('S_BLACK_CHOOSE_SOUND_KEYS_PLAY', 'BLACK choose sound|KEYS play'),
     ('S_BLACK_CHOOSE_SOUND_WHITE_SET_ITS_STEPS', 'BLACK choose sound|WHITE set its steps'),
     ('S_BLACK_CHOOSE_SOURCE', 'BLACK choose source'),
-    ('S_BLACK_CHOOSE_TRACKS_WHITE_KIT_SOUND_12_F', 'BLACK choose tracks|WHITE kit sound, 12 for all'),
+    ('S_BLACK_CHOOSE_TRACKS_WHITE_KIT_SOUND_12_F', 'BLACK choose tracks|PRESET kit sound'),
     ('S_BLACK_CHOOSE_TRACK_TO_WEAVE_IN_WHITE_CHO', 'BLACK choose track to weave in|WHITE choose its pattern'),
     ('S_BLACK_MUTE_HOME_BLACK_SOLO', 'BLACK mute|SEL+BLACK solo'),
     ('S_BLACK_ROUTE_TRACK', 'BLACK route track'),

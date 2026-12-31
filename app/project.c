@@ -20,6 +20,7 @@
 #include "app.h"
 #include "engine.h"
 #include "dsp/drumline.h"
+#include "dsp/circuit.h"
 #include "lz.c"
 
 settings_t proj LOOM_CR;
@@ -781,6 +782,8 @@ static uint8_t stored_known[OBJ_NOBJ];
  * PROJECT, SAVE TO on another slot), and a store read keeps interrupts off a while, so the LED scan stalls (the black
  * keys' mid level flickered). Forgotten at every write and a restore */
 static uint16_t slot_known, slot_have;
+static uint16_t pk_known;                         /* the slots whose patches are known (below: pack_scan), forgotten with them */
+static void slots_forget(void) { slot_known = 0, pk_known = 0; }
 _Static_assert(NPROJ <= 16, "a bit a slot");
 char *slot_num(char *p, int slot)
 {
@@ -841,7 +844,7 @@ static int save_buf(uint32_t obj, uint32_t n)
     rc = loom_store_save(obj, io_buf, n);
     if (rc)
         store_err = rc;
-    slot_known = 0;
+    slots_forget();
     stored_known[obj] = rc == 0;
     stored_hash[obj] = h;
     return rc;
@@ -1622,6 +1625,57 @@ int project_exists(int slot)
     slot_known |= (uint16_t)(1u << slot);
     slot_have = (uint16_t)(n ? slot_have | 1u << slot : slot_have & ~(1u << slot));
     return n;
+}
+/* ---- the pack's trax patches: Synth 1's and Synth 2's of every project, as saved (i: the slot * CT_NTRK + the track) */
+#define PACK_NPATCH (NPROJ * CT_NTRK)
+static uint32_t pk_hash[PACK_NPATCH];                /* a patch's hash, 0: none there */
+static trk_t pk_trk[CT_NTRK] PLAT_POOL;
+static int pack_read(int slot)                       /* a slot's first tracks into pk_trk: 0, or -1 */
+{
+    int n;
+#if LOOM_CARD
+    if (!lp_in_flash(slot))                          /* (the open project alone: the others are on the card) */
+        return -1;
+#endif
+    n = plat_store_load(OBJ_SLOT(slot, 0), io_buf, sizeof io_buf);
+    if (n < (int)(SET_HDR + 4u) || get32(io_buf) != PROJ_MAGIC || get32(io_buf + 4) < 39u || get32(io_buf + 4) > PROJ_FORMAT)
+        return -1;
+    set_in_t in = {io_buf + SET_HDR + 4u, get32(io_buf + SET_HDR)};
+    lz_src_t src = {set_get, &in};
+    return in.left > (uint32_t)n - SET_HDR - 4u || lz_decompress(&src, (uint8_t *)pk_trk, sizeof pk_trk) < 0 ? -1 : 0;
+}
+static void pack_scan(int max)                       /* the slots not known yet read, max of them at most */
+{
+    for (int s = 0; s < NPROJ && max > 0; s++) {
+        if (pk_known >> s & 1u)
+            continue;
+        const int bad = !project_exists(s) || pack_read(s);
+        for (int t = 0; t < CT_NTRK; t++) {
+            uint32_t h = 2166136261u;
+            for (int b = 32; b < CT_PATCH; b++)
+                if (circuit_par(b) >= 0)
+                    h = (h ^ pk_trk[t].par[circuit_par(b)]) * 16777619u;
+            pk_hash[s * CT_NTRK + t] = bad || pk_trk[t].par[TP_ENGINE] != EG_CIRCUIT ? 0u : h ? h : 1u;
+        }
+        pk_known |= (uint16_t)(1u << s);
+        max--;
+    }
+}
+static int pack_first(int i)                         /* the first place with patch i, -1: none there */
+{
+    for (int k = 0; pk_hash[i] && k <= i; k++)
+        if (pk_hash[k] == pk_hash[i])
+            return k;
+    return -1;
+}
+static int pack_patch(int i, uint8_t *par, char *name)   /* patch i as a track's parameters, its name (NAME_LEN + 1): 0 */
+{
+    if (i < 0 || i >= PACK_NPATCH || pack_read(i / CT_NTRK))
+        return -1;
+    memcpy(par, pk_trk[i % CT_NTRK].par, NTP);
+    memcpy(name, pk_trk[i % CT_NTRK].name, NAME_LEN);
+    name[NAME_LEN] = 0;
+    return 0;
 }
 /* a project's name (o[NAME_LEN + 1], "" for a new one's own, NEW) from the N bytes its first object starts with; 0: not a
  * project's */

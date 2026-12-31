@@ -2844,7 +2844,7 @@ int app_host_cmd(const char *cmd, const char *a, const char *b, const char *c, c
                                                      * the projects only on it out of reach) */
         lp_card = 0;
         cse_gone();
-        slot_known = 0;
+        slots_forget();
         run_ms(1);
     } else if (!strcmp(cmd, "cardin")) {            /* cardin: started again with the card in (as at boot) */
         if (plat_sd_start() == 0) {

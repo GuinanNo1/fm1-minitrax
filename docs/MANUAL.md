@@ -66,6 +66,12 @@ brought up to date as the new pages are finished. Press a button for its first p
   to chain them; **KNOB 4** says whether the chain stops or loops at its end. A scene picked by hand makes the next project wait.
 - **SELECT** highlights a scene or a project, **SEL** chooses it, **PLAY** starts it when stopped.
 - **Track**: the keys play. SELECT turns between its two sets of four knobs, OCT moves the keys an octave.
+- **ENV's pages, LFO 1 and LFO 2**: the keys play there too, and OCT moves them an octave, so you hear a sound as you change it.
+- **Shared LFO**: white keys start scenes (**OCT** turns to 17-32), black keys pick the tracks it moves, **PRESETS** the sound of a
+  sampled track.
+- **Patches**: on synth 1 and 2, **PRESETS** goes through the Circuit Tracks patches in the pack: those that synth 1 and synth 2 of
+  each project play. A patch that projects changed a little comes up once for each version. The track keeps its level, pan and sends.
+- **Engine names**: *trax* plays Circuit Tracks patches, *rytm* plays samples, as the Circuit Rhythm does.
 - **Mixer**: OCT+ is the pans, OCT- the levels, SELECT tracks 1-4 or 5-8. On FX's sends, OCT+ is the delay, OCT- the reverb.
 - **On most other pages** the white keys start scenes and the black keys mute. Hold **ARP** anywhere and press black keys to mute.
 - **Hold SEL**: REC undoes, GLO redoes, PLAY stops every sound, a knob goes back to its default (or loses its recorded
@@ -88,7 +94,8 @@ brought up to date as the new pages are finished. Press a button for its first p
 - **MIDI tracks**: **SELECT** picks a track. **KNOB 1** is the channel it listens to, **KNOB 2** the channel it sends on (both can be off),
   **KNOB 3** turns its own sound off, so that it only plays another instrument. They belong to the FM-1 now, not to a project.
 - **LFO and Mod env on synth 1 and 2** are the Circuit sound's own: its two LFOs and its third envelope.
-- **Sampled tracks**: on ENV's and EDIT's pages a black key picks one of the track's sounds and plays it. White keys start scenes.
+- **Sampled tracks**: on ENV's and EDIT's pages a black key picks one of the track's sounds and plays it. On EDIT's pages after Track,
+  white keys start scenes.
 
 ## From Circuit Tracks to MiniTraxFM
 

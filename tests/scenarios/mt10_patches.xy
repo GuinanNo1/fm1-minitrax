@@ -1,0 +1,43 @@
+# MiniTraxFM 0.9.3: PRESETS on a trax track goes through the patches of the pack's projects (Synth 1's and 2's, as saved, the same one
+# once), round; the track keeps its level and pan; an engine's name is trax
+wait 300
+param 1 0 15
+param 2 0 15
+track 1
+sub EDIT
+row RESET SOUND
+tap SEL
+wait 100
+track 2
+sub EDIT
+row RESET SOUND
+tap SEL
+wait 100
+param 1 e1 10
+param 2 e1 20
+projsave 1
+wait 200
+param 1 e1 30
+projsave 2
+wait 200
+projload 1
+wait 300
+param 1 volume 77
+track 1
+tap EDIT
+expect par1.e1 10
+turn PRESET 1
+expect par1.e1 20
+turn PRESET 1
+expect par1.e1 30
+expect par1.volume 77
+expect par1.0 15
+turn PRESET 1
+expect par1.e1 10
+turn PRESET -1
+expect par1.e1 30
+press SEL
+tap REC
+release SEL
+wait 50
+expect par1.0 15

@@ -389,6 +389,8 @@ static void perf_now_key(int k, int w)               /* SEL held + a white key: 
 static void list_open(int sm);
 static void pages_tick(void)                          /* once a frame */
 {
+    if (ct_trk(sel_trk()) && !store_held)            /* (the pack's patches, a project a frame: PRESETS then waits for none) */
+        pack_scan(1);
     const uint32_t now = plat_ms();
     if (ui.page == P_SETUP && !lst.open && !ui.ask && !ui.card && !ui.sv)   /* (GLO's first page is a list, always) */
         list_open(SM_SETTINGS);
@@ -640,7 +642,7 @@ static int perf_oct(int d)                           /* OCT- or OCT+: 0 the octa
         proj_on(d);
         return 1;
     }
-    if (home_held() || ui.page == P_ARRANGE || ui.page == P_SONG) {   /* the white keys' scenes: 1-16, 17-32 */
+    if (home_held() || ui.page == P_ARRANGE || ui.page == P_SONG || ui.page == P_GLFO) {   /* the white keys' scenes: 1-16, 17-32 */
         ui.scene_pg = (uint8_t)(d > 0);
         say_bb(S_SCENES_2, ui.scene_pg ? S_N_17_TO_32 : S_N_1_TO_16);
         return 1;
