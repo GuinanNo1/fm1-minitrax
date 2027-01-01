@@ -325,3 +325,15 @@ On top of 0.22 and 0.9.9 (whose chain rule this replaces). Ian chose each after 
 - **"Song Pack"** on the loading screens (songload.c). Scenes' small line says chain, not song.
 - `tests/level_compare.py` plays each project's chain for 24 s now (it pressed scene 5, which today leaves the chain): 0.23 is as 0.22 on all 34 tracks.
 - Tests: `mt14_chain_leave`, `mt15_recall`, `mt16_lights`, `mt12_all_trax` (the synths).
+
+## Standard 1.0 (1 Jan 2027, branch claude/project-thread-22uffy): the version that goes public, replacing 0.9.2
+
+0.23 and what Ian asked for after trying it ("It sounds awesome", "now user friendly"). Identity FM-1_07010000, backup version 4. No SD build of it yet.
+
+- **The keys play on every EDIT page** (`keys_sound`, perf.c: EDIT's, ENV's, LFO 1 and 2; OCT the octave). Track mix, Voice, Output, Sample and Sound
+  started scenes and muted before. A drum track's black keys pick and play. SEL held, a white key starts its scene at once on those pages, its
+  lights the scenes'. Mutes: ARP held and a black key, as anywhere.
+- **ENGINE on EDIT's Extras** offers only the synths the track may take (`eg_pick`, ui.c): trax, knit, jacquard. It went through all sixteen.
+- **Words** (Ian: "Song" confuses): a MiniTrax Pack, made of projects. songload.c: "MiniTrax Pack arriving", "Load these projects?" ("Load this project?"),
+  "MiniTrax Pack loaded", "MiniTrax Pack not loaded".
+- Tests: `mt17_edit_keys`; level_compare against 0.23: 34 tracks, 0 off.

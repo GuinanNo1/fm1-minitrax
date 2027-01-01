@@ -358,7 +358,7 @@ static void perf_now_key(int k, int w)               /* SEL held + a white key: 
             proj_now(w);
         return;
     }
-    if (!keys_scenes(ui.page))
+    if (!keys_scenes(ui.page) && !keys_sound(ui.page))
         return;
     w += ui.scene_pg * 16;
     if (!pats.scene[w].used) {                       /* an empty key on Scenes: what sounds now kept there as a new scene, as

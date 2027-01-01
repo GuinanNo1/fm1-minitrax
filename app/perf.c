@@ -94,12 +94,17 @@ static void swing_seen(void)                         /* a project loaded: which 
     }
 }
 
-/* the pages whose white keys start scenes and whose black keys mute: all but Track, ENV's, LFO 1 and 2 (the keys play), SEQ's (steps, a note
+/* the pages whose keys play the track: EDIT's (Ian, after 0.23), ENV's, LFO 1 and 2. SEL held, a white key starts its scene there */
+static int keys_sound(int p)
+{
+    return page_group(p) == G_EDIT || page_group(p) == G_ENV || p == P_LFO || p == P_LFO2;
+}
+/* the pages whose white keys start scenes and whose black keys mute: all but those, SEQ's (steps, a note
  * for Euclid), Patterns, Projects, the Scene chain (white keys add) and MOD.
  * The shared LFO's black keys pick the tracks it moves instead */
 static int keys_scenes(int p)
 {
-    return p != P_TRACK && page_group(p) != G_ENV && p != P_LFO && p != P_LFO2 && p != P_MFX && p != P_PROJ && p != P_PATS && p != P_SONG && p != P_MOD && p != P_EUC && !steps_page(p);
+    return !keys_sound(p) && p != P_MFX && p != P_PROJ && p != P_PATS && p != P_SONG && p != P_MOD && p != P_EUC && !steps_page(p);
 }
 #else
 /* ---- type bigger than the biggest face: L's glyphs enlarged, their edges made sharp again */
@@ -950,9 +955,9 @@ static int perf_foot(char *t)
         case P_PATS: a = "SELECT move|SEL play"; break;
         case P_EUC: a = kit ? "BLACK sound" : "KEYS note"; break;
         case P_SONG: a = ui.scene_pg ? "WHITE add|OCT- 1-16" : "WHITE add|OCT+ 17-32"; break;
-        case P_TMIX: a = "ALGO track"; break;
+        case P_TMIX: a = kit ? "BLACK sound" : "KEYS play|OCT octave"; break;
         case P_ENV: case P_ENV2: case P_MENV1: case P_LFO: case P_LFO2: a = "KEYS play|OCT octave"; break;
-        case P_ENGINE: case P_PLAY: case P_PLAY2: a = kit ? "BLACK sound" : "ALGO track"; break;
+        case P_ENGINE: case P_PLAY: case P_PLAY2: a = kit ? "BLACK sound" : "KEYS play|OCT octave"; break;
         case P_FILTER: a = "KEYS play|PRESET type"; break;
         case P_GLFO: a = ui.scene_pg ? "WHITE scene 17-32|BLACK tracks" : "WHITE scene 1-16|BLACK tracks"; break;
         case P_MIX: case P_MFILT: case P_FXS: a = ui.scene_pg ? "WHITE scene 17-32|BLACK mute" : "WHITE scene 1-16|BLACK mute"; break;

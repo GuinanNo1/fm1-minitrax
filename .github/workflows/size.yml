@@ -43,11 +43,27 @@ jobs:
         cargo install --locked --git https://github.com/exoticorn/upkr --rev a9e56d9d50d1f64cab7590f2c584a12b173e7715 --root "$RUNNER_TEMP/upkr" upkr
         export UPKR="$RUNNER_TEMP/upkr/bin/upkr"
         mkdir -p build/size
-        # (the all-Trax test: the standard build alone, no SD build and no web pages)
-        ./build.sh --release 0.23 2>&1 | tee build/size/build.txt
-        cp app/build/minitrax-0.23.fwsc app/build/minitrax-0.23-res.bin build/size/
-        python3 tools/offline_installer.py build/size/minitrax-0.23.fwsc "build/size/Install MiniTraxFM all-Trax test.html" --version "0.23 all-Trax test ${GITHUB_SHA::7}"
-        node tests/offline_installer.mjs "build/size/Install MiniTraxFM all-Trax test.html"
-        { echo "standard, all-Trax test:"; grep " ok  *image" build/size/build.txt; } > build/size/size.txt
+        # (the standard build alone: 1.0 has no SD build yet)
+        ./build.sh --release 1.0 2>&1 | tee build/size/build.txt
+        cp app/build/minitrax-1.0.fwsc app/build/minitrax-1.0-res.bin build/size/
+        python3 tools/offline_installer.py build/size/minitrax-1.0.fwsc "build/size/Install MiniTraxFM standard.html" --version "1.0 ${GITHUB_SHA::7}"
+        node tests/offline_installer.mjs "build/size/Install MiniTraxFM standard.html"
+        { echo "standard:"; grep " ok  *image" build/size/build.txt; } > build/size/size.txt
         cat build/size/size.txt
+        # the web pages (tools/make_pages.py) with this very firmware in their installer, as a folder to open from the disk:
+        # kept with the run like the rest, published nowhere
+        git clone -q https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+        git -C "$RUNNER_TEMP/emsdk" checkout -q a2b92777574c2feda07994cd4f1079a3dfc151f8   # emsdk 6.0.10
+        "$RUNNER_TEMP/emsdk/emsdk" install 6.0.10
+        "$RUNNER_TEMP/emsdk/emsdk" activate 6.0.10
+        (set +u; source "$RUNNER_TEMP/emsdk/emsdk_env.sh"; set -u; ./build.sh --web)
+        ./build.sh --host
+        mkdir -p "$RUNNER_TEMP/js"
+        npm install --silent --prefix "$RUNNER_TEMP/js" esbuild@0.25.12 playwright@1.56.1
+        "$RUNNER_TEMP/js/node_modules/.bin/playwright" install --with-deps chromium
+        std=$(ls build/size/minitrax-[0-9]*.fwsc); v=${std##*minitrax-}; v=${v%.fwsc}   # the standard build above, whichever it is
+        python3 tools/make_pages.py "$v" "build/MiniTraxFM page" --package "$std" \
+          --esbuild "$RUNNER_TEMP/js/node_modules/.bin/esbuild" --note "A private test copy, not published yet."
+        NODE_PATH="$RUNNER_TEMP/js/node_modules" node tests/web_pages.mjs "build/MiniTraxFM page"
+        (cd build && zip -qr "size/MiniTraxFM page.zip" "MiniTraxFM page")
       packages: build/size/*

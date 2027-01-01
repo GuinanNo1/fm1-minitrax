@@ -2670,11 +2670,6 @@ static __attribute__((noinline)) void held_first_fix(void)
         }
 }
 #include "perf_ui.c"
-static int kit_blacks(int p)                         /* a sampled track's EDIT pages: the black keys pick and hear its sounds (ENV's:
-                                                      * every key plays, a black one picks too: keyboard_down) */
-{
-    return is_drum(sel_trk()) && (p == P_ENGINE || p == P_PLAY || p == P_PLAY2);
-}
 static void kit_sound_key(int k, int b)
 {
     ui.kmode[k] = KM_SOUND;
@@ -2733,10 +2728,6 @@ static void key_down(int k)
     }
     if (p == P_MIX && mix_key(k, b, w))
         return;
-    if (b >= 0 && kit_blacks(p)) {
-        kit_sound_key(k, b);
-        return;
-    }
     if (keys_scenes(p) || p == P_SONG) {
         if (w >= 0) {
             if (p == P_SONG) {
@@ -4912,6 +4903,13 @@ static int eg_step(int e, int d)
     i = clampi(i + d, 0, NENGINE - 1);
     return EG_ORDER[i];
 }
+static int eg_pick(int trk, int e, int d)            /* MiniTraxFM: past the engines the track may not take */
+{
+    int p = e, q;
+    while ((q = eg_step(p, d)) != p && !mt_engine_ok(trk, q))
+        p = q;
+    return mt_engine_ok(trk, q) ? q : e;
+}
 static void list_open(int sm)
 {
     met_from = 0xFF;
@@ -5078,7 +5076,7 @@ static void list_change_do(int32_t e)
             }
     }
     switch (id) {
-    case A_ENGINE: ui.pick_engine = (uint8_t)eg_step(ui.pick_engine, d); break;
+    case A_ENGINE: ui.pick_engine = (uint8_t)eg_pick(sel_trk(), ui.pick_engine, d); break;
     case A_ROTATE: case A_SHIFT: {               /* how far: never 0 (left / down past 1 goes to -1) */
         int8_t *v = id == A_ROTATE ? &ui.pick_rot : &ui.pick_shift;
         int m = id == A_ROTATE ? 16 : 24, n = pick_amount(*v) + d;
@@ -7109,12 +7107,7 @@ static void input_do(void)
         if (lst.open)
             list_change(e);
         else if (page_btn_held(B_EDIT) && !is_aux(sel_trk())) {   /* EDIT held: ALGORITHM picks the engine */
-            const int d = e > 0 ? 1 : -1, was = proj.trk[sel_trk()].par[TP_ENGINE];
-            int pe = was, q;
-            while ((q = eg_step(pe, d)) != pe && !mt_engine_ok(sel_trk(), q))   /* MiniTraxFM: past the engines this
-                                                                                  * track may not take */
-                pe = q;
-            ui.pick_engine = (uint8_t)(mt_engine_ok(sel_trk(), q) ? q : was);
+            ui.pick_engine = (uint8_t)eg_pick(sel_trk(), proj.trk[sel_trk()].par[TP_ENGINE], e > 0 ? 1 : -1);
             if (ui.pick_engine != proj.trk[sel_trk()].par[TP_ENGINE])
                 action_run(A_ENGINE);
         } else
@@ -7271,7 +7264,8 @@ static void leds(void)
             for (i = 0; i < NTRK; i++)
                 if (!perf_muted((int)i))
                     mid |= 1u << BLACK_K[i];
-        } else if (keys_scenes(ui.page)) {       /* the page of scenes on the white keys (scene_pg) */
+        } else if (keys_scenes(ui.page) || (home_held() && keys_sound(ui.page) && !lst.open)) {   /* the page of scenes on the
+                                                  * white keys (scene_pg); SEL held, on the pages whose keys play too */
             int f = ui.scene_pg * 16;
             const uint32_t chained = scenes_chained() >> f;   /* (the chain brighter than the other scenes made) */
             for (i = 0; i < 16; i++)
@@ -7292,9 +7286,7 @@ static void leds(void)
                         k |= 1u << BLACK_K[i];
                     else
                         dim |= 1u << BLACK_K[i];
-            } else if (kit_blacks(ui.page))
-                kit_leds(trk, &k, &dim);
-            else for (i = 0; i < NTRK && !mixk; i++)          /* a track's black key: off muted, full the selected, mid the rest */
+            } else for (i = 0; i < NTRK && !mixk; i++)          /* a track's black key: off muted, full the selected, mid the rest */
                 if (kit_slot((int)i) >= 0 && part_dark((int)i, seq.kmute[kit_slot((int)i)]))
                     continue;
                 else if (!perf_muted((int)i)) {
@@ -7304,7 +7296,7 @@ static void leds(void)
                         mid |= 1u << BLACK_K[i];
                 }
         } else {
-            if (is_drum(trk) && (page_group(ui.page) == G_ENV || page_group(ui.page) == G_LFO))
+            if (is_drum(trk) && keys_sound(ui.page))
                 kit_leds(trk, &k, &dim);         /* (the sound the knobs edit) */
             k |= ui.keys;
         }
