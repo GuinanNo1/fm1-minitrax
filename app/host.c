@@ -878,7 +878,9 @@ int app_expect(const char *what, int *got)
             *got |= (pats.scene[i].used != 0) << i;
     else if (!strcmp(what, "voices"))
         *got = eng_voices;
-    else if (!strncmp(what, "held", 4) && isnum(what + 4) && atoi(what + 4) >= 1 && atoi(what + 4) <= NTRK) {
+    else if (!strncmp(what, "heldnote", 8) && isnum(what + 8) && atoi(what + 8) >= 1 && atoi(what + 8) <= NTRK) {
+        *got = synth_held_note(SY, atoi(what + 8) - 1);  /* heldnoteT: the lowest note track T's synth voices hold, -1 none */
+    } else if (!strncmp(what, "held", 4) && isnum(what + 4) && atoi(what + 4) >= 1 && atoi(what + 4) <= NTRK) {
         *got = synth_held_trk(SY, atoi(what + 4) - 1);   /* heldT: track T's synth voices held (synth.c) */
     } else if (!strncmp(what, "arp", 3) && isnum(what + 3) && atoi(what + 3) >= 1 && atoi(what + 3) <= NTRK)
         *got = seq.player[atoi(what + 3) - 1].nheld;   /* arpT: the notes track T's arp holds (0: none, it stopped) */

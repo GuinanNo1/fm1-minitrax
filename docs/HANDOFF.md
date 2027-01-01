@@ -257,8 +257,8 @@ measured, 12 to 20 KB packed: 3 to 5 of the 26 blocks, a new store object, and t
 **Standard 0.9.5, SD 0.8.5** (1 Jan 2027, from Ian's note that *Da Funk*'s synths were off). On a mono *trax* track a key still held is struck
 again when the last one is let go, with its own velocity (`mono_back`, `mono_strike_back`): Ian's test by hand on a Circuit Tracks. Up to 0.9.3 the
 pitch went back without a new strike, so a bar-long chord droned under the riff; 0.9.4 let the note end, as TracksDECK does, which is wrong:
-TracksDECK has no such rule, so don't judge mono by it. Patterns follow the same rule, which is assumed: nobody has heard it there yet. So is
-which note of a chord comes back (here the highest, the last struck). Test: `mt11_trax_mono.xy`.
+TracksDECK has no such rule, so don't judge mono by it. Patterns follow the same rule, and the lowest
+held note is the one that returns: measured, see 0.9.7. Test: `mt11_trax_mono.xy`.
 Also TracksDECK's own: `filterHz` holds the corner at 20 Hz but `capCents` counts from 12 Hz, so a low cutoff with a deep envelope opens 0.7
 octave too far; and in Mono an already released note rings on.
 
@@ -268,3 +268,11 @@ at a note (`SLEW_S`, circuit.c; fitted to calibration set 4's square at 40, 80 a
 438 patches only the 28 with Slew on a routed LFO changed, bit for bit. (2) The project's *Side Chain*, left out by the converter without a word: now the
 synth track's LFO on "duck", listening to its drum's track (`side_chain`, fxmap.py; calibration set 7c). A project has to be converted again
 for it. Not followed: the side chain's Attack (ours falls at once), and hits whose sample was left out of the bank, which duck nothing.
+
+**Standard 0.9.7, SD 0.8.7** (1 Jan 2027, measured on Ian's recording of *Da Funk*, Project 9, Synth 1 pattern 3, on a Circuit Tracks: a chord held
+for the bar under a riff, eight bars all the same). Mono in a pattern: a riff note's end strikes a held note again, always the **lowest** still
+held (0.9.5 and 0.9.6 took the last one struck); a held note struck again by the riff ends with it (`mono_strike_back`, `synth_note_on`). The
+chord itself starts on the note **stored last** in its step, whatever its height: `last_struck` in ct2mtx.py puts it last in `mtstep`, which the firmware
+plays in order, so a project has to be converted again for it. One chord is the evidence for that last rule. It changes, of the songs Ian
+approved, *I Feel Love* (the bass chords of its projects sound the lower octave, 43 then 31) and one step of *Out Of Space*. The web converter
+does not have it yet. `heldnoteT` in a scenario is the lowest note track T's synth voices hold.

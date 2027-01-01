@@ -187,6 +187,17 @@ def keep4(notes, root):
     return sorted(keep + rest[:SN - 2])
 
 
+def last_struck(notes, kept, root):
+    """a mono patch's chord, its kept notes in the order they strike: the one stored last stays heard (Ian's recording of Da Funk,
+    Project 9, on a Circuit Tracks); the others are held under it"""
+    last = max(1, min(127, notes[-1].note_number - 12 + root))
+    if len(kept) < 2:
+        return kept
+    if last not in kept:                     # (one of more than SN: in place of the highest, the lowest being the one that returns)
+        kept = kept[:-1] + [last]
+    return [m for m in kept if m != last] + [last]
+
+
 def tied_notes(pr):
     """the notes a tie goes on into, by the pack's step (its id): {id: {note number}}. A tied note carries on into the same
     note where it ends (or up to a step later), in the next pattern or scene too, so that one isn't struck again. Parts
@@ -224,7 +235,7 @@ def tie_run(pr, parts, into):
             at += dur
 
 
-def synth_events(seq, scale16, root, stats, nsteps, tied):
+def synth_events(seq, scale16, root, stats, nsteps, tied, mono=False):
     """a synth / MIDI track's run of steps (each scale16 MiniTraxFM steps long; nsteps of those in all) as MiniTraxFM
     steps. A Circuit step's notes each have a micro-step of their own: those at the same one go together"""
     evs = {}
@@ -244,6 +255,8 @@ def synth_events(seq, scale16, root, stats, nsteps, tied):
                 if nud == 0:
                     ev.nudge = 0
             kept = keep4(notes, root)
+            if mono:
+                kept = last_struck(notes, kept, root)
             stats["notes_dropped"] += len(set(max(1, min(127, n.note_number - 12 + root)) for n in notes)) - len(kept)
             for m in kept:
                 if m in ev.notes:
@@ -396,7 +409,8 @@ def build_layout(pr, key_maps, rep, stats):
             rep(f"  ~ {s}")
 
     lay = Layout(rep)
-    key_maps = [*key_maps, tied_notes(pr)]           # (after the four drum tracks' maps)
+    mono = [t < 2 and not KNIT and pr.patches[t][32] < 2 for t in range(4)]
+    key_maps = [*key_maps, tied_notes(pr), mono]     # (after the four drum tracks' maps)
     for part, drum in zip(all_parts(pr), drum_parts(pr)):
         chains = part[0]
         seqs = [chain_sequence(ncs, t, a, b, warn) for t, (a, b) in enumerate(chains)]
@@ -442,7 +456,7 @@ def build_layout(pr, key_maps, rep, stats):
 
 def events_for(t, seq, scale16, root, key_maps, stats, nsteps):
     if t < 4:
-        return synth_events(seq, scale16, root, stats, max(1, nsteps), key_maps[4])
+        return synth_events(seq, scale16, root, stats, max(1, nsteps), key_maps[4], key_maps[5][t])
     km = key_maps[t - 4]
     return drum_events(seq, scale16, lambda p: km.get(p, 0), stats, max(1, nsteps))
 
