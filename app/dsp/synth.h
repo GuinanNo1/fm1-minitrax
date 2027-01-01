@@ -419,6 +419,7 @@ void synth_note_off(synth_t *s, int trk, uint32_t tag);
 #ifdef PLAT_HOST
 int synth_held_trk(const synth_t *s, int trk);
 int synth_held_note(const synth_t *s, int trk);
+int synth_gliding(const synth_t *s, int trk);
 #endif
 void synth_all_off(synth_t *s, int trk);            /* -1: every track */
 void synth_choke_all(synth_t *s);                   /* every voice let go and gone in ~8 ms, its release whatever it

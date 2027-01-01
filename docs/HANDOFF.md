@@ -276,3 +276,12 @@ chord itself starts on the note **stored last** in its step, whatever its height
 plays in order, so a project has to be converted again for it. One chord is the evidence for that last rule. It changes, of the songs Ian
 approved, *I Feel Love* (the bass chords of its projects sound the lower octave, 43 then 31) and one step of *Out Of Space*. The web converter
 does not have it yet. `heldnoteT` in a scenario is the lowest note track T's synth voices hold.
+
+**Standard 0.9.8, SD 0.8.8** (1 Jan 2027, measured on Ian's recording of *Da Funk FINAL*, Project 59, Synth 2, the Circuit Tracks and then an
+FM-1 with the all-Trax test 0.21; the simulator gives the FM-1's half). Two faults, both TracksDECK's too. (1) Portamento: a glide is a lag in
+semitones that aims 4 past its note and stops there (`GLIDE_PAST`, circuit.c; calibration set 4 within 0.03 semitones at 60 to 127), not a
+lag in Hz that creeps in: small steps took two to three times too long. Every patch with portamento has it. (2) The 24 dB high-pass: its Q stops at
+`Q_HP24`, where the 24 dB low-pass's table went on (the peak was 6 to 12 dB too strong at resonance 127), and the low-pass's loss of level
+with resonance (`RES_24`) is not its. Only "Da Funk" and "Da Funk Lead" in 26 packs use that filter with much resonance. Cutoff,
+envelope 2, drive, distortion, EQ and chorus were tried each way and were right. The recording's two chords start on their last stored note, as
+0.9.7 has it. Test: `mt13_trax_glide.xy` (`glidingT`).

@@ -38,6 +38,9 @@ typedef struct {                      /* what a track adds to a voice's step */
     float gain;                       /* (ramped) */
     uint8_t rel, choke;               /* let go; its release a few ms */
 } circuit_ctl_t;
+#ifdef PLAT_HOST
+int circuit_gliding(int vi);                       /* (glidingT) voice vi is still on its way to its note */
+#endif
 void circuit_start(int vi, int trk, int note, int vel, float from);   /* from: glide from this pitch (below 0: none) */
 /* a control step of n frames begins: the voice's level now (its amp envelope), below 0 once it has ended */
 float circuit_step(int vi, float pitch, const circuit_ctl_t *c, int n);

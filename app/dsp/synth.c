@@ -2716,6 +2716,15 @@ int synth_held_note(const synth_t *s, int trk)   /* (heldnoteT) the lowest note 
     }
     return n;
 }
+int synth_gliding(const synth_t *s, int trk)     /* (glidingT) a trax voice held on the track, its glide not done */
+{
+    for (int i = 0; i < NVOICE; i++) {
+        const voice_t *v = &s->v[i];
+        if (v->trk == trk && v_sounding(v) && v->held && v->engine == EG_CIRCUIT && circuit_gliding(v->vi))
+            return 1;
+    }
+    return 0;
+}
 #endif
 void synth_all_off(synth_t *s, int trk)
 {

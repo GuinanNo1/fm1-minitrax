@@ -1,0 +1,38 @@
+# MiniTraxFM 0.9.8: a trax track's glide arrives when the Circuit Tracks' does (calibration set 4 and Ian's Da Funk): at portamento 100, eight
+# semitones take 0.12 s, two octaves 0.21 s. Auto glide (vmode 2): only from a note still held
+wait 300
+bpm 120
+param 1 0 15
+track 1
+sub EDIT
+row RESET SOUND
+tap SEL
+wait 500
+expect par1.0 15
+param 1 vmode 2
+param 1 porta 100
+param 1 s 127
+play 1 C4 on
+wait 300
+expect gliding1 0
+play 1 G#4 on
+wait 60
+expect gliding1 1
+wait 90
+expect gliding1 0
+play 1 G#4 off
+wait 300
+play 1 C4 off
+wait 300
+play 1 C3 on
+wait 100
+expect gliding1 0
+play 1 C5 on
+wait 160
+expect gliding1 1
+wait 90
+expect gliding1 0
+play 1 C5 off
+play 1 C3 off
+wait 600
+expect held1 0
