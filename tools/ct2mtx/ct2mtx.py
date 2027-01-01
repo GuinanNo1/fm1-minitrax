@@ -352,8 +352,9 @@ def grid_events(t, seq, k16, coarsest, n16, root, key_maps, stats):
 class Layout:
     """MiniTraxFM's patterns, scenes and song for one project, built from the Circuit's scenes and chains"""
 
-    def __init__(self, rep):
+    def __init__(self, rep, masks=()):
         self.rep = rep
+        self.masks = masks                          # the mutes each scene has
         self.pats = [[] for _ in range(8)]          # per track: (len, scale, evs, straight) in slot order
         self.keys = [{} for _ in range(8)]          # per track: pattern content hash -> slot
         self.scenes = {}                            # its number (from 0): (8 slots (0-based), the tracks muted (bits))
@@ -378,6 +379,8 @@ class Layout:
     def scene(self, part, slots, bars, first):
         """a scene of the project under its own number, or (first False) more of a long one, in 17 to 32; the chain's go in the song"""
         _, mute, number, extra = part
+        if number is not None:
+            mute = self.masks[number]               # (Mute Recall off: kept, and left alone by the FM-1)
         if first:
             at = number or 0
         else:
@@ -408,7 +411,7 @@ def build_layout(pr, key_maps, rep, stats):
             warned.add(s)
             rep(f"  ~ {s}")
 
-    lay = Layout(rep)
+    lay = Layout(rep, [pr.scene_mask(i) for i in range(len(ncs.scenes))])
     mono = [t < 2 and not KNIT and pr.patches[t][32] < 2 for t in range(4)]
     key_maps = [*key_maps, tied_notes(pr), mono]     # (after the four drum tracks' maps)
     for part, drum in zip(all_parts(pr), drum_parts(pr)):
@@ -975,7 +978,7 @@ def project_script(pr, slot, slot_to, peaks, rep, stats):
     ncs = pr.ncs
     key_maps = [{}, {}, {}, {}]
     rep(f"Project {slot + 1}: \"{pr.name}\" (pack slot {pr.slot + 1}), {ncs.timing.tempo} BPM")
-    lines = ["mtclear", f"bpm {max(40, min(240, ncs.timing.tempo))}", "mtgroove 0"]
+    lines = ["mtclear", f"mtrecall {int(pr.mute_recall())}", f"bpm {max(40, min(240, ncs.timing.tempo))}", "mtgroove 0"]
     lines += sound_lines(pr, slot_to, peaks, key_maps, rep)
     lay = build_layout(pr, key_maps, rep, stats)
     patches = [knitmap.resolve(p) for p in pr.patches[:2]]
@@ -998,7 +1001,7 @@ def project_script(pr, slot, slot_to, peaks, rep, stats):
                 if e.cond:
                     lines.append(f"mtcond {t + 1} {i + 1} {st + 1} {e.cond}")
     if 0 not in lay.scenes:
-        lay.scenes[0] = ((0,) * 8, 0xFF)             # (the FM-1 always has a scene 1: silent)
+        lay.scenes[0] = ((0 if pr.mute_recall() else NPATT - 1,) * 8, 0xFF)             # (the FM-1 always has a scene 1: silent)
     for i, (slots, mute) in sorted(lay.scenes.items()):
         lines.append(f"mtscene {i + 1} " + " ".join(str(p + 1) for p in slots) + (f" {mute}" if mute else ""))
     if len(lay.song) > 1:

@@ -6,7 +6,7 @@
 // Firmware with a kit for every track (project.own, set by whoever converts) has Rhythm track n on its track n.
 // The Rhythm's laws (Tune, Slope, the filters ...) are RosettaGM's measurements (circuit-rhythm-calibration.md).
 import { TP, DP, DF, tpDrum, DM_SAMPLE, PM_CHOKE1, SC_MULTIPLY, TS, LIMIT, pyRound } from './consts.js';
-import { SIXTEENTHS, DRUM_GAIN, allParts, chainSequence, chance, clamp, dbVolume, effects, mod, patternsOver, sceneRoom, tempoOf, word } from './convert.js';
+import { recallLine, SIXTEENTHS, DRUM_GAIN, allParts, chainSequence, chance, clamp, dbVolume, effects, mod, patternsOver, sceneRoom, tempoOf, word } from './convert.js';
 import { reverbSend } from './fx.js';
 
 export const TRACKS = Array.from({ length: 8 }, (_, t) => `Track ${t + 1}`);
@@ -52,7 +52,7 @@ function driveOf(v) {
 function readParts(project, parts, warn = () => {}) {
   const { ncs } = project, rows = ncs.mix.rows;
   const held = rows.map((r) => ({ ...Object.fromEntries(MACROS.map((m, i) => [m, r[ROW.MACROS + i]])), level: r[ROW.LEVEL], pan: r[ROW.PAN], reverb_send: r[ROW.REVERB], delay_send: r[ROW.DELAY] }));
-  return parts.map(({ chains, mutes, scene, extra }) => {
+  return parts.map(({ chains, mutes, mask, scene, extra }) => {
     const seqs = chains.map((c, t) => chainSequence(ncs, t, c, warn, TRACKS[t]));
     const span = Math.max(...seqs.map(([s, r]) => s.length * SIXTEENTHS[r])) || 16;
     const runs = seqs.map(([steps, rate], t) => {
@@ -74,7 +74,7 @@ function readParts(project, parts, warn = () => {}) {
       }
       return { length: steps.length * k, k, hits };
     });
-    return { span, len: parts.length > 1 ? Math.ceil(span / 16) * 16 : span, mutes, runs, scene, extra };
+    return { span, len: parts.length > 1 ? Math.ceil(span / 16) * 16 : span, mutes, mask, runs, scene, extra };
   });
 }
 
@@ -256,7 +256,7 @@ export function projectScript(project, { sampleAt, sampleBase, peak = () => 1, f
   const [type, decay, damping] = mix.reverbValues, [time, sync, feedback, width] = mix.delayValues;
   const fx = { fxBypass: mix.fxOff, reverbType: type, reverbDecay: decay, reverbDamping: damping, delayTime: time, delaySync: sync, delayFeedback: feedback, delayWidth: width };
   const reverbOf = (v) => reverbSend({ ...fx, reverbSends: [v] }, 0), delayOf = (v) => (mix.fxOff ? 0 : v);
-  out.push('mtclear', ...(project.own ? ['mtrhythm'] : []), `bpm ${tempoOf(ncs)}`, 'mtgroove 0', ...effects(fx, tempoOf(ncs)));
+  out.push('mtclear', recallLine(ncs), ...(project.own ? ['mtrhythm'] : []), `bpm ${tempoOf(ncs)}`, 'mtgroove 0', ...effects(fx, tempoOf(ncs)));
 
   // the keys of each drum track
   const keyMaps = plan.groups.map((group, g) => {
@@ -336,7 +336,7 @@ export function projectScript(project, { sampleAt, sampleBase, peak = () => 1, f
     return pats[g].length - 1;
   };
   const scene = (part, fits, bars, first) => room.add(part, byTrack(fits.map((f, g) => pattern(g, f, part))),
-    plan.groups.reduce((m, group, g) => m | (group.every((t) => part.mutes >> t & 1) ? 1 << plan.tracks[g] : 0), 0), bars, first);
+    plan.groups.reduce((m, group, g) => m | (group.every((t) => part.mask >> t & 1) ? 1 << plan.tracks[g] : 0), 0), bars, first);
   for (const part of plan.parts) {
     const whole = plan.groups.map((g) => layOut(part, g));
     if (!whole.some((f) => f.long)) { scene(part, whole, Math.ceil(part.len / 16), true); continue; }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // Songs for the standard version (no card): one .mtx file, as tools/ct2mtx makes it. The firmware (standard.wasm) writes
 // the projects as its own backup; the samples go behind them, 22050 Hz and 4 bits, in the 232 KB the FM-1 has for them.
+import { levelled } from './loudness.js';
 import { sampleRows, projectScript, fineTunes, heardOf } from './song.js';
 import { category, make } from './pool.js';
 import { Firmware } from './firmware.js';
@@ -259,7 +260,7 @@ export async function convertStandard(pack, songs, wasm, { choice = {}, rate = R
   const names = new Map([...p.at].map(([slot, i]) => [slot, p.entries[i].name]));
   for (const { project, slot, midi, name = project.name } of songs) {
     const { lines, ...script } = projectScript(project, { sampleAt: p.at, sampleBase: SAMPLE_BASE, peak: (k) => peaks[k],
-      fine: (x) => p.fine.get(x) ?? 0, sampleName: (x) => names.get(x) ?? '', loop, midi,
+      fine: (x) => p.fine.get(x) ?? 0, sampleName: (x) => names.get(x) ?? '', loop, midi: await levelled(project, midi, wasm),
       secs: secs('full'), stored: secs('length') });
     for (const l of lines) fw.run(l);
     const said = fw.run(`projsave ${slot} ${savedName(name)}`);

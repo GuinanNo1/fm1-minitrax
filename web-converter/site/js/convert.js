@@ -13,18 +13,21 @@ const RATE_NAME = ['1/32T', '1/32', '1/16T', '1/16', '1/8T', '1/8', '1/4T', '1/4
 export const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 export const tempoOf = (ncs) => clamp(ncs.tempo, 40, 240);
 
+/** Mute Recall as the project was saved: on, a scene brings its mutes; off, it has them but leaves them alone. A project without scenes: on, as a new one */
+export const recallLine = (ncs) => `mtrecall ${ncs.muteRecall === 1 || !storedScenes(ncs).length ? 1 : 0}`;
+
 export const storedScenes = (ncs) => ncs.scenes.map((_, i) => i).filter((i) => ncs.scenes[i].flags !== 0);
 
 const partsOf = ({ ncs }, order) => order.map((i) => ({
   chains: ncs.scenes[i].trackChains.map((c) => [c.start, c.end]), scene: i,
-  mutes: ncs.muteRecall === 1 ? ncs.scenes[i].mask : 0,
+  mutes: ncs.muteRecall === 1 ? ncs.scenes[i].mask : 0, mask: ncs.scenes[i].mask,     // (mutes: those heard; mask: those the scene has, Mute Recall on or off)
 }));
 
 /** what the project's scene chain plays, in its order: { chains: 8 x [start, end], mutes: bits, scene: number or null }. project.chained: every
  *  stored scene, left to right, whatever the chain says */
 export function songParts(project) {
   const { ncs } = project, stored = storedScenes(ncs);
-  if (!stored.length) return [{ chains: ncs.patternChains.map((c) => [c.start, c.end]), mutes: 0, scene: null }];
+  if (!stored.length) return [{ chains: ncs.patternChains.map((c) => [c.start, c.end]), mutes: 0, mask: 0, scene: null }];
   const a = Math.min(ncs.sceneChain.start, ncs.sceneChain.end), b = Math.max(ncs.sceneChain.start, ncs.sceneChain.end);
   const order = project.chained ? stored : stored.filter((i) => i >= a && i <= b);
   return partsOf(project, order.length ? order : stored.slice(0, 1));
@@ -85,7 +88,7 @@ export function sceneRoom(project, warn) {
   const lines = (loop) => {
     if (more.size) warn(`Longer than an FM-1 pattern can be, so split up: ${[...more].map(([i, rest]) => `scene ${i + 1} goes on in ${sceneNames([...rest])}`).join(', ')}.`, true);
     if (cut.size) warn(`The FM-1 has no scenes left for the end of ${sceneNames([...cut])}, so that is missing.`, true);
-    if (!scenes.has(0)) { scenes.set(0, { slots: Array(8).fill(0), mutes: 0xff }); warn(`${storedScenes(project.ncs).includes(0) ? 'Scene 1 is left out' : 'The project has no scene 1'}. The FM-1 always has one, so it is there, silent.`); }
+    if (!scenes.has(0)) { scenes.set(0, { slots: Array(8).fill(project.ncs.muteRecall === 1 ? 0 : LIMIT.PATTERNS - 1), mutes: 0xff }); warn(`${storedScenes(project.ncs).includes(0) ? 'Scene 1 is left out' : 'The project has no scene 1'}. The FM-1 always has one, so it is there, silent.`); }
     return [...[...scenes].sort((a, b) => a[0] - b[0]).map(([i, s]) => `mtscene ${i + 1} ${s.slots.map((p) => p + 1).join(' ')}${s.mutes ? ` ${s.mutes}` : ''}`),
       ...(song.length > 1 ? [`mtsong ${song.length} ${loop ? 1 : 0}`, ...song.map((s, i) => `mtslot ${i + 1} ${s.scene + 1} ${s.bars}`)] : []), `mtstart ${song[0].scene + 1}`, ...(song[0].scene ? ['wait 20'] : [])];      // (projsave keeps the scene the sequencer is on: it goes there in its own time)
   };
@@ -354,7 +357,7 @@ function buildLayout(project, drums, keyMaps, stats, warn, mono) {
         const m = turns(n, r);
         return gridded(t, Array.from({ length: m }, () => s).flat(), k, grid(k), Math.round(n * m * k));
       });
-      room.add(part, slots, part.mutes, Math.ceil(span / 16), true);
+      room.add(part, slots, part.mask, Math.ceil(span / 16), true);
       continue;
     }
     // longer than a pattern can be: everything on sixteenths in 4-bar blocks, each track looping its own run
@@ -367,7 +370,7 @@ function buildLayout(project, drums, keyMaps, stats, warn, mono) {
         for (let m = m0; m < m1; m++) sub.push(s[m % s.length]);
         return gridded(t, sub, k, triplet(r) ? Math.min(1, grid(k)) : 1, n16);
       });
-      if (!room.add(part, slots, part.mutes, Math.ceil(n16 / 16), !bk)) break;
+      if (!room.add(part, slots, part.mask, Math.ceil(n16 / 16), !bk)) break;
     }
   }
   over.say();
@@ -464,7 +467,7 @@ export function projectScript(project, { sampleAt, sampleBase, peak = () => 1, f
   const warn = (text, strong = false) => { if (!warnings.some((w) => w.text === text)) warnings.push({ text, strong }); };
   const stats = newStats(), alone = unchained(project);
   const sounds = [];
-  out.push('mtclear', `bpm ${tempoOf(ncs)}`, 'mtgroove 0');
+  out.push('mtclear', recallLine(ncs), `bpm ${tempoOf(ncs)}`, 'mtgroove 0');
   for (let s = 0; s < 2; s++) {
     const name = patchName(project.patches[s]);
     for (const [p, v] of patchParams(project.patches[s])) out.push(`param ${s + 1} ${p} ${v}`);
@@ -491,7 +494,7 @@ export function projectScript(project, { sampleAt, sampleBase, peak = () => 1, f
   const send = (i) => (fx.fxBypass ? 0 : fx.delaySends[i]);
   for (let t = 0; t < 4; t++) {
     const i = [0, 1, 6, 7][t];           // (the Circuit's send order: S1 S2 D1 D2 D3 D4 M1 M2)
-    out.push(`param ${t + 1} ${TP.LEVEL} ${fader(ncs.mixerLevels[t] * SYNTH_GAIN)}`, `param ${t + 1} ${TP.PAN} ${clamp(ncs.mixerPans[t], 0, 127)}`,
+    out.push(`param ${t + 1} ${TP.LEVEL} ${fader(ncs.mixerLevels[t] * SYNTH_GAIN * (midi[t - 2]?.gain ?? 1))}`, `param ${t + 1} ${TP.PAN} ${clamp(ncs.mixerPans[t], 0, 127)}`,
       `param ${t + 1} ${TP.SEND1} ${send(i)}`, `param ${t + 1} ${TP.SEND2} ${reverbSend(fx, i)}`);
   }
   out.push(...effects(fx, tempoOf(ncs)));
