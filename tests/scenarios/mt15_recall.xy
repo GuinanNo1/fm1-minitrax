@@ -1,0 +1,61 @@
+# 0.23: MUTE RECALL (SEL + ARP), a single scene leaves the chain at the scene's end, EDIT + ALGO picks the synth
+wait 200
+mtclear
+bpm 240
+mtstep 1 1 1 4 100 0 60
+mtscene 1 1 1 1 1 1 1 1 1 2
+mtscene 2 1 1 1 1 1 1 1 1 4
+mtscene 3 1 1 1 1 1 1 1 1
+mtslot 1 1 2
+mtslot 2 2 2
+mtsong 2 1
+mtstart 1
+goto Scenes
+wait 50
+expect page Scenes
+expect recall 1
+expect mute 2
+# off: the mutes stay, by hand, through the scenes
+press SEL
+tap ARP
+release SEL
+wait 50
+expect page Scenes
+expect recall 0
+shot recall_off.png
+leds
+tap PLAY
+wait 200
+expect mute 2
+tapkey b0
+tapkey b1
+wait 2500
+expect scene 2
+expect mute 1
+# on again: the scene playing's at once
+press SEL
+tap ARP
+release SEL
+wait 50
+expect recall 1
+expect mute 4
+tap PLAY
+wait 500
+# off is saved with the project
+press SEL
+tap ARP
+release SEL
+projsave 1
+press SEL
+tap ARP
+release SEL
+expect recall 1
+projload 1
+wait 300
+expect recall 0
+expect mute 0
+# mtrecall, the converter's
+mtrecall 1
+expect recall 1
+mtrecall 0
+expect recall 0

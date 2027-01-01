@@ -1,0 +1,11 @@
+# 0.23: SEQ on a drum track: every step with a hit is lit (the sound picked brighter: + both here), the step playing full
+wait 200
+mtclear
+mtkit 5 1 1 1 100 0
+mtkit 5 1 5 2 100 0
+mtkit 5 1 9 3 100 0
+track 5
+tap SEQ
+wait 100
+leds
+shot lights.png

@@ -291,7 +291,7 @@ envelope 2, drive, distortion, EQ and chorus were tried each way and were right.
 Ian's ask, a test and not a release: the trax engine on Synth 1, Synth 2, MIDI 1 and MIDI 2, and PRESET choosing among the Tracks
 pack's patches. On top of 0.9.5 (0.20), 0.9.6 (0.21: LFO Slew and the side chain,
 in the converter's test copy too, `sideChain`, fx.js) and 0.9.8 (0.22: `last_struck` in the test copy too, `lastStruck`, convert.js,
-and for MIDI 1 and 2 when their trax patch is mono). Its identity is FM-1_07002000, 0.21's FM-1_07002100, 0.22's FM-1_07002200, so installing 0.9.5 or later 0.9 builds over it is going back.
+and for MIDI 1 and 2 when their trax patch is mono). Its identity is FM-1_07002000, 0.21's FM-1_07002100, 0.22's FM-1_07002200, 0.23's FM-1_07002300, so installing 0.9.5 or later 0.9 builds over it is going back.
 
 - `CT_NTRK` 4 (`dsp/circuit.h`): 14.6 KB of RAM, most of it the oscillators' cycles. The effects' pool is 76 blocks (78) to
   make room; 4.5 KB free.
@@ -306,3 +306,22 @@ and for MIDI 1 and 2 when their trax patch is mono). Its identity is FM-1_070020
 - Tests: `mt12_all_trax.xy`; `web-converter/test/trax.mjs PACK..` (every patch of a pack against PRESET's).
 - `web-converter/` here is the converter's test copy (1.8 trax test), from claude/project-thread-k8rcsq: MIDI 1 and 2 on a patch that suits the part, a list of
   patches under Advanced. Its packs load on this build alone. Do not publish it.
+
+## The all-Trax test 0.23 (1 Jan 2027, branch claude/project-thread-22uffy): controls Ian asked for
+
+On top of 0.22 and 0.9.9 (whose chain rule this replaces). Ian chose each after trying 0.22 on the FM-1.
+
+- **A single scene leaves the chain**, as on Ian's Tracks. `scene_go` (ui.c) sets `chain_left` (perf: PLAY then plays the scene alone, `play_slot`);
+  `scene_pair`, a load and PLAY on Scene chain clear it. Playing, the scene comes at the end of the one playing: `seq_cue_scene_end`,
+  `cue_wait` counts its bars (over a chain the part's, `song_rep`), and every track starts from its first step. Before: the next bar. SWITCH SCENES
+  AT's choices are now the scene's end (the default), 2 bars, 4 bars, next bar; the bit that was "T1 end" is "next bar". A chain needs its
+  first key held `CHAIN_HOLD_MS` (250): two keys a hair together made one before. At once (SEL + key, or the key again) leaves the chain too.
+- **MUTE RECALL** (SEL + ARP, `mute_recall`), the Circuit Tracks' (Mixer view, pad 9): `song_t.recall_off`, a byte that was spare, so no new format and
+  0 = on in every older project. Off: `scene_read` leaves `mute`, `kmute` and `bring`; mutes by hand are not written into an only scene; a load starts
+  with nothing muted. Undo and CLEAR SONG keep it. The converter: `mtrecall 0|1` after `mtclear`, and `mtscene`'s mask always.
+- **The synth**: EDIT + ALGORITHM goes trax, knit, jacquard (`mt_engine_ok`, `EG_ORDER`); `tx_kept` keeps each track's trax sound when it leaves it (`trax_keep`,
+  `trax_back`), 1.9 KB of RAM. The player, level, pan and MIDI stay over a change of synth (they were reset). PRESET stays in the synth (`patch_trk`).
+- **SEQ's lights**: a drum track's steps with any hit glow, the sound picked at the middle level (`leds`).
+- **"Song Pack"** on the loading screens (songload.c). Scenes' small line says chain, not song.
+- `tests/level_compare.py` plays each project's chain for 24 s now (it pressed scene 5, which today leaves the chain): 0.23 is as 0.22 on all 34 tracks.
+- Tests: `mt14_chain_leave`, `mt15_recall`, `mt16_lights`, `mt12_all_trax` (the synths).

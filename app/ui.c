@@ -237,6 +237,7 @@ static __attribute__((noinline)) void tp_keep_names(int trk, const uint8_t *qs, 
             engine_set(trk, q, par[q]);
     }
 }
+static void trax_keep(int trk);
 static void set_tp(int trk, int p, int v)
 {
     uint8_t *par = proj.trk[trk].par;
@@ -267,6 +268,8 @@ static void set_tp(int trk, int p, int v)
         mark_dirty();
         return;
     }
+    if (p == TP_ENGINE && ct_trk(trk))
+        trax_keep(trk);
     par[p] = (uint8_t)v;
     if (p == TP_LDEST && !is_aux(trk) && par[TP_LX] > tp_info_par(TP_LX, par)->hi) {   /* another module: a control
                                                   * past its last (the synth's extras, #52) from its first */
@@ -292,7 +295,12 @@ static void set_tp(int trk, int p, int v)
         return;
     }
     if (p == TP_ENGINE && !is_aux(trk)) {
+        uint8_t own[TP_CHAN + 1 - TP_PLAYER];    /* (MiniTraxFM: another synth is another sound: the track's player,
+                                                  * level, pan and MIDI stay) */
+        memcpy(own, par + TP_PLAYER, sizeof own);
         sound_reset(par, v);
+        if (trk < CT_NTRK)
+            memcpy(par + TP_PLAYER, own, sizeof own);
         memset(proj.trk[trk].name, 0, NAME_LEN);
         engine_set_all(trk);
         {                                        /* a kit has a page more under ENV: off it, back to the first */
@@ -352,12 +360,17 @@ static int scene_changed(void)                   /* what plays isn't what the sc
     const scene_t *c = &pats.scene[cur_scene()];
     scene_t s = *c;
     scene_live(&s);
-    return memcmp(s.pat, c->pat, sizeof s.pat) || s.mute != c->mute || memcmp(s.kmute, c->kmute, sizeof s.kmute);
+    return memcmp(s.pat, c->pat, sizeof s.pat) || (pats.song.recall_off ? 0 : s.mute != c->mute || memcmp(s.kmute, c->kmute, sizeof s.kmute));
 }
 static void scene_edited(void)                   /* a pattern or mute changed: kept, or only heard */
 {
     if (scene_keeps()) {
-        scene_live(&pats.scene[cur_scene()]);
+        scene_t *c = &pats.scene[cur_scene()], was = *c;
+        scene_live(c);
+        if (pats.song.recall_off) {              /* (MUTE RECALL off: by hand, the scene keeps its own) */
+            c->mute = was.mute;
+            memcpy(c->kmute, was.kmute, sizeof c->kmute);
+        }
         mark_dirty();
     }
 }
@@ -451,6 +464,8 @@ static void load_preset(int trk, const preset_t *pr)
         return;
     }
     undo_sound(trk);
+    if (ct_trk(trk))
+        trax_keep(trk);
     preset_sound(par, pr);                       /* (knit's Osc 2 page too) */
     {                                            /* (the name's string ends at its 0: nothing read past it) */
         int i = 0;
@@ -502,7 +517,7 @@ static int preset_apply(int trk, int i);
  * the message says what it is for and where: "PAD 3/16 MUSLIN PAD" (a user preset: "PRESET 17/18") */
 /* PRESETS on a synth track (Synth 1, Synth 2, MIDI 1, MIDI 2): the patches the pack has (project.c trax_get), in the
  * Tracks pack's order; a pack without them: those its projects' Synth 1 and 2 play, the same one once. Only the patch: the track keeps its level,
- * pan and sends, as on the Tracks. A track on another synth becomes a trax one */
+ * pan and sends, as on the Tracks. A track on another synth has that one's own presets (EDIT + ALGORITHM: the synth) */
 static struct { uint8_t slot[CT_NTRK], at[CT_NTRK]; } pk_on = {{[0 ... CT_NTRK - 1] = 0xFF}, {0}};   /* the one picked last, in which project */
 static int patch_any(void)                            /* there are any */
 {
@@ -517,7 +532,38 @@ static int patch_any(void)                            /* there are any */
 static int patch_trk(int trk)                         /* PRESETS on trk goes through them (MIDI alone: it has no sound) */
 {
     return trk >= 0 && trk < CT_NTRK && !mt_rhythm() &&
-           (ct_trk(trk) || (proj.trk[trk].par[TP_ENGINE] != EG_MIDI && patch_any()));
+           ct_trk(trk);
+}
+/* a synth track's trax sound as it was when another synth took the track over, its edits too: back with it (till
+ * another project is loaded). Its player, level, pan and MIDI stay as they are then */
+static struct { uint8_t on; char name[NAME_LEN]; uint8_t par[NTP]; } tx_kept[CT_NTRK];
+static void trax_keep(int trk)
+{
+    if (trk < 0 || trk >= CT_NTRK)
+        return;
+    memcpy(tx_kept[trk].par, proj.trk[trk].par, NTP);
+    memcpy(tx_kept[trk].name, proj.trk[trk].name, NAME_LEN);
+    tx_kept[trk].on = 1;
+}
+static void patch_step(int trk, int d);
+static void trax_back(int trk)
+{
+    uint8_t *par = proj.trk[trk].par;
+    if (!tx_kept[trk].on) {                      /* (none yet: the pack's first patch, or a plain one) */
+        if (patch_any())
+            patch_step(trk, 1);
+        if (!ct_trk(trk))
+            set_tp(trk, TP_ENGINE, EG_CIRCUIT);
+        return;
+    }
+    undo_sound(trk);
+    for (int p = 0; p < NTP; p++)
+        if (p < TP_PLAYER || p > TP_CHAN)
+            par[p] = tx_kept[trk].par[p];
+    memcpy(proj.trk[trk].name, tx_kept[trk].name, NAME_LEN);
+    engine_sound_new(trk);
+    engine_set_all(trk);
+    mark_dirty();
 }
 static void patch_step(int trk, int d)
 {
@@ -619,6 +665,8 @@ static void preset_step(int trk, int d)
 static void preset_apply_u(int trk, const user_preset_t *up)   /* a user preset's sound on track trk */
 {
     undo_sound(trk);
+    if (ct_trk(trk) && up->engine != EG_CIRCUIT)
+        trax_keep(trk);
     memcpy(proj.trk[trk].par, up->par, NTP_SOUND);
     proj.trk[trk].par[TP_ENGINE] = up->engine;
     for (int k = 0; k < PS_N - NTP_SOUND; k++)   /* (the sound past par[0..NTP_SOUND): its fields in PS_X's order) */
@@ -1028,7 +1076,9 @@ static __attribute__((noinline)) void do_undo(int redo)
     default: {
         scene_t live = pats.scene[cur_scene()];
         const int met = pats.song.meter;
+        const uint8_t rec_off = pats.song.recall_off;
         swap_bytes(&pats.song, &undo.u.a.song, sizeof pats.song);
+        pats.song.recall_off = rec_off;              /* (a switch, not a change to undo) */
         if (pats.song.meter != met) {                /* (its patterns' lengths with it) */
             lens_t l;
             lens_get(&pats, &l);
@@ -1103,7 +1153,6 @@ static int play_slot(void);
 static void swing_turn(int32_t e);
 static int scene_left(void);
 static void pj_hold(void);
-static void engine_scene_off(void);
 static int perf_sel(void);
 static int perf_oct(int d);
 static void play_press(void)
@@ -1156,6 +1205,7 @@ static void play_press(void)
             return;
         }
         int from = ui.name_slot < pats.song.len ? ui.name_slot : 0;   /* from the slot picked (SLOT), else the first */
+        chain_left = 0;
         seq.song_on = 1;
         seq.song_pos = (uint8_t)from;
         seq.song_rep = 0;
@@ -2167,11 +2217,19 @@ static void scene_make(int n)                    /* empty scene n: what sounds n
     s_num(t, "S", (uint32_t)n + 1u);
     say_bs(S_NEW_SCENE, t);
 }
+static int scene_bars(int n);
 static void scene_go(int n, int when)
 {
     if (!pats.scene[n].used)
         scene_make(n);
-    engine_scene(n, playing() ? when : SCENE_NOW);
+    chain_left = 1;
+    if (!playing() || when == SCENE_NOW) {
+        seq.song_on = seq.song_wait = 0;             /* (at once: the chain is left at once too) */
+        engine_scene(n, SCENE_NOW);
+    } else if (when == SCENE_DONE)
+        engine_scene_end(n, scene_bars(cur_scene()));
+    else
+        engine_scene(n, when);
     proj.scene = (uint8_t)n;
 }
 static int scene_when(void)                      /* SWITCH SCENES AT (PRESETS too: #54) */
@@ -2531,6 +2589,7 @@ static int scene_bars(int n)
     }
     return clampi((most + bar - 1) / bar, 1, SONG_BARS);
 }
+#define CHAIN_HOLD_MS 250u                            /* (two keys played one after the other, a hair together, are no chain) */
 /* MiniTraxFM: a scene's key held, another's pressed: the scenes between the two, those made, one after the other and round,
  * as the Circuit's chain: written as the song (HOME + REC: the one there was back). 0: no other key held */
 static int scene_pair(int k, int w)
@@ -2539,7 +2598,7 @@ static int scene_pair(int k, int w)
     int a = -1, n = 0;
     char t[16];
     for (int i = 0; i < NKEYS; i++)
-        if (i != k && (ui.keys >> i & 1u) && ui.kmode[i] == KM_SCENE) {
+        if (i != k && (ui.keys >> i & 1u) && ui.kmode[i] == KM_SCENE && plat_ms() - ui.key_t[i] >= CHAIN_HOLD_MS) {
             a = ui.knote[i];
             ui.kmode[i] = KM_IDLE;                   /* (its long hold asks nothing now) */
         }
@@ -2555,7 +2614,7 @@ static int scene_pair(int k, int w)
     undo_arr();
     seq.song_on = 0;
     seq.song_wait = 0;
-    sc_pick = 0;
+    chain_left = 0;
     pj_hold();
     for (int i = a; ; i += w > a ? 1 : -1) {
         if (pats.scene[i].used) {
@@ -2572,7 +2631,7 @@ static int scene_pair(int k, int w)
     sg->loop = 1;
     ui.name_slot = 0;
     if (playing()) {                             /* at the scene's end, its first scene flashing till then */
-        engine_scene_off();
+        engine_cue_off();                        /* (the key held had cued its scene) */
         seq_song_next(&seq, left);
     }
     mark_dirty();
@@ -3056,6 +3115,21 @@ static void page_turn(int d)
     i = ((i < 0 ? 0 : i + d) % n + n) % n;
     ui.page = (uint8_t)grp_page(g, i);
     ui.touched = -1;
+}
+/* SEL + ARP: MUTE RECALL, as the Circuit Tracks' (its Mixer's pad 9). On: every scene brings its own mutes, and brings them
+ * again as it loops. Off: the tracks stay as they are set by hand, whatever scene comes. The project keeps it */
+static void mute_recall(void)
+{
+    const int off = pats.song.recall_off = (uint8_t)!pats.song.recall_off;
+    if (!off) {                                  /* (on again: the scene playing's, at once) */
+        const scene_t *c = &pats.scene[cur_scene()];
+        seq.bring = 0;
+        seq.mute = c->mute;
+        for (int k = 0; k < NKITM; k++)
+            seq.kmute[k] = c->kmute[k];
+    }
+    mark_dirty();
+    say("MUTE RECALL", off ? "off" : "on");
 }
 static void button_down(int b)
 {
@@ -4827,9 +4901,9 @@ static void list_back(void)
 }
 /* the engines in the picker's order, midi always last: an engine is saved by its number (a new one goes last in
  * synth.h's enum), its place in the picker is here (a new one before midi) */
-static const uint8_t EG_ORDER[NENGINE] = {EG_KNIT, EG_RAYON, EG_JACQUARD, EG_BELLOWS, EG_TARTAN, EG_CANE,
+static const uint8_t EG_ORDER[NENGINE] = {EG_CIRCUIT, EG_KNIT, EG_RAYON, EG_JACQUARD, EG_BELLOWS, EG_TARTAN, EG_CANE,
                                           EG_LACE, EG_VOILE, EG_SAMPLE, EG_SLICE, EG_TULLE, EG_MULTI, EG_DRUMLINE,
-                                          EG_ACID, EG_MIDI, EG_CIRCUIT};
+                                          EG_ACID, EG_MIDI};
 static int eg_step(int e, int d)
 {
     int i = 0;
@@ -5087,7 +5161,7 @@ static void list_change_do(int32_t e)
         break;
     case A_SCENE_AT: {
         const int k = clampi(scene_at() + d, 0, 3);
-        proj.rsv[2] = (uint8_t)((proj.rsv[2] & ~SCENES_AT_END) | (k == 3 ? SCENES_AT_END : 0u));
+        proj.rsv[2] = (uint8_t)((proj.rsv[2] & ~SCENES_AT_BAR) | (k == 3 ? SCENES_AT_BAR : 0u));
         proj.rsv[3] = (uint8_t)((proj.rsv[3] & ~(SCENES_AT_2 | SCENES_AT_4)) | (k == 1 ? SCENES_AT_2 : k == 2 ? SCENES_AT_4 : 0u));
         mark_dirty();
         break;
@@ -5921,9 +5995,10 @@ static void do_clear_song(void)
 {
     undo_arr();
     {
-        const uint8_t m = pats.song.meter;       /* (the project's time signature stays) */
+        const uint8_t m = pats.song.meter, r = pats.song.recall_off;   /* (the project's time signature stays) */
         memset(&pats.song, 0, sizeof pats.song);
         pats.song.meter = m;
+        pats.song.recall_off = r;
     }
     ui.name_slot = 0;
     mark_dirty();
@@ -6049,7 +6124,13 @@ static void after_load(void)
     swing_seen();
     seq.leave = seq.left = 0;
     seq.song_wait = 0;
-    sc_pick = 0;
+    chain_left = 0;
+    for (int t = 0; t < CT_NTRK; t++)
+        tx_kept[t].on = 0;
+    if (pats.song.recall_off) {                  /* MUTE RECALL off: nothing muted to begin with */
+        seq.mute = seq.bring = 0;
+        memset(seq.kmute, 0, sizeof seq.kmute);
+    }
     ui.hi = 0;
     pj.seen = 0;
     bt_keep(bt.want);                            /* (Bluetooth stays as it is, whichever project) */
@@ -6671,6 +6752,12 @@ static void action_run(int a)
     case A_DEL_BAR: act_del_bar(); break;
     case A_DOUBLE: act_double(); break;
     case A_ENGINE: {                             /* another engine: its first sound */
+        if (ui.pick_engine == EG_CIRCUIT) {
+            if (!ct_trk(sel_trk()))
+                trax_back(sel_trk());
+            say_bs(S_ENGINE, EG_NAME[EG_CIRCUIT]);
+            break;
+        }
         int f = preset_first(ui.pick_engine);
         set_tp(sel_trk(), TP_ENGINE, ui.pick_engine);
         if (f >= 0) {
@@ -6875,6 +6962,11 @@ static void input_do(void)
             }
             if ((i == B_REC || i == B_GLO) && home_held() && !ui.ask) {   /* SEL + REC: undo, SEL + GLO: redo */
                 do_undo(i == B_GLO);
+                ui.btn_used |= m | 1u << B_SEL;
+                continue;
+            }
+            if (i == B_ARP && home_held() && !ui.ask) {
+                mute_recall();
                 ui.btn_used |= m | 1u << B_SEL;
                 continue;
             }
@@ -7098,12 +7190,17 @@ static void leds(void)
     b |= 1u << PAGE_BTN[page_group(ui.page)].btn;
     if (mf.latch != MF_NONE)                     /* (a Master FX latched: FX lit, whichever page) */
         b |= 1u << B_FX;
+    if (pats.song.recall_off)                    /* (MUTE RECALL off: ARP lit, whichever page) */
+        b |= 1u << B_ARP;
     if (proj.lights) {
         if ((steps_page(ui.page) || kit_edit_steps()) && is_seqt(trk)) {   /* (a kit's EDIT pages: its steps too) */
             const tpat_t *tp = tpat(trk);
             int ph = shown_pos(trk), slen = shown_len(trk);
             for (i = 0; i < 16; i++) {
                 int s = ui.bar * 16 + (int)i;
+                if (is_drum(trk) && s < slen && kit_mask(pst(tp, s)))   /* (a hit of any of its sounds: the glow; the
+                                                                          * one picked: brighter) */
+                    dim |= 1u << WHITE_K[i];
                 if ((steps_page(ui.page) ? step_on(pst(tp, s), trk) : kit_has(pst(tp, s), ui.dsound + 1)) && s < slen)
                     mid |= 1u << WHITE_K[i];
                 if (playing() && s == ph)
