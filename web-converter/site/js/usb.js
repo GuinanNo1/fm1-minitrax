@@ -32,7 +32,7 @@ async function connect(only = null) {
 }
 
 // an FM-1 from before the packs of eight songs keeps its songs and samples in another layout: neither read nor written
-const current = (id) => { if (versionOf(id) < EIGHT_SONGS) throw fail('old', 'Your FM-1 has an older MiniTraxFM, from before Song Packs of 8 projects. Update it to the newest standard version first. Nothing on it was changed.'); };
+const current = (id) => { if (versionOf(id) < EIGHT_SONGS) throw fail('old', 'Your FM-1 has an older MiniTraxFM, from before MiniTrax Packs of 8 projects. Update it to the newest standard version first. Nothing on it was changed.'); };
 
 /** a port the person picked from the list 'notfound' gives: asked, and remembered when an FM-1 answers */
 export async function tryPort(name) {
@@ -44,7 +44,7 @@ export async function tryPort(name) {
 
 const plain = (e) => (e.code === 'lost' ? 'The FM-1 was disconnected, or a piece went missing on the way. Try again.'
   : e.code === 'stopped' ? 'The FM-1 stopped answering. Turn it off and on, then try again.'
-  : e.message.replaceAll("LOOM-8's", "the FM-1's").replaceAll('LOOM-8', 'the FM-1').replace(/Press (Back up|Restore) again/, 'Try again').replaceAll('backup', 'Song Pack').replace(/^the/, 'The'));
+  : e.message.replaceAll("LOOM-8's", "the FM-1's").replaceAll('LOOM-8', 'the FM-1').replace(/Press (Back up|Restore) again/, 'Try again').replaceAll('backup', 'MiniTrax Pack').replace(/^the/, 'The'));
 
 /** everything on the FM-1 as a .mtx file; playing: it was, so changes it had not saved are not in it. on(step, share): 'find', 'song' (share: bytes so far), 'samples' (0 to 1) */
 export async function readAll(on = () => {}) {
@@ -61,9 +61,9 @@ export async function readAll(on = () => {}) {
 }
 
 const REFUSED = {
-  [PB.PLAYING]: 'The FM-1 is playing. Stop it, then push again. Nothing was changed.',
+  [PB.PLAYING]: 'The FM-1 is playing. Stop it, then load again. Nothing was changed.',
   [PB.DECLINED]: 'HOME was pressed on the FM-1, so nothing was changed.',
-  [PB.TIMEOUT]: 'SEL was not pressed on the FM-1 within a minute, so nothing was changed. Push again when you are ready.',
+  [PB.TIMEOUT]: 'SEL was not pressed on the FM-1 within a minute, so nothing was changed. Load again when you are ready.',
   14: "The FM-1 doesn't have room for this. Nothing was changed.",
 };
 
@@ -77,12 +77,12 @@ export async function sendAll(file, on = () => {}, own = false) {
   let code;
   try {
     current(id);
-    if (own && versionOf(id) < EIGHT_KITS) throw fail('shared', 'Rhythm projects with a track each need MiniTraxFM 0.4 or newer. Your FM-1 has an older one, so nothing was pushed.');
+    if (own && versionOf(id) < EIGHT_KITS) throw fail('shared', 'Rhythm projects with a track each need MiniTraxFM 0.4 or newer. Your FM-1 has an older one, so nothing was loaded.');
     on('song', 0);
     try { code = await PB.restore(link, image, (what, pct) => (what === 'ask' ? on('ask') : on('song', pct / 100))); } catch (e) { throw fail(e.code, plain(e)); }
     if (code) throw fail('refused', REFUSED[code] ?? `The FM-1 could not take the project: ${PB.ERRORS[code] ?? `error ${code}`}.`);
     if (!data) return;
     on('samples', 0);
-    try { await SAMPLES.restore(link, data, (f) => on('samples', f)); } catch (e) { throw fail('samples', `The project is on the FM-1, but not its samples. ${plain(e)} Push it again.`); }
+    try { await SAMPLES.restore(link, data, (f) => on('samples', f)); } catch (e) { throw fail('samples', `The project is on the FM-1, but not its samples. ${plain(e)} Load it again.`); }
   } finally { link.close(); }
 }

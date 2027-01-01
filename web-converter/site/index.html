@@ -4,7 +4,7 @@
 <head>
 <meta charset="utf-8">
 <title>Circuit2MiniTrax converter</title>
-<meta name="claude:search" content="A converter that turns projects from a Novation Circuit Tracks or Circuit Rhythm pack into a MiniTraxFM Song Pack for the M-VAVE FM-1. You open a pack, pick a project, listen to its samples and choose which to keep, see how much memory it needs, play it on an FM-1 emulator on the page, and download it for the standard firmware (a .mtx file loaded over USB) or for the SD version (files for an SD card or USB stick). Numbered steps in a plain light or dark layout, like the RosettaGM converters.">
+<meta name="claude:search" content="A converter that turns projects from a Novation Circuit Tracks or Circuit Rhythm pack into a MiniTraxFM MiniTrax Pack for the M-VAVE FM-1. You open a pack, pick a project, listen to its samples and choose which to keep, see how much memory it needs, play it on an FM-1 emulator on the page, and download it for the standard firmware (a .mtx file loaded over USB) or for the SD version (files for an SD card or USB stick). Numbered steps in a plain light or dark layout, like the RosettaGM converters.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="page.css">
@@ -12,9 +12,9 @@
 <body class="simple is-standard">
 <header class="wrap">
   <h1>Circuit2MiniTrax <span>Circuit Tracks and Rhythm projects on the FM-1</span></h1>
-  <p class="version">Version <b id="version">1.6.1</b>, made <time id="made" datetime="2027-01-01T05:27Z">2027-01-01, 05:27 UTC</time></p>
+  <p class="version">Version <b id="version">1.6.2</b>, made <time id="made" datetime="2027-01-01T10:26Z">2027-01-01, 10:26 UTC</time></p>
   <p class="lede">Open a Circuit Tracks or Circuit Rhythm pack, choose up to eight of its projects, and play them on MiniTraxFM below. The page runs the real firmware, so what it saves is what your FM-1 would open.</p>
-  <p class="tried">Song Packs of up to eight Circuit Tracks projects and Rhythm projects made here load and play on a real FM-1. The SD version's files have only been tried in the emulator so far.</p>
+  <p class="tried">MiniTrax Packs of up to eight Circuit Tracks projects and Rhythm projects made here load and play on a real FM-1. The SD version's files have only been tried in the emulator so far.</p>
 </header>
 <main class="wrap">
   <section>
@@ -30,12 +30,12 @@
     <label class="drop" id="drop">
       <input type="file" id="file" accept=".circuittrackspack,.circuitrhythmpack,.zip,.mtx,.mtxpack">
       <b>Drop a Circuit Tracks or Rhythm pack here, or <u>choose one</u></b>
-      <span>A .circuittrackspack or .circuitrhythmpack from Novation Components. Or a Song Pack you saved here (<b>.mtxpack</b> or <b>.mtx</b>), to push it to the FM-1. Files stay in your browser; nothing is uploaded.</span>
+      <span>A .circuittrackspack or .circuitrhythmpack from Novation Components. Or a MiniTrax Pack you saved here (<b>.mtxpack</b>, or an older <b>.mtx</b>), to load it onto the FM-1. Files stay in your browser; nothing is uploaded.</span>
     </label>
     <p class="status" id="packinfo" role="status"></p>
     <fieldset class="versions" id="version">
       <legend>MiniTraxFM version on your FM-1</legend>
-      <label><input type="radio" name="version" value="standard" checked> <span><b>Standard</b> One Song Pack of up to eight projects in the FM-1's own memory, pushed over USB. They share the room for samples, so long ones may not fit.</span></label>
+      <label><input type="radio" name="version" value="standard" checked> <span><b>Standard</b> One MiniTrax Pack of up to eight projects in the FM-1's own memory, loaded over USB. They share the room for samples, so long ones may not fit.</span></label>
       <label><input type="radio" name="version" value="sd"> <span><b>SD</b> Up to 16 projects on a card or USB stick, with their samples at full length.</span></label>
     </fieldset>
   </section>
@@ -50,24 +50,24 @@
     <div class="songs" id="songs"></div>
     <div class="adv unchained" id="unchained" hidden>
       <h3>Scenes not chained</h3>
-      <p class="hint">These projects have several scenes, but were saved without a scene chain, so PLAY repeats one of them. All their scenes go to the FM-1 either way, each under its own number, unless you choose a smaller Song Pack below. Tick a project to have PLAY run through them all, left to right. The pack itself isn't changed.</p>
+      <p class="hint">These projects have several scenes, but were saved without a scene chain, so PLAY repeats one of them. All their scenes go to the FM-1 either way, each under its own number, unless you choose a smaller MiniTrax Pack below. Tick a project to have PLAY run through them all, left to right. The pack itself isn't changed.</p>
       <div id="chains"></div>
     </div>
     <div class="adv unchained" id="smaller" hidden>
-      <h3>Smaller Song Pack</h3>
+      <h3>Smaller MiniTrax Pack</h3>
       <p class="hint">Leaves out scenes that aren't in the scene chain, to save room. You won't be able to launch them live.</p>
-      <label class="check"><input type="checkbox" id="chainonly"> Make the Song Pack smaller</label>
+      <label class="check"><input type="checkbox" id="chainonly"> Make the MiniTrax Pack smaller</label>
     </div>
     <p class="status" id="hearstate" role="status"></p>
     <div class="standard mtpack" id="mtpack">
-      <h3>Your Song Pack</h3>
+      <h3>Your MiniTrax Pack</h3>
       <p class="hint" id="renaming">Click a name to change it. The new name shows on the FM-1.</p>
       <ol id="places"></ol>
       <div id="room"></div>
     </div>
     <details class="standard adv" id="keep"><summary>Keep what's on your FM-1</summary>
-      <p class="hint">Pushing a Song Pack replaces the projects, presets and samples on the FM-1. To put projects beside the ones already there instead, open what's there first. <span class="usb">Connect the FM-1 by USB and stop it, then press Pull from the FM-1. </span><span class="nousb">Pull it on MiniTraxFM's Song Packs page, then open that file here.</span></p>
-      <div class="row"><button class="btn usb" id="readfm1" type="button">Pull from the FM-1</button><label class="btn file" for="basefile">Open a saved Song Pack</label><input type="file" id="basefile" accept=".mtx,.mtxpack" class="away">
+      <p class="hint">Loading a MiniTrax Pack replaces the projects, presets and samples on the FM-1. To put projects beside the ones already there instead, open what's there first. <span class="usb">Connect the FM-1 by USB and stop it, then press Download from the FM-1. </span><span class="nousb">Download it on MiniTraxFM's loading page, then open that file here.</span></p>
+      <div class="row"><button class="btn usb" id="readfm1" type="button">Download from the FM-1</button><label class="btn file" for="basefile">Open a saved MiniTrax Pack</label><input type="file" id="basefile" accept=".mtx,.mtxpack" class="away">
         <button class="btn" id="baseoff" type="button" hidden>Don't keep it</button>
         <button class="btn" id="basesave" type="button" hidden>Save a copy</button></div>
       <p class="status" id="baseinfo" role="status"></p>
@@ -117,25 +117,25 @@
   </section>
 
   <section class="standard" id="s-usb" hidden>
-    <h2 class="from-pack">5. Push it to the FM-1</h2><h2 class="from-file">3. Push it to the FM-1</h2>
-    <div class="row"><button class="btn primary usb" id="send" type="button">Push to the FM-1</button>
-      <button class="btn from-pack" id="savemtx" type="button">Download the Song Pack</button></div>
-    <progress id="sendbar" max="1" value="0" aria-label="Pushed" hidden></progress>
+    <h2 class="from-pack">5. Load it onto the FM-1</h2><h2 class="from-file">3. Load it onto the FM-1</h2>
+    <div class="row"><button class="btn primary usb" id="send" type="button">Load onto the FM-1</button>
+      <button class="btn from-pack" id="savemtx" type="button">Download the MiniTrax Pack</button></div>
+    <progress id="sendbar" max="1" value="0" aria-label="Loaded" hidden></progress>
     <p class="status" id="mtxstate" role="status"></p>
     <div class="row" id="mtxstateports"></div>
     <div class="nousb row boxed"><p id="nousb"></p><button class="btn" id="getpage" type="button">Download the page</button></div>
     <ol class="hint usb">
-      <li>Connect the FM-1 by USB and stop it, then press Push to the FM-1. The browser may ask to allow MIDI.</li>
+      <li>Connect the FM-1 by USB and stop it, then press Load onto the FM-1. The browser may ask to allow MIDI.</li>
       <li>When the FM-1's screen asks whether to load it, press SEL.</li>
       <li>When this page says Done, press PLAY on the FM-1.</li>
     </ol>
     <ol class="hint nousb">
       <li>Connect the FM-1 by USB and stop it.</li>
-      <li>Open MiniTraxFM's Song Packs page in Chrome or Edge, choose the file and press Push.</li>
+      <li>Open MiniTraxFM's loading page in Chrome or Edge, choose the file and press Load.</li>
       <li>When the FM-1 asks, press SEL. When the page says Done, press PLAY.</li>
     </ol>
     <p class="hint" id="replaces"></p>
-    <p class="hint">The FM-1 needs MiniTraxFM standard 0.2 or newer. The page checks this before it pushes anything. Leave the cable in until this page says Done: a big Song Pack can take the old one's place while it arrives, so if it is cut off, push it again.</p>
+    <p class="hint">The FM-1 needs MiniTraxFM standard 0.2 or newer. The page checks this before it loads anything. Leave the cable in until this page says Done: a big MiniTrax Pack can take the old one's place while it arrives, so if it is cut off, load it again.</p>
   </section>
 
   <section class="sd" id="s-card" hidden>
