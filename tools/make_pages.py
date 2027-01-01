@@ -84,7 +84,7 @@ byRole.forEach((k, r) => {                             // (as on GIO-1's page) a
 """
 
 
-NAV = [("emu/", "Try Out"), ("install/", "Install"), ("backup/", "Song Packs"), ("guide/", "Quick Guide"), ("mirror/", "Mirror")]
+NAV = [("emu/", "Try Out"), ("install/", "Install"), ("backup/", "Load a Pack"), ("guide/", "Quick Guide"), ("mirror/", "Mirror")]
 SHOTS = [("scenes", "Scenes", "White keys start scenes, black keys mute tracks."),
          ("projects", "Projects", "Line up the next project while this one plays."),
          ("mixer", "Mixer", "Four faders at a time on the four knobs."),
@@ -202,8 +202,8 @@ def install_page(pkg, version, note, why):
     return dress(page.replace("</body>", FRAMED + "</body>"), "install/", note)
 
 
-def song_packs(page):
-    """fm1-base's backup page in Ian's words: a Song Pack, pushed to the FM-1 or pulled from it, always whole; Push first"""
+def minitrax_packs(page):
+    """fm1-base's backup page in Ian's words: a MiniTrax Pack, loaded to the FM-1 or downloaded from it; Load first"""
     where = "base/web/backup/index.html"
     a, b, c = page.index('<section class="card" aria-labelledby="bh">'), page.index('<section class="card" aria-labelledby="rh">'), page.index('<ul class="small">')
     page = page[:a] + page[b:c] + page[a:b] + page[c:]
@@ -211,36 +211,36 @@ def song_packs(page):
     push = re.search(r'(?<=<h2 id="rh">Restore</h2>\n)  <p>.*?</p>', page, re.S)[0]
     pull = re.search(r'(?<=<h2 id="bh">Back up</h2>\n)  <p>.*?</p>', page, re.S)[0]
     for old, new in (
-            ("<title>Backup ", "<title>Song Packs "), (f"<h1>Back up {NAME}</h1>", "<h1>Push and pull Song Packs</h1>"),
-            (lede, '<p class="lede">A Song Pack is everything MiniTraxFM plays: up to eight projects, their samples and your presets. It is '
-                   "always loaded or saved as a whole. Connect the FM-1 with a USB cable, and use Chrome or Edge.</p>"),
-            (push, "  <p>This <b>replaces everything</b> on the MiniTrax. Stop it first, choose your Song Pack and press Push. The FM-1 then "
+            ("<title>Backup ", "<title>MiniTrax Packs "), (f"<h1>Back up {NAME}</h1>", "<h1>MiniTrax Packs</h1>"),
+            (lede, '<p class="lede">A MiniTrax Pack (<code>.mtxpack</code>) is everything MiniTraxFM plays: up to eight projects, their samples and your presets. It is '
+                   "always loaded or downloaded as a whole. Connect the FM-1 with a USB cable, and use Chrome or Edge.</p>"),
+            (push, "  <p>This <b>replaces everything</b> in MiniTrax. Stop it first, choose your MiniTrax Pack and press Load. The FM-1 then "
                    "asks <b>Load these projects?</b> Press <kbd>SEL</kbd> to load them, or <kbd>HOME</kbd> to keep what you have.</p>"),
-            (pull, "  <p>This saves everything on the MiniTrax to one <b>.mtxpack</b> file on this computer. Stop it first, so that changes "
+            (pull, "  <p>This saves everything in MiniTrax to one <b>.mtxpack</b> file on this computer. Stop it first, so that changes "
                    "you haven't saved yet go in too.</p>"),
-            ('<h2 id="rh">Restore</h2>', '<h2 id="rh">Push a Song Pack to the MiniTrax</h2>'),
-            ('<h2 id="bh">Back up</h2>', '<h2 id="bh">Pull the Song Pack from the MiniTrax</h2>'),
-            ('type="button" disabled>Restore</button>', 'type="button" disabled>Push</button>'),
-            ('type="button">Back up</button>', 'type="button">Pull</button>'),
-            ("Choose a backup&hellip;", "Choose a Song Pack&hellip;"), ("<li>A backup doesn't hold", "<li>A Song Pack doesn't hold"),
-            ("either what was there or\n    the backup, never a mix", "either what was there or\n    the Song Pack, never a mix"),
-            ("Press Back up or Restore again.", "Press Push or Pull again."), ("}-backup-${", "}-song-pack-${"),
-            ("can't restore it. Nothing", "can't load it. Nothing"), ("first, then restore it.", "first, then push it."),
-            ("without backup, update it", "that can't send Song Packs, update it"), ("without restore, update it", "that can't take Song Packs, update it"),
-            ("Ready to restore. Stop", "Ready to push. Stop"), ("first, then press Restore.", "first, then press Push."),
-            ("Restored. Now sending", "Loaded. Now sending"), ("Restore again to send them.", "Push again to send them."),
-            ("then restore again. Nothing", "then push again. Nothing"), ("restored the backup and reloaded everything", "has the Song Pack and reloaded everything"),
-            ("restored the backup, but not", "has the Song Pack, but not"), ("To back up every project", "To pull every project"),
+            ('<h2 id="rh">Restore</h2>', '<h2 id="rh">Load a MiniTrax Pack to the FM-1</h2>'),
+            ('<h2 id="bh">Back up</h2>', '<h2 id="bh">Download the MiniTrax Pack from the FM-1</h2>'),
+            ('type="button" disabled>Restore</button>', 'type="button" disabled>Load</button>'),
+            ('type="button">Back up</button>', 'type="button">Download</button>'),
+            ("Choose a backup&hellip;", "Choose a MiniTrax Pack&hellip;"), ("<li>A backup doesn't hold", "<li>A MiniTrax Pack doesn't hold"),
+            ("either what was there or\n    the backup, never a mix", "either what was there or\n    the MiniTrax Pack, never a mix"),
+            ("Press Back up or Restore again.", "Press Load or Download again."), ("}-backup-${", "}-pack-${"),
+            ("can't restore it. Nothing", "can't load it. Nothing"), ("first, then restore it.", "first, then load it."),
+            ("without backup, update it", "that can't send MiniTrax Packs, update it"), ("without restore, update it", "that can't take MiniTrax Packs, update it"),
+            ("Ready to restore. Stop", "Ready to load. Stop"), ("first, then press Restore.", "first, then press Load."),
+            ("Restored. Now sending", "Loaded. Now sending"), ("Restore again to send them.", "Load again to send them."),
+            ("then restore again. Nothing", "then load again. Nothing"), ("restored the backup and reloaded everything", "has the MiniTrax Pack and reloaded everything"),
+            ("restored the backup, but not", "has the MiniTrax Pack, but not"), ("To back up every project", "To download every project"),
             ("asks <b>RESTORE FROM USB?</b> on the FM-1. Press <kbd>SEL</kbd> to restore, or",      # (app/songload.c's question)
              "asks <b>Load these projects?</b> on the FM-1. Press <kbd>SEL</kbd> to load them, or")):
         page = once(page, old, new, where)
     # the words that come more than once, in the page's messages
-    for old, new in (("ress Back up again", "ress Pull again"), ("ress Restore again", "ress Push again"), ("and back up again", "and pull again"),
-                     ("and back up \"", "and pull \""), ("Restoring leaves", "Pushing it leaves"), ("Not restored. ", "Not loaded. "),
-                     ("his backup", "his Song Pack"), ("This is a backup", "This is a Song Pack"), ("${NAME} backup.", "${NAME} Song Pack."),
-                     ("${esc(FW.name)} backup (", "${esc(FW.name)} Song Pack ("), ("take a backup that", "take a Song Pack that"),
-                     ("The backup arrived", "The Song Pack arrived"), ("piece of the backup", "piece of the Song Pack"),
-                     ("eceiving the backup", "eceiving the Song Pack"), ("ending the backup", "ending the Song Pack")):
+    for old, new in (("ress Back up again", "ress Download again"), ("ress Restore again", "ress Load again"), ("and back up again", "and download again"),
+                     ("and back up \"", "and download \""), ("Restoring leaves", "Loading it leaves"), ("Not restored. ", "Not loaded. "),
+                     ("his backup", "his MiniTrax Pack"), ("This is a backup", "This is a MiniTrax Pack"), ("${NAME} backup.", "MiniTrax Pack."),
+                     ("${esc(FW.name)} backup (", "MiniTrax Pack ("), ("take a backup that", "take a MiniTrax Pack that"),
+                     ("The backup arrived", "The MiniTrax Pack arrived"), ("piece of the backup", "piece of the MiniTrax Pack"),
+                     ("eceiving the backup", "eceiving the MiniTrax Pack"), ("ending the backup", "ending the MiniTrax Pack")):
         if old not in page:
             raise SystemExit(f"make_pages: {where} no longer says {old!r}")
         page = page.replace(old, new)
@@ -252,14 +252,14 @@ def tool_pages(conf):
     extras = ("const EXTRAS = (() => {\n" +
               strip_module((SRC / "app" / "web" / "samples" / "loom_samples.js").read_text(encoding="utf-8")) + "\n" +
               (SRC / "app" / "web" / "backup" / "extras.js").read_text(encoding="utf-8") + "})();")
-    extra = ("\n  <li>Song Packs come from Circuit2MiniTrax, or from Pull here. They are <code>.mtxpack</code> files; an older <code>.mtx</code> "
+    extra = ("\n  <li>MiniTrax Packs come from Circuit2MiniTrax, or from Download here. They are <code>.mtxpack</code> files; an older <code>.mtx</code> "
              "works too.</li>")
     terminal = ("From a terminal, in MiniTraxFM's source folder: <code>python3 base/tools/fm1_backup.py restore FILE.mtxpack</code> "
                 "for the projects, then <code>python3 tools/loom_samples.py restore FILE.mtxpack</code> for the samples.")
     t = base_site.tool_pages(SRC / "app", dict(conf, mirror=True), {"NAME": NAME, "EXTRAS_JS": extras, "EXTRA": extra, "TERMINAL": terminal})
     backup, mirror, where = t["backup/index.html"], t["mirror/index.html"], "base/web/mirror/index.html"
     backup = once(backup, 'accept=".mtxpack"', 'accept=".mtxpack,.mtx"', "base/web/backup/index.html")
-    backup = song_packs(backup)
+    backup = minitrax_packs(backup)
     # three changes made for GIO-1's Mirror (its tools/fm1base_web/README.md): it waits for Connect, sends nothing as the page
     # closes (the likeliest cause of a crash in Chrome), and a knob can be dragged
     mirror = once(mirror, 'navigator.permissions?.query({ name: "midi", sysex: true }).then((p) => { if (p.state === "granted") connect(); }).catch(() => {});', "", where)

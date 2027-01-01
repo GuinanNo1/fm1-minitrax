@@ -28,7 +28,7 @@ await Promise.all([[1280, 900, ""], [390, 844, "-phone"]].map(async ([width, hei
       const links = await page.$$eval("a[href], link[href], img[src]", (l) => l.map((a) => a.href || a.src));
       const gone = links.filter((l) => l.startsWith("file:")).filter((l) => { const f = decodeURI(new URL(l).pathname); return !existsSync(f) || f.endsWith("/"); });
       check(!gone.length, `${p}: its links lead to files ${gone}`);
-      check(!/\bsongs?\b(?! packs?\b)/i.test(await page.innerText("body")), `${p}: says Project, not song (but Song Pack)`);
+      check(!/\bsongs?\b/i.test(await page.innerText("body")), `${p}: says Project, not song`);
     }
     if (shots) await page.screenshot({ path: `${shots}/${p.replace("/index.html", "").replace(".html", "")}${tag}.png`, fullPage: true });
     page.off("pageerror", on); page.off("console", con);
