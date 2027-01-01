@@ -250,6 +250,7 @@ typedef struct {
     uint8_t mono_n, mono_note[8], mono_vel[8];
     uint32_t mono_tag[8];
     int8_t mono_voice;
+    uint8_t mono_back;                /* a Circuit's mono: its note let go, the one still held struck again (synth_prepare) */
     float last_pitch;                 /* the previous note: poly glide starts here */
     float cost_m;                     /* its voices' measured time (voice_t cost_m): a new note's first guess */
     float stage_m;                    /* its bus's stage's (bus_out: the slots, the gains, the sends), the same way */
@@ -2512,6 +2513,7 @@ void synth_note_on(synth_t *s, int trk, int note, int vel, int glide_ms, uint32_
             t->mono_tag[t->mono_n] = tag;
             t->mono_n++;
         }
+        t->mono_back = 0;
         if (is_circuit(s, trk)) {                /* a Circuit's mono: a voice of its own for each note, the last one's
                                                   * cut (a few ms); it glides from there, legato only while held */
             const int on = v && v->trk == trk && v_sounding(v) && v->steal_phase == 0;
@@ -2614,13 +2616,17 @@ void synth_note_off(synth_t *s, int trk, uint32_t tag)
         voice_t *v = &s->v[t->mono_voice];
         if (v->trk != trk)
             return;
+        if (t->mono_n > 0 && is_circuit(s, trk) && (v->steal_phase == 1 ? v->pend_tag : v->tag) == tag) {
+            t->mono_back = 1;                    /* (mono_strike_back: not before what else this moment brings) */
+            return;
+        }
         if (v->steal_phase == 1 && v->pend_tag == tag) {
             v->pend_held = 0;
             return;
         }
         if (v->tag != tag)
             return;
-        if (t->mono_n > 0 && !is_circuit(s, trk)) {   /* back to the note still held (a Circuit's mono: not) */
+        if (t->mono_n > 0) {                     /* back to the note still held */
             int k = t->mono_n - 1;
             v->note = t->mono_note[k];
             v->tag = t->mono_tag[k];
@@ -2639,6 +2645,29 @@ void synth_note_off(synth_t *s, int trk, uint32_t tag)
             key_release(s, v);
         if (v->steal_phase == 1 && v->pend_tag == tag)
             v->pend_held = 0;                    /* let go before its steal finished: just its release */
+    }
+}
+
+/* a Circuit's mono, its note let go over one still held: that one is struck again, as on the Circuit Tracks (Ian, by hand, 1 Jan
+ * 2027; the patterns' notes the same, not heard there yet). Once all the moment's notes are in: a new note takes its place, and a
+ * chord let go together ends with the last of them */
+static void mono_strike_back(synth_t *s)
+{
+    for (int i = 0; i < CT_NTRK; i++) {
+        trk_t *t = &s->t[i];
+        const int k = t->mono_n - 1;
+        voice_t *v = t->mono_voice >= 0 ? &s->v[t->mono_voice] : 0;
+        if (!t->mono_back)
+            continue;
+        t->mono_back = 0;
+        if (!v || v->trk != i || trk_vmode(s, i) == VM_POLY)
+            continue;
+        if (k >= 0)
+            synth_note_on(s, i, t->mono_note[k], t->mono_vel[k], 0, t->mono_tag[k]);
+        else if (v->steal_phase == 1)
+            v->pend_held = 0;
+        else
+            key_release(s, v);
     }
 }
 
@@ -2685,7 +2714,7 @@ void synth_all_off(synth_t *s, int trk)
     }
     for (i = 0; i < NTRK; i++)
         if (trk < 0 || i == trk) {
-            s->t[i].mono_n = 0;
+            s->t[i].mono_n = s->t[i].mono_back = 0;
             s->t[i].mono_voice = -1;
         }
 }
@@ -3011,6 +3040,7 @@ void synth_prepare(synth_t *s, uint32_t n)
     int i, k, nck = 0, mt = synth_mod.trk;
     const voice_t *mv = 0;
     uint32_t off = (SY_CHUNK - s->pos) % SY_CHUNK;
+    mono_strike_back(s);
     for (; off < n && nck < NCK; off += SY_CHUNK)
         nck++;
     s->nck = (uint8_t)(nck ? nck : 1);

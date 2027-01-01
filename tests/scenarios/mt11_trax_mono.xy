@@ -1,7 +1,8 @@
-# MiniTraxFM 0.9.4: a mono trax track does not go back to a key still held when the last one is let go: its note ends (Da Funk's long
-# chord sounded on under its riff); the other engines' mono does go back
+# MiniTraxFM 0.9.5: on a mono trax track a key still held is struck again when the last one is let go, as on the Circuit Tracks (Ian, by
+# hand); with the amp's sustain at 0 only a new strike sounds. Two let go together: silence, no note left behind. A pattern's notes the same
 wait 300
 master 4096
+bpm 120
 param 1 0 15
 track 1
 sub EDIT
@@ -10,30 +11,45 @@ tap SEL
 wait 500
 expect par1.0 15
 param 1 vmode 1
+param 1 s 0
+param 1 d 30
 play 1 C3 on
-wait 300
+wait 1500
+peakreset
+wait 200
+expect peak_db_max -40
 play 1 C4 on
-wait 300
+wait 1500
+peakreset
+wait 200
+expect peak_db_max -40
 play 1 C4 off
+wait 200
+expect peak_db_min -20
+wait 1500
+play 1 C4 on
+wait 100
+play 1 C4 off
+play 1 C3 off
 wait 1500
 peakreset
 wait 300
 expect peak_db_max -50
-play 1 C3 off
-wait 500
+expect held1 0
+# a pattern: a chord held for the bar, one riff note over it
+notes 1 1 1 16 100 C3 G3
+notes 1 1 5 4 100 C4
+tap PLAY
+wait 700
 peakreset
-play 1 C3 on
-wait 500
-expect peak_db_min -16
-play 1 C3 off
-param 2 vmode 1
-play 2 C3 on
+wait 100
+expect peak_db_max -40
 wait 300
-play 2 C4 on
-wait 300
-play 2 C4 off
-wait 800
+expect peak_db_min -20
+wait 200
 peakreset
 wait 300
-expect peak_db_min -40
-play 2 C3 off
+expect peak_db_max -40
+tap PLAY
+wait 600
+expect held1 0
