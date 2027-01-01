@@ -42,6 +42,7 @@ const fill = (list) => Array.from({ length: PLACES }, (_, k) => list[k] ?? null)
 const chosen = () => places.filter((p) => p !== null);
 let places = fill([]), place = 0;                      // the pack's songs in the standard version's projects, and the picked one's
 let names = {};                                        // song -> the name typed for it
+let patchesOff = new Set();                            // the pack's synth patches left out
 let picks = {};                                        // song -> the sounds of its MIDI 1 and 2 (General MIDI from 1, 0 the plain one)
 
 /** a name as the FM-1 shows it: 11 letters, numbers, dashes and spaces */
@@ -93,7 +94,7 @@ async function open(from) {
     if (mine !== round) return;
     if (!p.projects.length) throw new Error('This pack has no projects with notes in them.');
     if ($('chainonly').checked) { p.projects = await ask('chainOnly', { on: true }); if (mine !== round) return; }
-    pack = p; choice = {}; rates = {}; fitted = { rates: new Set(), off: new Set() }; say('fitstate', ''); picks = {}; names = {}; places = fill([]);
+    pack = p; choice = {}; rates = {}; fitted = { rates: new Set(), off: new Set() }; say('fitstate', ''); picks = {}; patchesOff = new Set(); names = {}; places = fill([]);
     place = 0; needs = []; needing++;
     say('packinfo', `${p.name}: a Circuit ${p.rhythm ? 'Rhythm' : 'Tracks'} pack, ${count(p.projects.length, 'project')}, ${kb(p.bytes)}.${p.errors.length ? ` ${count(p.errors.length, 'project')} could not be read.` : ''}`);
     $('songs').replaceChildren(...p.projects.map((x, i) => el('div', { className: 'cell' }, el('button', { type: 'button', className: 'pick', onclick: () => pick(i) },
@@ -209,11 +210,11 @@ async function update() {
     let r;
     if (standard) {
       const songs = places.flatMap((p, k) => (p === null ? [] : [{ project: p, slot: k + 1, picks: picks[p], name: nameOf(p) }]));
-      r = await ask('standard', { songs, choice, rates, rate: +$('rate').value, standins: $('standins').checked, loop, keep: !!base, own: own() });
+      r = await ask('standard', { songs, choice, rates, rate: +$('rate').value, standins: $('standins').checked, loop, keep: !!base, own: own(), patchesOff: [...patchesOff] });
       if (mine !== round) return;
       rows = r.rows.map((x) => ({ ...x, size: x.bytes ?? 0 }));
       result = r;
-      showPlaces(r.report); showRoom(r.report); showSamples(); showSongNotes(r.report);
+      showPlaces(r.report); showRoom(r.report); showSamples(); showSongNotes(r.report); showPatches(r.report);
       const kept = base?.projects.filter((n, k) => n !== null && places[k] === null).length;
       $('replaces').textContent = base ? `This holds everything you kept, with ${count(songs.length, 'project')} put in${kept ? ` beside ${count(kept, 'project')} of yours` : ''}.` : 'Loading a MiniTrax Pack replaces the projects, presets and samples on the FM-1.';
     } else {
@@ -297,7 +298,9 @@ function showSounds() {
   $('sounds').replaceChildren(...songs.flatMap((p) => pack.projects[p].midi.flatMap((on, t) => {
     if (!on) return [];
     const s = el('select', { onchange: (e) => { (picks[p] ??= [0, 0])[t] = +e.target.value; update(); } });
-    s.append(el('option', { value: 0, textContent: 'Plain bass or poly' }), ...GM.map(([name], i) => el('option', { value: i + 1, textContent: `${i + 1}. ${name}` })));
+    s.append(el('option', { value: 0, textContent: pack.projects[p].suits[t] ? `${pack.projects[p].suits[t]} (picked for this part)` : 'Plain bass or poly' }),
+      el('optgroup', { label: "The pack's patches" }, ...pack.patches.map((x) => el('option', { value: 1000 + x.slot, textContent: `${x.slot + 1}. ${x.name}` }))),
+      el('optgroup', { label: "The FM-1's other synth" }, el('option', { value: -1, textContent: 'Plain bass or poly' }), ...GM.map(([name], i) => el('option', { value: i + 1, textContent: `${i + 1}. ${name}` }))));
     s.value = picks[p]?.[t] ?? 0;
     return [el('label', {}, `${songs.length > 1 ? `${nameOf(p)}, ` : ''}${TRACKS[2 + t]} sound`, s)];
   })));
@@ -420,8 +423,22 @@ function showSongNotes(r) {
   const missing = rows.filter((x) => x.missing && x.hits).map((x) => x.name);
   for (const s of r.songs) n.push(...notesOf({ ...s, over: [], missing: [] }, r.songs.length > 1 ? `${s.name}: ` : ''));
   if (missing.length) n.push(el('li', { textContent: `Empty in the pack, so silent on the Circuit too: ${missing.join(', ')}.` }));
+  if (r.patches) n.unshift(el('li', { textContent: r.patches.fit === r.patches.of ? `All ${count(r.patches.fit, 'synth patch', 'synth patches')} go along. PRESET on the FM-1 goes through them on Synth 1, Synth 2, MIDI 1 and MIDI 2.`
+    : `${r.patches.fit} of ${r.patches.of} synth patches go along. No room for: ${r.patches.left.join(', ')}.` }));
   $('notes').replaceChildren(...n);
 }
+
+// the pack's synth patches, each to take along or not (the ones the projects play always go)
+function showPatches(r) {
+  const used = new Set(r.patches?.used ?? []), left = new Set(r.patches?.left ?? []);
+  $('patches').hidden = !standard || !pack.patches.length;
+  $('patchlist').replaceChildren(...pack.patches.map((x) => {
+    const box = el('input', { type: 'checkbox', defaultChecked: true, checked: used.has(x.name) || !patchesOff.has(x.slot), disabled: used.has(x.name), onchange: () => { box.checked ? patchesOff.delete(x.slot) : patchesOff.add(x.slot); update(); } });
+    return el('label', { className: 'check' }, box, ` ${x.slot + 1}. ${x.name}${used.has(x.name) ? ' (a project plays it)' : left.has(x.name) ? ' (no room)' : ''}`);
+  }));
+}
+$('patchnone').onclick = () => { patchesOff = new Set(pack.patches.map((x) => x.slot)); update(); };
+$('patchall').onclick = () => { patchesOff = new Set(); update(); };
 
 function notesOf(r, lead = '') {
   const n = [], add = (text, strong = false) => n.push(el('li', { className: strong ? 'strong' : '', textContent: lead + text })), s = r.stats;
@@ -636,7 +653,6 @@ async function transfer(into, act, again) {
   try { await act(); } catch (e) {
     if (e.code === 'page') { document.body.classList.add('no-usb'); $('getpage').hidden = oneFile; }
     say(into, e.message, true);
-    if (e.code === 'shared' && pack?.rhythm && !base?.own) $(`${into}ports`).replaceChildren(el('button', { type: 'button', className: 'btn', textContent: 'Share the drum tracks instead', onclick: () => { $(`${into}ports`).replaceChildren(); $('tracksets').value = 'shared'; relay(); } }));
     // other MIDI ports, one of which may be the FM-1 under another name
     if (e.ports?.length) $(`${into}ports`).replaceChildren('Is it one of these? ', ...e.ports.map((name) => el('button', { type: 'button', className: 'btn', textContent: name, onclick: async () => {
       say(into, `Asking ${name}…`);
@@ -657,7 +673,7 @@ const send = () => transfer('mtxstate', async () => {
     song: () => show(`Loading the MiniTrax Pack: ${pct(f)}`, f),
     ask: () => show('Look at the FM-1. Its screen asks whether to load this. Press SEL to load, or HOME to keep what you have.'),
     samples: () => show(`Projects loaded. Now loading the samples: ${pct(f)}. Leave the FM-1 connected.`, f),
-  })[step](), result.own);
+  })[step]());
   if (base) {                                          // (what the next song goes beside)
     const kept = await ask('base', { buffer: mtx.slice().buffer });
     if (base && pack) { base = { ...kept, file: mtx, ext: 'mtxpack' }; say('baseinfo', `On your FM-1 now: projects ${base.projects.filter((x) => x !== null).join(', ')}.`); showPlaces(result?.report); }
@@ -700,10 +716,8 @@ function pickVersion(v) {
   setVersion(v);
 }
 for (const x of versions) x.onchange = () => { pickVersion(x.value); update(); };
-let versionBefore = null;
-try { versionBefore = localStorage.getItem(VERSION); } catch { /* a private window */ }
-setVersion((versions.find((x) => x.value === versionBefore) ?? versions.find((x) => x.checked)).value);
-versions.find((x) => x.value === (standard ? 'standard' : 'sd')).checked = true;
+setVersion('standard');                                // (MiniTraxFM 1.0 has no SD version: page.css hides the choice)
+versions.find((x) => x.value === 'standard').checked = true;
 for (const id of ['loop', 'standins']) $(id).onchange = () => update();
 $('tracksets').onchange = () => relay();
 $('chainonly').onchange = async (e) => { const from = pack; if (!from) return; const list = await ask('chainOnly', { on: e.target.checked }); if (pack === from) { from.projects = list; relay(); } };

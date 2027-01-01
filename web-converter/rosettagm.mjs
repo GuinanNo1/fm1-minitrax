@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // The page as RosettaGM hosts it, where it sends over USB by itself: site/ with RosettaGM's menu, head and links.
 //   node rosettagm.mjs ROSETTAGM      (its checkout; then run python3 tools/build_site.py there, which fills in the menu)
-// The SD version isn't offered there: it has no public download.
+// The SD version isn't offered: MiniTraxFM 1.0 has none.
 import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -51,10 +51,10 @@ put('<header class="wrap">', `<nav class="sitenav" aria-label="RosettaGM">
 </nav>
 <header class="wrap">`);
 put('and play them on MiniTraxFM below.', `and play them below as an FM-1 with the <a href="${fm1}">MiniTraxFM</a> firmware would.`);
-put(' The SD version\'s files have only been tried in the emulator so far.</p>', ` They need MiniTraxFM on the FM-1 (<a href="${fm1}install/">install it</a>), not the firmware it comes with. For testing: please <a href="https://github.com/GuinanNo1/RosettaGM/issues">report problems</a>.</p>`);
+put(' load and play on a real FM-1.</p>', ` load and play on a real FM-1. They need MiniTraxFM on the FM-1 (<a href="${fm1}install/">install it</a>), not the firmware it comes with. For testing: please <a href="https://github.com/GuinanNo1/RosettaGM/issues">report problems</a>.</p>`);
 put('<fieldset class="versions" id="version">', '<fieldset class="versions" id="version" hidden>');
-put('Download it on MiniTraxFM\'s loading page, then open that file here.', `Download it on MiniTraxFM's <a href="${fm1}backup/">loading page</a>, in Chrome or Edge, then open that file here.`);
-put('Open MiniTraxFM\'s loading page in Chrome or Edge, choose the file and press Load.', `Open this page, or MiniTraxFM's <a href="${fm1}backup/">loading page</a>, in Chrome or Edge on a computer, choose the file you downloaded and press Load.`);
+put('Download it on MiniTraxFM\'s Load a Pack page, then open that file here.', `Download it on MiniTraxFM's <a href="${fm1}backup/">Load a Pack page</a>, in Chrome or Edge, then open that file here.`);
+put('Open MiniTraxFM\'s Load a Pack page in Chrome or Edge, choose the file and press Load.', `Open this page, or MiniTraxFM's <a href="${fm1}backup/">Load a Pack page</a>, in Chrome or Edge on a computer, choose the file you downloaded and press Load.`);
 put('Pack reading is from RosettaGM. <span id="build"></span></p>', `The converter is MPL-2.0. The firmware that runs in the page is under the GPL, version 3: its <a href="${git}/tree/${full}">source</a> and <a href="${git}/blob/${full}/LICENSING.md">licences</a>. <span id="build"></span></p>
 <p>Not affiliated with M-Vave, Novation or Focusrite; product names are trademarks of their owners. Part of <a href="${up}">RosettaGM</a>. <a href="${git}">Source on GitHub</a> · <a href="https://github.com/GuinanNo1/RosettaGM/issues">Report a problem</a></p>`);
 put('<script type="module" src="js/page.js"></script>', `<script type="module" src="${up}js/filepick.js?v=20261229ip"></script>\n<script type="module" src="js/page.js"></script>`);

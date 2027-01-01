@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MPL-2.0
 """For fx.mjs: tools/ct2mtx's answers for the reverbs and delays read as JSON from standard input."""
-import json, os, sys
+import json, os, sys, types
 sys.path.insert(0, os.path.join(sys.argv[1], "tools", "ct2mtx"))
 import fxmap
 from types import SimpleNamespace

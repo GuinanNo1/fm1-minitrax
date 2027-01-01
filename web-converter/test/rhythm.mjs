@@ -73,7 +73,7 @@ for (const path of process.argv.slice(2)) {
       const fw = await Firmware.start(wasm, {}), rows = [];
       for (const l of script.lines) { const said = fw.run(l); if (/no lane/.test(said)) rows.push(`${l}: ${said}`); }
       const keys = {}, pats = {}, scenes = [], song = [];
-      let start = 0;
+      let start = 0, recall = 1;
       for (const line of script.lines) {
         const [cmd, ...x] = line.split(' '), n = x.map(Number), at = (s) => pats[`${n[0]} ${n[1]}`].steps.get(s);
         if (cmd === 'param' && n[1] >= 52 && n[1] < 52 + 220 && n[0] <= 8) (keys[`${n[0]} ${Math.floor((n[1] - 52) / 20) + 1}`] ??= {})[(n[1] - 52) % 20] = n[2];
@@ -85,6 +85,7 @@ for (const path of process.argv.slice(2)) {
         else if (cmd === 'mtscene') scenes[n[0]] = { slots: n.slice(1, 9), mutes: n[9] ?? 0 };
         else if (cmd === 'mtslot') song.push([n[1], n[2]]);
         else if (cmd === 'mtstart') start = n[0];
+        else if (cmd === 'mtrecall') recall = n[0];
       }
       if (!song.length) song.push([start, 64]);
       // every stored scene under its own number, and the song in the chain's order
@@ -105,7 +106,7 @@ for (const path of process.argv.slice(2)) {
             const g = SCALE[p.scale];
             for (let turn = 0; turn * p.length * g < to - from + 1; turn++) for (const [s, e] of p.steps) for (let r = 0; r < e.rolls; r++) for (const h of e.hits) {
               const at = turn * p.length * g + (s - 1 + e.nudge / 24 * (g === 0.5 ? 0.5 : 1) + r / e.rolls) * g;
-              if (at > -1e-9 && at < to - from - 1e-9) got.push({ at: from + at, t, ...h, muted: sc.mutes >> (t - 1) & 1 });
+              if (at > -1e-9 && at < to - from - 1e-9) got.push({ at: from + at, t, ...h, muted: recall && sc.mutes >> (t - 1) & 1 });
             }
           }
           from = to;

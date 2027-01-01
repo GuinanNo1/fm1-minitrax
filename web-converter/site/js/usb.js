@@ -4,7 +4,7 @@ import { PB, EXTRAS, Link } from './vendor/fm1usb.js';
 
 const SAMPLES = EXTRAS.find((x) => x.tag === 'LSMP');
 const versionOf = (id) => Number(id.split('_')[1].slice(2));      // (FM-1_13000200: 200, version 0.2; from 0.9.2 on FM-1_07)
-const EIGHT_SONGS = 200, EIGHT_KITS = 400;      // (from 0.2 packs of eight songs, before it three; from 0.4 a drum kit for every track)
+const OLDEST = 2300;      // (1.0 is 10000; its test builds from 0.23 on take the same packs, backup version 4)
 const PICKED = 'fm1-ports';
 const fail = (code, text) => Object.assign(new Error(text), { code });
 
@@ -26,13 +26,13 @@ async function connect(only = null) {
   }
   try { return await PB.find(access, (i, o) => new Link(i, o), ports, only); } catch (e) {
     if (e.code === 'notfound') throw Object.assign(fail('notfound', 'No FM-1 with MiniTraxFM was found. Connect it with a USB data cable, close other apps that use its MIDI, and try again.'), { ports: PB.others(access, ports) });
-    if (e.code === 'model') throw fail('model', /FM-1_(09|43)/.test(e.message) ? 'This FM-1 has the SD version of MiniTraxFM. Pick SD in step 1, or install the standard version.' : 'This FM-1 has other firmware. Install MiniTraxFM standard first.');
+    if (e.code === 'model') throw fail('model', /FM-1_(09|43)/.test(e.message) ? 'This FM-1 has the SD version of MiniTraxFM. Install the standard version, 1.0 or newer, first.' : 'This FM-1 has other firmware. Install MiniTraxFM standard first.');
     throw e;
   }
 }
 
-// an FM-1 from before the packs of eight songs keeps its songs and samples in another layout: neither read nor written
-const current = (id) => { if (versionOf(id) < EIGHT_SONGS) throw fail('old', 'Your FM-1 has an older MiniTraxFM, from before MiniTrax Packs of 8 projects. Update it to the newest standard version first. Nothing on it was changed.'); };
+// an FM-1 from before the packs with synth patches (0.23) can't take one: neither read nor written
+const current = (id) => { if (versionOf(id) < OLDEST) throw fail('old', "Your FM-1 has an older MiniTraxFM, which can't load MiniTrax Packs made here. Update it to version 1.0 or newer first. Nothing on it was changed."); };
 
 /** a port the person picked from the list 'notfound' gives: asked, and remembered when an FM-1 answers */
 export async function tryPort(name) {
@@ -67,8 +67,8 @@ const REFUSED = {
   14: "The FM-1 doesn't have room for this. Nothing was changed.",
 };
 
-/** a .mtx or .mtxpack file onto the FM-1. own: it has a Rhythm song with a track each. on(step, share from 0 to 1): 'find', 'song', 'ask' (the question on its screen), 'samples' */
-export async function sendAll(file, on = () => {}, own = false) {
+/** a .mtx or .mtxpack file onto the FM-1. on(step, share from 0 to 1): 'find', 'song', 'ask' (the question on its screen), 'samples' */
+export async function sendAll(file, on = () => {}) {
   let parts;
   try { parts = PB.split(file); } catch (e) { throw fail(e.code, plain(e)); }
   const { image, sections } = parts, data = sections.find((s) => s.tag === SAMPLES.tag)?.data;
@@ -77,7 +77,6 @@ export async function sendAll(file, on = () => {}, own = false) {
   let code;
   try {
     current(id);
-    if (own && versionOf(id) < EIGHT_KITS) throw fail('shared', 'Rhythm projects with a track each need MiniTraxFM 0.4 or newer. Your FM-1 has an older one, so nothing was loaded.');
     on('song', 0);
     try { code = await PB.restore(link, image, (what, pct) => (what === 'ask' ? on('ask') : on('song', pct / 100))); } catch (e) { throw fail(e.code, plain(e)); }
     if (code) throw fail('refused', REFUSED[code] ?? `The FM-1 could not take the project: ${PB.ERRORS[code] ?? `error ${code}`}.`);

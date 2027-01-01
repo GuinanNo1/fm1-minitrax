@@ -4,7 +4,7 @@
 <head>
 <meta charset="utf-8">
 <title>Circuit2MiniTrax converter</title>
-<meta name="claude:search" content="A converter that turns projects from a Novation Circuit Tracks or Circuit Rhythm pack into a MiniTraxFM MiniTrax Pack for the M-VAVE FM-1. You open a pack, pick a project, listen to its samples and choose which to keep, see how much memory it needs, play it on an FM-1 emulator on the page, and download it for the standard firmware (a .mtx file loaded over USB) or for the SD version (files for an SD card or USB stick). Numbered steps in a plain light or dark layout, like the RosettaGM converters.">
+<meta name="claude:search" content="A converter that turns projects from a Novation Circuit Tracks or Circuit Rhythm pack into a MiniTraxFM MiniTrax Pack for the M-VAVE FM-1. You open a pack, pick a project, listen to its samples and choose which to keep, see how much memory it needs, play it on an FM-1 emulator on the page, and download it as a .mtxpack file loaded over USB. Numbered steps in a plain light or dark layout, like the RosettaGM converters.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="page.css">
@@ -12,9 +12,10 @@
 <body class="simple is-standard">
 <header class="wrap">
   <h1>Circuit2MiniTrax <span>Circuit Tracks and Rhythm projects on the FM-1</span></h1>
-  <p class="version">Version <b id="version">1.6.2</b>, made <time id="made" datetime="2027-01-01T10:26Z">2027-01-01, 10:26 UTC</time></p>
+  <p class="version">Version <b id="version">2.0</b>, made <time id="made" datetime="2027-01-01T11:26Z">2027-01-01, 11:26 UTC</time></p>
   <p class="lede">Open a Circuit Tracks or Circuit Rhythm pack, choose up to eight of its projects, and play them on MiniTraxFM below. The page runs the real firmware, so what it saves is what your FM-1 would open.</p>
-  <p class="tried">MiniTrax Packs of up to eight Circuit Tracks projects and Rhythm projects made here load and play on a real FM-1. The SD version's files have only been tried in the emulator so far.</p>
+  <p class="tried">MiniTrax Packs of up to eight Circuit Tracks projects and Rhythm projects made here load and play on a real FM-1.</p>
+  <p class="tried" id="new2"><b>New in version 2:</b> MiniTrax Packs made here need MiniTraxFM 1.0 or newer, so update the FM-1 first. They also bring the Circuit pack's synth patches, for PRESET on Synth 1, Synth 2, MIDI 1 and MIDI 2.</p>
 </header>
 <main class="wrap">
   <section>
@@ -66,7 +67,7 @@
       <div id="room"></div>
     </div>
     <details class="standard adv" id="keep"><summary>Keep what's on your FM-1</summary>
-      <p class="hint">Loading a MiniTrax Pack replaces the projects, presets and samples on the FM-1. To put projects beside the ones already there instead, open what's there first. <span class="usb">Connect the FM-1 by USB and stop it, then press Download from the FM-1. </span><span class="nousb">Download it on MiniTraxFM's loading page, then open that file here.</span></p>
+      <p class="hint">Loading a MiniTrax Pack replaces the projects, presets and samples on the FM-1. To put projects beside the ones already there instead, open what's there first. If this pack has synth patches, they replace the ones on the FM-1. <span class="usb">Connect the FM-1 by USB and stop it, then press Download from the FM-1. </span><span class="nousb">Download it on MiniTraxFM's Load a Pack page, then open that file here.</span></p>
       <div class="row"><button class="btn usb" id="readfm1" type="button">Download from the FM-1</button><label class="btn file" for="basefile">Open a saved MiniTrax Pack</label><input type="file" id="basefile" accept=".mtx,.mtxpack" class="away">
         <button class="btn" id="baseoff" type="button" hidden>Don't keep it</button>
         <button class="btn" id="basesave" type="button" hidden>Save a copy</button></div>
@@ -100,6 +101,11 @@
       <p class="status" id="hearstate2" role="status"></p>
     </div>
     <ul class="samples" id="samples"></ul>
+    <details class="standard adv" id="patches" hidden><summary>Choose the synth patches</summary>
+      <p class="hint">The projects and samples go in first, then the patches the projects play, then as many of the others as fit. Untick any you don't want on the FM-1.</p>
+      <div class="row"><button class="btn" id="patchall" type="button">Tick all</button><button class="btn" id="patchnone" type="button">Untick all</button></div>
+      <div class="patchlist" id="patchlist"></div>
+    </details>
     <ul class="notes" id="notes"></ul>
   </section>
 
@@ -131,11 +137,11 @@
     </ol>
     <ol class="hint nousb">
       <li>Connect the FM-1 by USB and stop it.</li>
-      <li>Open MiniTraxFM's loading page in Chrome or Edge, choose the file and press Load.</li>
+      <li>Open MiniTraxFM's Load a Pack page in Chrome or Edge, choose the file and press Load.</li>
       <li>When the FM-1 asks, press SEL. When the page says Done, press PLAY.</li>
     </ol>
     <p class="hint" id="replaces"></p>
-    <p class="hint">The FM-1 needs MiniTraxFM standard 0.2 or newer. The page checks this before it loads anything. Leave the cable in until this page says Done: a big MiniTrax Pack can take the old one's place while it arrives, so if it is cut off, load it again.</p>
+    <p class="hint">The FM-1 needs MiniTraxFM 1.0 or newer. The page checks this before it loads anything. Leave the cable in until this page says Done: a big MiniTrax Pack can take the old one's place while it arrives, so if it is cut off, load it again.</p>
   </section>
 
   <section class="sd" id="s-card" hidden>

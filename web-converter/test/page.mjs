@@ -60,28 +60,30 @@ console.log('sideways scroll on a phone:', await sideways());
 await page.screenshot({ path: `${shots}/standard-phone.png`, fullPage: true });
 await page.setViewportSize({ width: 1100, height: 900 });
 await page.uncheck('#advanced');
-// the SD version
-await page.check('[name="version"][value="sd"]');
-await settle();
-await play('SD');
-await page.screenshot({ path: `${shots}/sd.png`, fullPage: true });
-const [d] = await Promise.all([page.waitForEvent('download'), page.click('#save')]);
-await d.saveAs(`${shots}/song.zip`);
-if (await page.isVisible('#saveall')) {
-  const [w] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.click('#saveall')]);
-  await w.saveAs(`${shots}/pack.zip`);
-  await page.waitForFunction(() => /in slots/.test(document.getElementById('savestate').textContent));
-  console.log('whole pack:', await page.textContent('#savestate'));
+// the SD version, when the page offers it (MiniTraxFM 1.0 has none)
+if (await page.isVisible('[name="version"][value="sd"]')) {
+  await page.check('[name="version"][value="sd"]');
+  await settle();
+  await play('SD');
+  await page.screenshot({ path: `${shots}/sd.png`, fullPage: true });
+  const [d] = await Promise.all([page.waitForEvent('download'), page.click('#save')]);
+  await d.saveAs(`${shots}/song.zip`);
+  if (await page.isVisible('#saveall')) {
+    const [w] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.click('#saveall')]);
+    await w.saveAs(`${shots}/pack.zip`);
+    await page.waitForFunction(() => /in slots/.test(document.getElementById('savestate').textContent));
+    console.log('whole pack:', await page.textContent('#savestate'));
+  }
+  await page.check('#advanced');
+  await page.check('#trim');
+  await page.waitForFunction(() => !document.getElementById('play').disabled);
+  console.log('cut:', (await page.locator('#room b, #meters:not(.sd) b, .is-sd #meters b').allInnerTexts()).join(', '));
+  await page.locator('#samples input').first().uncheck();
+  await page.waitForFunction(() => !document.getElementById('play').disabled);
+  await page.setViewportSize({ width: 390, height: 800 });
+  console.log('sideways scroll on a phone:', await sideways());
+  await page.screenshot({ path: `${shots}/sd-phone.png`, fullPage: true });
 }
-await page.check('#advanced');
-await page.check('#trim');
-await page.waitForFunction(() => !document.getElementById('play').disabled);
-console.log('cut:', (await page.locator('#room b, #meters:not(.sd) b, .is-sd #meters b').allInnerTexts()).join(', '));
-await page.locator('#samples input').first().uncheck();
-await page.waitForFunction(() => !document.getElementById('play').disabled);
-await page.setViewportSize({ width: 390, height: 800 });
-console.log('sideways scroll on a phone:', await sideways());
-await page.screenshot({ path: `${shots}/sd-phone.png`, fullPage: true });
 console.log('errors:', errors);
 await browser.close(); server.close();
 process.exit(errors.length ? 1 : 0);

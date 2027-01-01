@@ -37,8 +37,7 @@ await page.click('#play'); await page.waitForTimeout(2500); await screen('rhythm
 await page.setInputFiles('#file', `${shots}/own.mtxpack`); await settled();
 check(/in project 1/.test(await page.textContent('#packinfo')), `opened again: ${await page.textContent('#packinfo')}`);
 await page.setInputFiles('#file', pack); await page.waitForSelector('#songs .pick');
-await page.check('input[value=sd]'); await page.waitForTimeout(300);
-check(!(await page.isVisible('#tracksets')), 'SD: always shared, no choice');
+if (await page.isVisible('input[value=sd]')) { await page.check('input[value=sd]'); await page.waitForTimeout(300); check(!(await page.isVisible('#tracksets')), 'SD: always shared, no choice'); }
 check(!errors.length, `errors: ${errors.join(', ') || 'none'}`);
 await browser.close(); server.close();
 process.exit(bad ? 1 : 0);

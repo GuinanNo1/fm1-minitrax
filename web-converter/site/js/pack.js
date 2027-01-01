@@ -3,6 +3,7 @@
 // The .ncs, Rhythm and zip readers are RosettaGM's (vendor/).
 import { readZip } from './vendor/zip.js';
 import { parseNCS } from './vendor/ncs.js';
+import { patchName } from './patch.js';
 import { parseRhythm, rhythmMagic } from './vendor/rhythm.js';
 
 const DEFAULT_DRUMS = 0x1a278;           // 4 bytes: each drum track's sample slot
@@ -33,6 +34,14 @@ export async function loadPack(buffer, fileName = '') {
       defaultDrums: [...d.subarray(DEFAULT_DRUMS, DEFAULT_DRUMS + 4)],
     });
   }
+  // the pack's own synth patches (Circuit Tracks): { slot, name, data: 340 bytes }
+  const patches = [];
+  for (const [slot, p] of (rhythm ? [] : index.patches ?? []).entries()) {
+    const get = p?.url ? zip.get(p.url) : null;
+    if (!get) continue;
+    const d = new Uint8Array(await get()), at = d.indexOf(0xf0) + 9;      // (a SysEx message: 9 bytes, the patch, the end)
+    if (at >= 9 && d.length >= at + 341) patches.push({ slot, data: d.slice(at, at + 340), name: patchName(d.subarray(at, at + 340)) });
+  }
   const names = (index.samples ?? []).map((s) => s?.name ?? '');
   const cache = new Map();
   async function sample(slot) {          // { name, wav: the file, rate, frames } or null (an empty slot)
@@ -43,7 +52,7 @@ export async function loadPack(buffer, fileName = '') {
     return cache.get(slot);
   }
   const sampleSizes = (index.samples ?? []).reduce((n, s) => n + (s?.url && zip.sizes.get(s.url) || 0), 0);
-  return { name: index.name || fileName.replace(/\.[^.]+$/, ''), rhythm, projects, errors, sampleNames: names, sample, sampleSizes, bytes: buffer.byteLength };
+  return { name: index.name || fileName.replace(/\.[^.]+$/, ''), rhythm, projects, patches, errors, sampleNames: names, sample, sampleSizes, bytes: buffer.byteLength };
 }
 
 const SLICES = 0x28ce4 + 438;            // 8 tracks x 16 slices: start and length (less one), of 16384

@@ -74,7 +74,7 @@ const settled = (page) => page.waitForFunction(() => !document.getElementById('p
   const fresh = d.fw.backup();
   d.fw.restore(first0.backup);
   await page.reload();
-  await page.check('[name="version"][value="sd"]');
+  if (await page.isVisible('[name="version"][value="sd"]')) await page.check('[name="version"][value="sd"]');
   await page.setInputFiles('#file', `${shots}/backup.mtx`);
   await until(page, 'packinfo', /in project|can't/);
   check(/in project/.test(await text(page, 'packinfo')) && await page.isVisible('#send') && !(await page.isVisible('#s-size')) && !(await page.isVisible('#savemtx')), `a saved file: ${await text(page, 'packinfo')}`);

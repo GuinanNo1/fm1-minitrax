@@ -82,7 +82,7 @@ export async function convertSong(pack, project, wasm, { choice, trim, slot = 1,
   const script = projectScript(project, { sampleAt: at, sampleBase: SAMPLE_BASE, sampleName: (n) => pack.sampleNames[n] ?? '', loop, midi,
     secs: (n) => secs(n, (s) => s.all.length), stored: (n) => secs(n, (s) => s.length) });
   const [clear, ...lines] = script.lines;
-  for (const l of [clear, ...samples.map((f, i) => `cardname ${i + 1} ${f.path}`), ...lines]) fw.run(l);
+  for (const l of [clear, ...samples.map((f, i) => `cardname ${i + 1} ${f.path}`), ...lines.filter((l) => !l.startsWith('mtrecall'))]) fw.run(l);
   const said = fw.run(`projsave ${slot} ${savedName(name ?? project.name)}`);
   fw.run('wait 1500');
   const mine = new RegExp(`^${CARD_DIR}/(PROJ/S${slot}K[^/]*|TAB/PROJ${slot})$`, 'i');

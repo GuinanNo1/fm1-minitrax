@@ -114,19 +114,21 @@ check(!(await page.evaluate(() => document.documentElement.scrollWidth > innerWi
 await page.locator('#s-song').screenshot({ path: `${shots}/names-phone.png` });
 await page.setViewportSize({ width: 1100, height: 900 });
 
-// the SD version
-await page.check('[name="version"][value="sd"]');
-await ready();
-await page.locator('#cardname .pname').fill('Card song');
-await page.locator('#cardname .pname').blur();
-await page.waitForTimeout(100);
-await ready();
-const [z] = await Promise.all([page.waitForEvent('download'), page.click('#save')]);
-check(/^Card song slot/.test(z.suggestedFilename()), `SD: ${z.suggestedFilename()}`);
-await hears.nth(1).click();
-await playing();
-check(await page.evaluate(() => louder(8000)) > 0.02, `SD: ${await said()}`);
-await page.locator('#s-card').screenshot({ path: `${shots}/names-card.png` });
+// the SD version, when the page offers it (MiniTraxFM 1.0 has none)
+if (await page.isVisible('[name="version"][value="sd"]')) {
+  await page.check('[name="version"][value="sd"]');
+  await ready();
+  await page.locator('#cardname .pname').fill('Card song');
+  await page.locator('#cardname .pname').blur();
+  await page.waitForTimeout(100);
+  await ready();
+  const [z] = await Promise.all([page.waitForEvent('download'), page.click('#save')]);
+  check(/^Card song slot/.test(z.suggestedFilename()), `SD: ${z.suggestedFilename()}`);
+  await hears.nth(1).click();
+  await playing();
+  check(await page.evaluate(() => louder(8000)) > 0.02, `SD: ${await said()}`);
+  await page.locator('#s-card').screenshot({ path: `${shots}/names-card.png` });
+}
 check(!errors.length, `errors: ${errors.join('; ') || 'none'}`);
 await browser.close();
 server.close();

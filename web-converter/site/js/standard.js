@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
 // Songs for the standard version (no card): one .mtx file, as tools/ct2mtx makes it. The firmware (standard.wasm) writes
 // the projects as its own backup; the samples go behind them, 22050 Hz and 4 bits, in the 232 KB the FM-1 has for them.
+import { levelled } from './loudness.js';
 import { sampleRows, projectScript, fineTunes, heardOf } from './song.js';
 import { category, make } from './pool.js';
 import { Firmware } from './firmware.js';
 import { savedName } from './job.js';
+import { wanted, patchLine } from './patches.js';
 import { userBank, keptOf, imaEncode, imaDecode, isFactory, sampleBytes, atRate, resample, crc32, TooLong, BANK_MAX_DATA, BANK_HDR, BANK_MAGIC, BANK_VER, BANK_SIZE, BANK_N, REGIONS } from './vendor/loom_samples.js';
 
 const RATE = 22050, SAMPLE_BASE = 17;    // (the firmware's number for the bank's first sample)
@@ -246,7 +248,7 @@ async function keptSamples(base, taken, wasm) {
  *  choice: pack slot -> false (left out); rate, rates: the samples' rate, and by pack slot; standins: a drum of the same
  *  kind for one that does not fit; base: an FM-1's backup (readBase) the songs go into; loop: as projectScript's;
  *  all: samples only unused patterns play too (as tools/ct2mtx) */
-export async function convertStandard(pack, songs, wasm, { choice = {}, rate = RATE, rates = {}, standins = true, base = null, loop = true, all = false } = {}) {
+export async function convertStandard(pack, songs, wasm, { choice = {}, rate = RATE, rates = {}, standins = true, base = null, loop = true, all = false, patchesOff = [] } = {}) {
   const projects = songs.map((s) => s.project), kept = await keptSamples(base, songs.map((s) => s.slot), wasm);
   let p, made;
   for (let less = 0; ; less += 4096) {   // (the bank's exact layout decides: past it, a little less room and again)
@@ -258,16 +260,27 @@ export async function convertStandard(pack, songs, wasm, { choice = {}, rate = R
   const names = new Map([...p.at].map(([slot, i]) => [slot, p.entries[i].name]));
   for (const { project, slot, midi, name = project.name } of songs) {
     const { lines, ...script } = projectScript(project, { sampleAt: p.at, sampleBase: SAMPLE_BASE, peak: (k) => peaks[k],
-      fine: (x) => p.fine.get(x) ?? 0, sampleName: (x) => names.get(x) ?? '', loop, midi,
+      fine: (x) => p.fine.get(x) ?? 0, sampleName: (x) => names.get(x) ?? '', loop, midi: await levelled(project, midi, wasm),
       secs: secs('full'), stored: secs('length') });
     for (const l of lines) fw.run(l);
     const said = fw.run(`projsave ${slot} ${savedName(name)}`);
     if (fw.project(slot) === null) throw new Error(`The firmware did not save ${name} (${said || 'it gave no reason'}).`);
     done.push({ ...script, name, slot, share: +(/(\d+) ?%/.exec(said)?.[1] ?? NaN) });
   }
+  // the pack's synth patches, in the blocks the projects leave
+  let patches = null;
+  if (pack.patches?.length) {
+    const list = wanted(pack, projects, songs.flatMap((s) => s.midi ?? []), patchesOff);
+    fw.run('mtpatchsave 0');
+    const spare = Math.max(0, BLOCKS - blocksOf(fw.backup()));
+    for (const x of list) fw.run(patchLine(x));
+    const m = /patches (-?\d+) of (\d+)/.exec(fw.run(`mtpatchsave ${spare}`));
+    if (!m || m[1] < 0) throw new Error("The firmware did not save the pack's patches.");
+    patches = { fit: +m[1], of: +m[2], used: list.filter((x) => x.used).map((x) => x.name), left: +m[2] === list.length ? list.slice(+m[1]).map((x) => x.name) : [] };
+  }
   const backup = fw.backup();
   return { mtx: mtxFile(backup, bank), backup, bank, own: !!base?.own || projects.some((x) => x.own), rows: p.rows.map(({ s, frames, spans, ...r }) => r),
-    report: { songs: done, used: p.used, room: ROOM, blocks: blocksOf(backup), blockRoom: BLOCKS, samples: p.entries.length, keptBytes: [...kept.user, ...kept.factory].reduce((n, x) => n + (x ? bytesOf(x) : 0), 0) } };
+    report: { patches, songs: done, used: p.used, room: ROOM, blocks: blocksOf(backup), blockRoom: BLOCKS, samples: p.entries.length, keptBytes: [...kept.user, ...kept.factory].reduce((n, x) => n + (x ? bytesOf(x) : 0), 0) } };
 }
 
 /** how many of a backup's parts hold something (but the presets, object 1, which have a place of their own) */

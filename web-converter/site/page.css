@@ -170,3 +170,6 @@ progress { width: 100%; height: 12px; accent-color: var(--accent); }
 .saved .from-pack, body:not(.saved) .from-file { display: none !important; }
 .drop span b { display: inline; }
 @media (max-width: 780px) { .songs .pick { grid-template-columns: 26px minmax(0, 1fr); } .songs i { grid-row: span 2; } .facts { grid-column: 2; display: flex; flex-wrap: wrap; } .facts span:empty { display: none; } .songs .facts span { font-size: .88rem; } }
+
+.patchlist { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: .25rem 1rem; max-height: 22rem; overflow: auto; }
+fieldset.versions { display: none; }      /* (MiniTraxFM 1.0 is the standard version alone) */

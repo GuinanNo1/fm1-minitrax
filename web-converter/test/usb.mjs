@@ -53,18 +53,14 @@ await refuse('a damaged file', {}, /damaged/, hurt);
   const { sendAll } = await fresh([]), e = await err(sendAll(song));
   check(e?.code === 'notfound' && !e.ports.length, `nothing connected: "${e?.message}"`);
 }
-{      // a Rhythm song with a track each needs 0.4
-  const old = Object.assign(await SimFM1.start(wasm, full, { id: 'FM-1_13000300' }), { name: 'MiniTraxFM FM-1' }), was = old.fw.backup(), page = await fresh([old]), e = await err(page.sendAll(song, () => {}, true));
-  check(e?.code === 'shared' && same(was, old.fw.backup()) && !old.asked, `eight kits to 0.3: "${e?.message}"`);
-}
-{      // an FM-1 from before the packs of eight songs: neither written nor read
-  const old = Object.assign(await SimFM1.start(wasm, full, { id: 'FM-1_13000100' }), { name: 'MiniTraxFM FM-1' }), was = old.fw.backup(), page = await fresh([old]), sent = await err(page.sendAll(song)), read = await err(page.readAll());
+{      // an FM-1 from before 1.0, here 0.9.2: neither written nor read
+  const old = Object.assign(await SimFM1.start(wasm, full, { id: 'FM-1_07000902' }), { name: 'MiniTraxFM FM-1' }), was = old.fw.backup(), page = await fresh([old]), sent = await err(page.sendAll(song)), read = await err(page.readAll());
   check(sent?.code === 'old' && read?.code === 'old' && same(was, old.fw.backup()) && !old.asked, `an older FM-1: "${sent?.message}"`);
 }
 if (process.argv[4]) {      // a file from then: as it is onto this one, its songs first
   const file = bytes(process.argv[4]), { bank } = readMtx(file), { projects, samples } = await readBase(file, wasm), d = Object.assign(await SimFM1.start(wasm, full, { id: ID }), { name: 'MiniTraxFM FM-1' });
   await (await fresh([d])).sendAll(file);
-  check(file[4] < 3 && projects.some((x) => x !== null) && samples > 0 && names(d).join() === projects.join() && same(d.bank(bank.length).subarray(2048), bank.subarray(2048)), `an old .mtx file: ${names(d).filter(Boolean).join(', ')}, ${samples} samples`);
+  check(file[4] < 4 && projects.some((x) => x !== null) && samples > 0 && names(d).join() === projects.join() && same(d.bank(bank.length).subarray(2048), bank.subarray(2048)), `an old .mtx file: ${names(d).filter(Boolean).join(', ')}, ${samples} samples`);
 }
 { // under a name the page does not know, other gear beside it
   const d = Object.assign(await SimFM1.start(wasm, full, { id: ID }), { name: 'USB Audio 2' }), keys = { name: 'Keystation 49', got: [], take(b) { this.got.push(b); } };
