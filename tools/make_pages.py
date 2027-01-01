@@ -84,7 +84,7 @@ byRole.forEach((k, r) => {                             // (as on GIO-1's page) a
 """
 
 
-NAV = [("emu/", "Try Out"), ("install/", "Install"), ("guide/", "Quick Guide"), ("mirror/", "Mirror")]
+NAV = [("emu/", "Try Out"), ("install/", "Install"), ("backup/", "Load a pack"), ("guide/", "Quick Guide"), ("mirror/", "Mirror")]
 SHOTS = [("scenes", "Scenes", "White keys start scenes, black keys mute tracks."),
          ("projects", "Projects", "Line up the next project while this one plays."),
          ("mixer", "Mixer", "Four faders at a time on the four knobs."),
