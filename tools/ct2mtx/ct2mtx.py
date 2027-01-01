@@ -47,7 +47,7 @@ import fxmap  # noqa: E402
 import circuitpatch  # noqa: E402
 import knitmap  # noqa: E402
 import pool  # noqa: E402
-from consts import TP, DP, tp_drum, DM_SAMPLE, PM_CHOKE1, SC_MULTIPLY, AUX_FX1, AUX_FX2, \
+from consts import LT, TP, DP, tp_drum, DM_SAMPLE, PM_CHOKE1, SC_MULTIPLY, AUX_FX1, AUX_FX2, \
     RV_LUSH_S, NSTEP, NPATT, NSCENE, NSONG, NDRUM, SN, \
     NSMP_FACT_HOST, TS_HALF, TS_1, TS_2, TS_4, VM  # noqa: E402
 import sampleio as sio  # noqa: E402
@@ -854,6 +854,12 @@ def sound_lines(pr, slot_to, peaks, key_maps, rep):
             name = knitmap.patch_name(pr.patches[s])
             rep(f"  {TRACK_NAMES[s]}: {name}")
             out += [f"param {s + 1} {p} {v}" for p, v in circuitpatch.params(pr.patches[s])]
+            sc = (fx.sidechain_s1, fx.sidechain_s2)[s]
+            duck = fxmap.side_chain(sc)
+            if duck:                           # (its own LFOs are the patch's: the track's is free for it)
+                rep(f"    ducked by Drum {sc.source + 1} (side chain)")
+                out += [f"param {s + 1} {p} {v}" for p, v in zip((TP.LTYPE, TP.LSPEED, TP.LAMT, TP.LDEST, TP.LX),
+                                                                 (LT.PUMP, 4 + sc.source) + duck)]
             out.append(f"mtname {s + 1} {name.lower().replace(' ', '_')[:11]}")
             continue
         v, notes, gains[s] = knitmap.to_knit(pr.patches[s], max(40, min(240, ncs.timing.tempo)), synth_velocity(pr, s))

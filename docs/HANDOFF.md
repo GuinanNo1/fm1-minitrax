@@ -261,3 +261,10 @@ TracksDECK has no such rule, so don't judge mono by it. Patterns follow the same
 which note of a chord comes back (here the highest, the last struck). Test: `mt11_trax_mono.xy`.
 Also TracksDECK's own: `filterHz` holds the corner at 20 Hz but `capCents` counts from 12 Hz, so a low cutoff with a deep envelope opens 0.7
 octave too far; and in Mono an already released note rings on.
+
+**Standard 0.9.6, SD 0.8.6** (1 Jan 2027: Ian's *Da Funk*, Project 24, sounded off). Two things its synths lean on were missing, here and the
+first in TracksDECK too, so comparing the two never showed it. (1) A patch's LFO *Slew*: the LFO follows its wave with a lag, from the middle
+at a note (`SLEW_S`, circuit.c; fitted to calibration set 4's square at 40, 80 and 120, the rest interpolated). Test: `mt12_trax_slew.xy`. Of
+438 patches only the 28 with Slew on a routed LFO changed, bit for bit. (2) The project's *Side Chain*, left out by the converter without a word: now the
+synth track's LFO on "duck", listening to its drum's track (`side_chain`, fxmap.py; calibration set 7c). A project has to be converted again
+for it. Not followed: the side chain's Attack (ours falls at once), and hits whose sample was left out of the bank, which duck nothing.
