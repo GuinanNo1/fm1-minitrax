@@ -4588,7 +4588,7 @@ static void list_home(void)
 {
     char t[20];
     const uint8_t *b = proj.trk[AUX_BRAIN].par;
-    list_add_b(ACTION_NAME_OFF[A_SCENE_AT], scene_at() == 3 ? "scene end" : scene_at() == 2 ? "4 bars" : scene_at() == 1 ? "2 bars" : "next bar",
+    list_add_b(ACTION_NAME_OFF[A_SCENE_AT], scene_at() == 3 ? "next bar" : scene_at() == 2 ? "4 bars" : scene_at() == 1 ? "2 bars" : "scene end",
                LK_PICK, A_SCENE_AT);
     list_act0(A_STORE_SCENE);
     if (!scene_changed())

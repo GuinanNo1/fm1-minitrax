@@ -9,14 +9,14 @@ tap HOME
 tap HOME
 wait 60
 expect listopen 1
-rowval SWITCH AT = next bar
+rowval SWITCH AT = scene end
 row SWITCH AT
 tap SEL
 rowval SWITCH AT = 2 bars
 tap SEL
 tap SEL
 tap SEL
-rowval SWITCH AT = next bar
+rowval SWITCH AT = scene end
 expect listopen 1
 row COPY SCENE
 tap SEL
