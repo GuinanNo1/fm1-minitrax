@@ -500,37 +500,73 @@ static int name_is(const char *a, const char *b) /* two preset names (NAME_LEN, 
 static int preset_apply(int trk, int i);
 /* PRESETS: the next sound of the track's own engine (its factory presets, then the user presets saved from it);
  * the message says what it is for and where: "PAD 3/16 MUSLIN PAD" (a user preset: "PRESET 17/18") */
-/* PRESETS on a trax track (Synth 1, Synth 2): the patches of the pack's projects, Synth 1's and Synth 2's of each as saved,
- * the same one once. Only the patch: the track keeps its level, pan and sends, as on the Tracks */
-static struct { uint8_t slot[CT_NTRK], at[CT_NTRK]; } pk_on = {{0xFF, 0xFF}, {0, 0}};   /* the one picked last, in which project */
+/* PRESETS on a synth track (Synth 1, Synth 2, MIDI 1, MIDI 2): the patches the pack has (project.c trax_get), in the
+ * Tracks pack's order; a pack without them: those its projects' Synth 1 and 2 play, the same one once. Only the patch: the track keeps its level,
+ * pan and sends, as on the Tracks. A track on another synth becomes a trax one */
+static struct { uint8_t slot[CT_NTRK], at[CT_NTRK]; } pk_on = {{[0 ... CT_NTRK - 1] = 0xFF}, {0}};   /* the one picked last, in which project */
+static int patch_any(void)                            /* there are any */
+{
+    if (trax_count())
+        return 1;
+    pack_scan(NPROJ);
+    for (int i = 0; i < PACK_NPATCH; i++)
+        if (pk_hash[i])
+            return 1;
+    return 0;
+}
+static int patch_trk(int trk)                         /* PRESETS on trk goes through them (MIDI alone: it has no sound) */
+{
+    return trk >= 0 && trk < CT_NTRK && !mt_rhythm() &&
+           (ct_trk(trk) || (proj.trk[trk].par[TP_ENGINE] != EG_MIDI && patch_any()));
+}
 static void patch_step(int trk, int d)
 {
-    int all = 0, at = -1, to, i, cur = pk_on.slot[trk] == proj_slot ? pk_on.at[trk] : proj_slot * CT_NTRK + trk;
+    uint8_t *par = proj.trk[trk].par, p[NTP];
+    const int own = trax_count();
+    int all = 0, at = -1, to, i, num = 0;
     char a[16], nm[NAME_LEN + 1];
-    uint8_t p[NTP];
-    pack_scan(NPROJ);
-    for (i = 0; i < PACK_NPATCH; i++)
-        if (pack_first(i) == i) {
-            if (cur < PACK_NPATCH && pack_first(cur) == i)
-                at = all;
-            all++;
-        }
+    if (own) {
+        all = own;
+        if (ct_trk(trk) && (at = trax_find(par, p)) < 0 && pk_on.slot[trk] == proj_slot)   /* (edited since) */
+            at = pk_on.at[trk];
+    } else {
+        int cur = pk_on.slot[trk] == proj_slot ? pk_on.at[trk] : trk < PK_NTRK ? proj_slot * PK_NTRK + trk : PACK_NPATCH;
+        pack_scan(NPROJ);
+        for (i = 0; i < PACK_NPATCH; i++)
+            if (pack_first(i) == i) {
+                if (cur < PACK_NPATCH && pack_first(cur) == i)
+                    at = all;
+                all++;
+            }
+    }
     if (!all) {
         say_no("NO PATCHES", "in this pack");
         return;
     }
     to = at < 0 ? (d > 0 ? 0 : all - 1) : ((at + d) % all + all) % all;
-    for (i = 0, cur = 0; i < PACK_NPATCH; i++)
-        if (pack_first(i) == i && cur++ == to)
-            break;
-    if (pack_patch(i, p, nm))
-        return;
+    if (own) {
+        if ((num = trax_get(i = to, p, nm)) < 0)
+            return;
+    } else {
+        int n = 0;
+        for (i = 0; i < PACK_NPATCH; i++)
+            if (pack_first(i) == i && n++ == to)
+                break;
+        if (pack_patch(i, p, nm))
+            return;
+    }
     undo_sound(trk);
+    if (!ct_trk(trk)) {                          /* (what another synth's sound may have on: off, as the converter has it) */
+        par[TP_ENGINE] = EG_CIRCUIT;
+        par[TP_VOLUME] = 100;
+        par[TP_OCT] = 2;
+        par[TP_LTYPE] = par[TP_CTYPE] = par[TP_S2TYPE] = par[TP_ME(0, ME_TGT)] = par[TP_ME(1, ME_TGT)] = 0;
+    }
     for (int b = 32; b < CT_PATCH; b++) {
         const int q = circuit_par(b);
         if (q >= 0) {
-            const tp_info_t *in = tp_info_par(q, proj.trk[trk].par);
-            proj.trk[trk].par[q] = (uint8_t)clampi(p[q], in->lo, in->hi);
+            const tp_info_t *in = tp_info_par(q, par);
+            par[q] = (uint8_t)clampi(p[q], in->lo, in->hi);
         }
     }
     memcpy(proj.trk[trk].name, nm, NAME_LEN);
@@ -539,12 +575,15 @@ static void patch_step(int trk, int d)
     mark_dirty();
     pk_on.slot[trk] = proj_slot;
     pk_on.at[trk] = (uint8_t)i;
-    s_num(s_num(s_cat(a, "PATCH "), "", (uint32_t)to + 1u), "/", (uint32_t)all);
+    if (num)                                     /* (its number on the Tracks) */
+        s_num(a, "PATCH ", (uint32_t)num);
+    else
+        s_num(s_num(s_cat(a, "PATCH "), "", (uint32_t)to + 1u), "/", (uint32_t)all);
     say(a, nm[0] ? nm : "no name");
 }
 static void preset_step(int trk, int d)
 {
-    if (ct_trk(trk)) {
+    if (patch_trk(trk)) {
         patch_step(trk, d);
         return;
     }

@@ -564,6 +564,22 @@ static int mt_import_cmd(const char *cmd)
         memset(proj.trk[t - 1].name, 0, NAME_LEN);
         for (int i = 0; w[i] && i < NAME_LEN - 1; i++)
             proj.trk[t - 1].name[i] = w[i] == '_' ? ' ' : w[i];
+    } else if (!strcmp(cmd, "mtpatch")) {          /* (mtpatch NUMBER NAME HEX: a patch of the Tracks pack, all its
+                                                    * 340 bytes; the ones wanted most first. Then mtpatchsave) */
+        static uint8_t b[CT_PATCH];
+        int at = 0;
+        if (sscanf(l, "%*s %d %23s %n", &v[0], w, &at) < 2 || !at)
+            host_die("mtpatch NUMBER NAME HEX", l);
+        for (int i = 0; i < CT_PATCH; i++) {
+            unsigned x;
+            if (sscanf(l + at + 2 * i, "%2x", &x) != 1)
+                host_die("mtpatch: 340 bytes", l);
+            b[i] = (uint8_t)x;
+        }
+        trax_add(v[0], w, b);
+    } else if (!strcmp(cmd, "mtpatchsave")) {      /* (mtpatchsave BLOCKS: into this many of the pack's at most) */
+        printf("patches %d of ", tx_adds);
+        printf("%d\n", trax_save(v[0]));
     } else if (!strcmp(cmd, "mtgroove")) {
         proj.groove = (uint8_t)(v[0] >= 0 && v[0] < NGROOVE ? v[0] : GR_SWING);
         engine_groove(proj.groove);

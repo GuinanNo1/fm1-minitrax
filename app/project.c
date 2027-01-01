@@ -783,7 +783,8 @@ static uint8_t stored_known[OBJ_NOBJ];
  * keys' mid level flickered). Forgotten at every write and a restore */
 static uint16_t slot_known, slot_have;
 static uint16_t pk_known;                         /* the slots whose patches are known (below: pack_scan), forgotten with them */
-static void slots_forget(void) { slot_known = 0, pk_known = 0; }
+static uint8_t tx_known, tx_n[NTRAX];             /* the trax patches' objects read, and how many each holds (trax_count) */
+static void slots_forget(void) { slot_known = 0, pk_known = 0, tx_known = 0; }
 _Static_assert(NPROJ <= 16, "a bit a slot");
 char *slot_num(char *p, int slot)
 {
@@ -1626,10 +1627,12 @@ int project_exists(int slot)
     slot_have = (uint16_t)(n ? slot_have | 1u << slot : slot_have & ~(1u << slot));
     return n;
 }
-/* ---- the pack's trax patches: Synth 1's and Synth 2's of every project, as saved (i: the slot * CT_NTRK + the track) */
-#define PACK_NPATCH (NPROJ * CT_NTRK)
+/* ---- the pack's trax patches: Synth 1's and Synth 2's of every project, as saved, for a pack
+ * without the patches of its own (below) (i: the slot * PK_NTRK + the track) */
+#define PK_NTRK 2
+#define PACK_NPATCH (NPROJ * PK_NTRK)
 static uint32_t pk_hash[PACK_NPATCH];                /* a patch's hash, 0: none there */
-static trk_t pk_trk[CT_NTRK] PLAT_POOL;
+static trk_t pk_trk[PK_NTRK] PLAT_POOL;
 static int pack_read(int slot)                       /* a slot's first tracks into pk_trk: 0, or -1 */
 {
     int n;
@@ -1650,12 +1653,12 @@ static void pack_scan(int max)                       /* the slots not known yet 
         if (pk_known >> s & 1u)
             continue;
         const int bad = !project_exists(s) || pack_read(s);
-        for (int t = 0; t < CT_NTRK; t++) {
+        for (int t = 0; t < PK_NTRK; t++) {
             uint32_t h = 2166136261u;
             for (int b = 32; b < CT_PATCH; b++)
                 if (circuit_par(b) >= 0)
                     h = (h ^ pk_trk[t].par[circuit_par(b)]) * 16777619u;
-            pk_hash[s * CT_NTRK + t] = bad || pk_trk[t].par[TP_ENGINE] != EG_CIRCUIT ? 0u : h ? h : 1u;
+            pk_hash[s * PK_NTRK + t] = bad || pk_trk[t].par[TP_ENGINE] != EG_CIRCUIT ? 0u : h ? h : 1u;
         }
         pk_known |= (uint16_t)(1u << s);
         max--;
@@ -1670,13 +1673,211 @@ static int pack_first(int i)                         /* the first place with pat
 }
 static int pack_patch(int i, uint8_t *par, char *name)   /* patch i as a track's parameters, its name (NAME_LEN + 1): 0 */
 {
-    if (i < 0 || i >= PACK_NPATCH || pack_read(i / CT_NTRK))
+    if (i < 0 || i >= PACK_NPATCH || pack_read(i / PK_NTRK))
         return -1;
-    memcpy(par, pk_trk[i % CT_NTRK].par, NTP);
-    memcpy(name, pk_trk[i % CT_NTRK].name, NAME_LEN);
+    memcpy(par, pk_trk[i % PK_NTRK].par, NTP);
+    memcpy(name, pk_trk[i % PK_NTRK].name, NAME_LEN);
     name[NAME_LEN] = 0;
     return 0;
 }
+/* ---- the pack's own trax patches, in objects of their own (OBJ_TRAX0 ..; the converter writes them: host.c mtpatch).
+ * An object, whole in itself: TRAX_MAGIC, u8 how many, u8 0, u16 TRAX_NB; the bytes most of its patches have (TRAX_NB:
+ * patch bytes 32 on that circuit_par keeps, in order, as the track's parameters hold them); then each patch: u16 its length after
+ * these two, u8 its number in the Tracks pack (1..128; 0: a project's own), u8 the name's length, the name, TRAX_MAP
+ * bytes saying which groups of 8 differ, a byte for each of those saying which of its 8, and the bytes that do */
+#define TRAX_MAGIC 0x3150544Du           /* "MTP1" */
+#define TRAX_NB 297u
+#define TRAX_MAP ((TRAX_NB / 8u + 8u) / 8u)
+#define TRAX_HDR 8u
+static int trax_load(int o)                          /* object o into io_buf: its length, 0 none */
+{
+    const int n = plat_store_load(OBJ_TRAX0 + (uint32_t)o, io_buf, sizeof io_buf);
+    return n >= (int)(TRAX_HDR + TRAX_NB) && get32(io_buf) == TRAX_MAGIC && (io_buf[6] | io_buf[7] << 8) == TRAX_NB ? n : 0;
+}
+/* the patch at byte *at of io_buf (n: its length) as parameters, name and number; *at the next: 0, or -1 (broken) */
+static int trax_take(int n, int *at, uint8_t *par, char *name, int *num)
+{
+    const uint8_t *r = io_buf + *at, *e, *map, *v, *g;
+    int len, nl, k = 0;
+    if (*at + 4 > n || *at + 2 + (len = r[0] | r[1] << 8) > n)
+        return -1;
+    e = r + 2 + len;
+    nl = r[3];
+    map = r + 4 + nl;
+    v = g = map + TRAX_MAP;
+    if (nl > NAME_LEN || v > e)
+        return -1;
+    for (uint32_t i = 0; i <= (TRAX_NB - 1u) / 8u; i++)
+        v += map[i >> 3] >> (i & 7u) & 1u;
+    for (int b = 32; b < CT_PATCH; b++) {
+        const int q = circuit_par(b);
+        if (q < 0)
+            continue;
+        if (!(k & 7) && k && (map[(k - 8) >> 6] >> ((k - 8) >> 3 & 7) & 1u))
+            g++;                                     /* (the group before had a byte of its own) */
+        if ((map[k >> 6] >> (k >> 3 & 7) & 1u) && (g < e && *g >> (k & 7) & 1u)) {
+            if (v >= e)
+                return -1;
+            par[q] = *v++;
+        } else
+            par[q] = io_buf[TRAX_HDR + (uint32_t)k];
+        k++;
+    }
+    *num = r[2];
+    memset(name, 0, NAME_LEN + 1);
+    memcpy(name, r + 4, (uint32_t)nl);
+    *at += 2 + len;
+    return 0;
+}
+static int trax_count(void)
+{
+    int all = 0;
+    for (int o = 0; o < NTRAX; o++) {
+        if (!tx_known)
+            tx_n[o] = trax_load(o) ? io_buf[4] : 0;
+        all += tx_n[o];
+    }
+    tx_known = 1;
+    return all;
+}
+/* patch i as a track's parameters (par: those a patch has, the others left): its number in the Tracks pack, -1 none there */
+static int trax_get(int i, uint8_t *par, char *name)
+{
+    int o = 0, n, at = TRAX_HDR + TRAX_NB, num = -1;
+    if (i < 0 || i >= trax_count())
+        return -1;
+    while (i >= tx_n[o])
+        i -= tx_n[o++];
+    for (n = trax_load(o); i >= 0; i--)
+        if (trax_take(n, &at, par, name, &num))
+            return -1;
+    return num;
+}
+/* the patch those parameters are, -1 none. tmp: NTP bytes */
+static int trax_find(const uint8_t *par, uint8_t *tmp)
+{
+    char nm[NAME_LEN + 1];
+    int all = 0, num;
+    trax_count();
+    for (int o = 0; o < NTRAX; all += tx_n[o++]) {
+        int at = TRAX_HDR + TRAX_NB, n = tx_n[o] ? trax_load(o) : 0;
+        for (int i = 0; i < tx_n[o] && !trax_take(n, &at, tmp, nm, &num); i++) {
+            int b = 32;
+            for (; b < CT_PATCH; b++) {
+                const int q = circuit_par(b);
+                if (q >= 0 && par[q] != tmp[q])
+                    break;
+            }
+            if (b == CT_PATCH)
+                return all + i;
+        }
+    }
+    return -1;
+}
+#ifdef PLAT_HOST
+/* the writer (the converter's): patches gathered, then packed into as many objects as allowed */
+static struct { uint8_t v[TRAX_NB], num; char name[NAME_LEN]; } tx_add[256];
+static int tx_adds;
+static void trax_add(int num, const char *name, const uint8_t *patch)   /* patch: its 340 bytes as the Tracks has them */
+{
+    int k = 0;
+    if (tx_adds >= 256)
+        return;
+    for (int b = 32; b < CT_PATCH; b++)
+        if (circuit_par(b) >= 0) {
+            const tp_info_t *in = tp_info(circuit_par(b), EG_CIRCUIT);
+            const int x = b == 32 ? (patch[b] == 0 ? VM_MONO : patch[b] == 1 ? VM_LEGATO : VM_POLY) : patch[b] & 127;
+            tx_add[tx_adds].v[k++] = (uint8_t)(x < in->lo ? in->lo : x > in->hi ? in->hi : x);
+        }
+    for (k = 0; k < tx_adds; k++)                    /* (the same sound once: the first) */
+        if (!memcmp(tx_add[k].v, tx_add[tx_adds].v, TRAX_NB))
+            return;
+    memset(tx_add[tx_adds].name, 0, NAME_LEN);
+    for (k = 0; name[k] && k < NAME_LEN - 1; k++)
+        tx_add[tx_adds].name[k] = name[k] == '_' ? ' ' : name[k];
+    tx_add[tx_adds++].num = (uint8_t)num;
+}
+static uint32_t trax_make(int from, int n)           /* patches from .. from + n into io_buf: the length, 0 past an object */
+{
+    static uint8_t out[TRAX_HDR + TRAX_NB + 256 * (4 + NAME_LEN + TRAX_MAP + TRAX_NB / 8 + 1 + TRAX_NB)];
+    uint32_t w = TRAX_HDR + TRAX_NB;
+    put32(out, TRAX_MAGIC);
+    out[4] = (uint8_t)n, out[5] = 0, out[6] = (uint8_t)TRAX_NB, out[7] = (uint8_t)(TRAX_NB >> 8);
+    for (uint32_t k = 0; k < TRAX_NB; k++) {         /* the commonest value of each byte */
+        int c[128] = {0}, best = 0;
+        for (int i = from; i < from + n; i++)
+            c[tx_add[i].v[k] & 127]++;
+        for (int x = 1; x < 128; x++)
+            best = c[x] > c[best] ? x : best;
+        out[TRAX_HDR + k] = (uint8_t)best;
+    }
+    for (int i = from; i < from + n; i++) {
+        const uint8_t *v = tx_add[i].v;
+        uint8_t map[TRAX_MAP] = {0}, g[TRAX_NB / 8 + 1] = {0}, *r = out + w;
+        uint32_t nl = 0, at;
+        while (nl < NAME_LEN && tx_add[i].name[nl])
+            nl++;
+        for (uint32_t k = 0; k < TRAX_NB; k++)
+            if (v[k] != out[TRAX_HDR + k])
+                g[k >> 3] |= (uint8_t)(1u << (k & 7u)), map[k >> 6] |= (uint8_t)(1u << (k >> 3 & 7u));
+        r[2] = tx_add[i].num;
+        r[3] = (uint8_t)nl;
+        memcpy(r + 4, tx_add[i].name, nl);
+        memcpy(r + 4 + nl, map, TRAX_MAP);
+        at = 4 + nl + TRAX_MAP;
+        for (uint32_t k = 0; k < sizeof g; k++)
+            if (g[k])
+                r[at++] = g[k];
+        for (uint32_t k = 0; k < TRAX_NB; k++)
+            if (v[k] != out[TRAX_HDR + k])
+                r[at++] = v[k];
+        r[0] = (uint8_t)(at - 2u), r[1] = (uint8_t)((at - 2u) >> 8);
+        w += at;
+    }
+    if (w > PLAT_STORE_MAX)
+        return 0;
+    memcpy(io_buf, out, w);
+    return w;
+}
+static void trax_sort(int n)                        /* those with a number in its order, then the projects' own, as they came */
+{
+#define TX_KEY(x) ((x).num ? (x).num : 999)
+    for (int i = 1; i < n; i++) {
+        const __typeof__(tx_add[0]) x = tx_add[i];
+        int k = i;
+        for (; k && TX_KEY(tx_add[k - 1]) > TX_KEY(x); k--)
+            tx_add[k] = tx_add[k - 1];
+        tx_add[k] = x;
+    }
+}
+/* the patches gathered (the ones wanted most first) saved in max objects at most: how many went in, -1 not saved.
+ * As many of the first as fit, in the Tracks pack's order */
+static int trax_save(int max)
+{
+    static __typeof__(tx_add[0]) all[256];
+    int cut[NTRAX], n = tx_adds, o, i;
+    memcpy(all, tx_add, sizeof all);
+    for (;; n--) {
+        memcpy(tx_add, all, sizeof all);
+        trax_sort(n);
+        for (o = i = 0; o < NTRAX && o < max && i < n; i += cut[o++])
+            for (cut[o] = n - i; cut[o] && !trax_make(i, cut[o]); cut[o]--)
+                ;
+        if (i >= n)
+            break;
+    }
+    for (max = o, o = i = 0; o < NTRAX; o++) {
+        const uint32_t len = o < max ? trax_make(i, cut[o]) : 0;
+        if (o < max)
+            i += cut[o];
+        stored_known[OBJ_TRAX0 + o] = 0;
+        if (save_buf(OBJ_TRAX0 + (uint32_t)o, len))
+            return -1;
+    }
+    tx_adds = 0;
+    return n;
+}
+#endif
 /* a project's name (o[NAME_LEN + 1], "" for a new one's own, NEW) from the N bytes its first object starts with; 0: not a
  * project's */
 #define PROJ_HEAD (offsetof(settings_t, name) + NAME_LEN)

@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Circuit2MiniTrax, all-Trax test</title>
+<meta name="claude:search" content="A converter that turns projects from a Novation Circuit Tracks or Circuit Rhythm pack into a MiniTraxFM project for the M-VAVE FM-1. You open a pack, pick a project, listen to its samples and choose which to keep, see how much memory it needs, play it on an FM-1 emulator on the page, and download it for the standard firmware (a .mtx file loaded over USB) or for the SD version (files for an SD card or USB stick). Numbered steps in a plain light or dark layout, like the RosettaGM converters.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="page.css">
+</head>
+<body class="simple is-standard">
+<header class="wrap">
+  <h1>Circuit2MiniTrax, all-Trax test <span>Circuit Tracks and Rhythm projects on the FM-1</span></h1>
+  <p class="version">Version <b id="version">1.6 trax test</b>, made <time id="made" datetime="2026-12-30T01:40Z">2026-12-30, 01:40 UTC</time></p>
+  <p class="lede">Open a Circuit Tracks or Circuit Rhythm pack, choose up to eight of its projects, and play them on MiniTraxFM below. The page runs the real firmware, so what it saves is what your FM-1 would open.</p>
+  <p class="tried">Packs of up to eight Circuit Tracks projects and Rhythm projects made here load and play on a real FM-1. The SD version's files have only been tried in the emulator so far.</p>
+</header>
+<main class="wrap">
+  <section>
+    <h2>1. Open a pack</h2>
+    <div class="modebar from-pack" id="modebar">
+      <label class="modeswitch" title="Simple shows the main choices; Advanced shows every setting">
+        <span class="ms-simple">Simple</span>
+        <input type="checkbox" id="advanced" role="switch" aria-label="Advanced mode">
+        <span class="ms-adv">Advanced</span>
+      </label>
+      <p class="modechanged" id="modechanged" role="status" hidden></p>
+    </div>
+    <label class="drop" id="drop">
+      <input type="file" id="file" accept=".circuittrackspack,.circuitrhythmpack,.zip,.mtx,.mtxpack">
+      <b>Drop a Circuit Tracks or Rhythm pack here, or <u>choose one</u></b>
+      <span>A .circuittrackspack or .circuitrhythmpack from Novation Components. Or a <b>.mtxpack</b> or <b>.mtx file</b> you saved here, to load it onto the FM-1. Files stay in your browser; nothing is uploaded.</span>
+    </label>
+    <p class="status" id="packinfo" role="status"></p>
+    <fieldset class="versions" id="version">
+      <legend>MiniTraxFM version on your FM-1</legend>
+      <label><input type="radio" name="version" value="standard" checked> <span><b>Standard</b> One MiniTrax pack of up to eight projects in the FM-1's own memory, loaded over USB. They share the room for samples, so long ones may not fit.</span></label>
+      <label><input type="radio" name="version" value="sd"> <span><b>SD</b> Up to 16 projects on a card or USB stick, with their samples at full length.</span></label>
+    </fieldset>
+  </section>
+
+  <section id="s-song" hidden>
+    <h2><span class="standard">2. Choose up to eight projects</span><span class="sd">2. Pick a project</span></h2>
+    <p class="hint">▶ plays a project as the FM-1 will. Press it again to stop.</p>
+    <div class="layout standard" id="layout" hidden>
+      <label class="field" for="tracksets">Rhythm tracks <select id="tracksets"><option value="own">A track each (MiniTraxFM 0.4 on)</option><option value="shared">Shared drum tracks (0.2, 0.3)</option></select></label>
+      <p class="hint">With a track each, Rhythm track 1 is FM-1 track 1, and so on to 8. Shared, some faders and mutes work on two Rhythm tracks at once.</p>
+    </div>
+    <div class="songs" id="songs"></div>
+    <div class="adv unchained" id="unchained" hidden>
+      <h3>Scenes not chained</h3>
+      <p class="hint">These projects have several scenes, but were saved without a scene chain, so PLAY repeats one of them. All their scenes go to the FM-1 either way, each under its own number, unless you choose a smaller pack below. Tick a project to have PLAY run through them all, left to right. The pack itself isn't changed.</p>
+      <div id="chains"></div>
+    </div>
+    <div class="adv unchained" id="smaller" hidden>
+      <h3>Smaller pack</h3>
+      <p class="hint">Leaves out scenes that aren't in the scene chain, to save room. You won't be able to launch them live.</p>
+      <label class="check"><input type="checkbox" id="chainonly"> Make the pack smaller</label>
+    </div>
+    <p class="status" id="hearstate" role="status"></p>
+    <div class="standard mtpack" id="mtpack">
+      <h3>Your MiniTrax pack</h3>
+      <p class="hint" id="renaming">Click a name to change it. The new name shows on the FM-1.</p>
+      <ol id="places"></ol>
+      <div id="room"></div>
+    </div>
+    <details class="standard adv" id="keep"><summary>Keep what's on your FM-1</summary>
+      <p class="hint">Loading a pack replaces the projects, presets and samples on the FM-1. To put projects beside the ones already there instead, open what's there first. <span class="usb">Connect the FM-1 by USB and stop it, then press Read from the FM-1. </span><span class="nousb">Save it with <b>Save to a file</b> on the Load a song page, then open that file here.</span></p>
+      <div class="row"><button class="btn usb" id="readfm1" type="button">Read from the FM-1</button><label class="btn file" for="basefile">Open a saved file</label><input type="file" id="basefile" accept=".mtx,.mtxpack" class="away">
+        <button class="btn" id="baseoff" type="button" hidden>Don't keep it</button>
+        <button class="btn" id="basesave" type="button" hidden>Save a copy</button></div>
+      <p class="status" id="baseinfo" role="status"></p>
+      <div class="row" id="baseinfoports"></div>
+    </details>
+  </section>
+
+  <section id="s-size" hidden>
+    <h2><span class="standard">3. Check the samples</span><span class="sd">3. Check what it needs</span></h2>
+    <div class="meters sd" id="meters"></div>
+    <div class="sounds" id="sounds" hidden></div>
+    <div class="adv options">
+      <label class="check"><input type="checkbox" id="loop" checked> Loop each project</label>
+      <label class="check sd"><input type="checkbox" id="trim"> Cut each sample where the project stops hearing it</label>
+      <label class="check standard"><input type="checkbox" id="standins" checked> Play a built-in drum for one that doesn't fit</label>
+      <label class="field standard" for="rate">Normal quality <select id="rate"><option value="22050">22 kHz</option><option value="16000">16 kHz, a quarter less room</option><option value="11025">11 kHz, half the room</option><option value="8000">8 kHz, a third of the room</option></select></label>
+    </div>
+    <div class="standard fitting">
+      <p class="hint">A lower quality takes less room and sounds duller. ▶ plays a sample as the FM-1 will. Press <b>Original</b> to compare it with the pack's own, also while it plays.</p>
+      <div class="row"><button class="btn" id="fit" type="button">Make them all fit</button><button class="btn" id="unfit" type="button" hidden>All back to normal quality</button>
+        <span class="status" id="fitstate" role="status"></span></div>
+    </div>
+    <h3 class="sd">Samples this project plays</h3>
+    <p class="hint"><b>Untick a sample to leave it out.</b> Its hits are then silent on the FM-1, and the room it took is free for others. You can still play it here, to decide. If the project is playing, it starts again without it.</p>
+    <div class="samplebar">
+      <button class="btn" id="hearsong" type="button" aria-pressed="false">▶ Hear the project</button>
+      <span class="count" id="roomnow" role="status"></span>
+      <button class="btn" id="allin" type="button" hidden>Put them all back</button>
+      <label class="field" for="order">Order <select id="order"><option value="hits">Most played first</option><option value="long">Longest first</option></select></label>
+      <p class="status" id="hearstate2" role="status"></p>
+    </div>
+    <ul class="samples" id="samples"></ul>
+    <details class="standard adv" id="patches" hidden><summary>Choose the synth patches</summary>
+      <p class="hint">The projects and samples go in first, then the patches the projects play, then as many of the others as fit. Untick any you don't want on the FM-1.</p>
+      <div class="row"><button class="btn" id="patchall" type="button">Tick all</button><button class="btn" id="patchnone" type="button">Untick all</button></div>
+      <div class="patchlist" id="patchlist"></div>
+    </details>
+    <ul class="notes" id="notes"></ul>
+  </section>
+
+  <section id="s-play" hidden>
+    <h2 class="from-pack">4. Hear it on the FM-1</h2><h2 class="from-file">2. Hear it on the FM-1</h2>
+    <div class="row"><label class="field standard" id="which" for="playslot">Project <select id="playslot"></select></label><button class="btn primary" id="play" type="button">Load and play</button>
+      <button class="btn" id="toggle" type="button" disabled>Play / stop</button>
+      <span class="status" id="playstate" role="status"></span></div>
+    <div class="scroll"><div class="device" id="device">
+      <svg viewBox="0 0 1000 640" aria-hidden="true"></svg>
+      <canvas width="240" height="240" role="img" aria-label="The FM-1's screen"></canvas>
+      <div class="controls" role="group" aria-label="The FM-1's panel"></div>
+    </div></div>
+    <p class="hint">Click the buttons and keys, and drag the knobs up or down. <span class="from-pack">This is the version you picked in step 1, with the same files.</span></p>
+  </section>
+
+  <section class="standard" id="s-usb" hidden>
+    <h2 class="from-pack">5. Load it onto the FM-1</h2><h2 class="from-file">3. Load it onto the FM-1</h2>
+    <div class="row"><button class="btn primary usb" id="send" type="button">Send to the FM-1</button>
+      <button class="btn from-pack" id="savemtx" type="button">Download the pack</button></div>
+    <progress id="sendbar" max="1" value="0" aria-label="Sent" hidden></progress>
+    <p class="status" id="mtxstate" role="status"></p>
+    <div class="row" id="mtxstateports"></div>
+    <div class="nousb row boxed"><p id="nousb"></p><button class="btn" id="getpage" type="button">Download the page</button></div>
+    <ol class="hint usb">
+      <li>Connect the FM-1 by USB and stop it, then press Send to the FM-1. The browser may ask to allow MIDI.</li>
+      <li>When the FM-1's screen asks whether to load it, press SEL.</li>
+      <li>When this page says Done, press PLAY on the FM-1.</li>
+    </ol>
+    <ol class="hint nousb">
+      <li>Connect the FM-1 by USB and stop it.</li>
+      <li>Open <b>Load a song (standard).html</b> from the MiniTraxFM test package, in Chrome or Edge, and choose the file.</li>
+      <li>When the FM-1 asks, press SEL. When the page says Done, press PLAY.</li>
+    </ol>
+    <p class="hint" id="replaces"></p>
+    <p class="hint">The FM-1 needs the all-Trax test firmware, MiniTraxFM 0.20. Packs made here do not load on other versions. The page checks this before it sends anything. Leave the cable in until this page says Done: a big pack can take the old one's place while it arrives, so if it is cut off, send it again.</p>
+  </section>
+
+  <section class="sd" id="s-card" hidden>
+    <h2>5. Put it on a card or USB stick</h2>
+    <div class="row">
+      <label class="field" for="slot">Project slot <select id="slot"></select></label>
+      <label class="field">Name on the FM-1 <span id="cardname"></span></label>
+      <button class="btn primary" id="save" type="button">Download this project</button>
+      <button class="btn" id="saveall" type="button">Download the whole pack</button>
+    </div>
+    <p class="status" id="savestate" role="status"></p>
+    <p class="hint">Unzip it onto the card, letting the folders merge. A project only replaces the one in the same slot, so you can add projects one at a time. Projects from one pack share their samples.</p>
+    <p class="hint">The FM-1 needs the MiniTraxFM SD test package of 26 December 2026 or later. Older ones don't have the Circuit synth engine. Tied notes hold from the 27 December package on; before it, they are struck again.</p>
+  </section>
+</main>
+<footer class="wrap"><p>MiniTraxFM is built on LOOM-8 and fm1-base by Charles Vestal. Pack reading is from RosettaGM. <span id="build"></span></p></footer>
+<script type="module" src="js/page.js"></script>
+</body>
+</html>

@@ -2400,10 +2400,10 @@ static void insert_tests(void)
                 efx_mark(&m, 0, 50);             /* (the default sends: FX I's delay, FX II's lush) */
                 ok = efx_fit(&m, 24) == 50 && efx_meets(&m, 49, 1) && !efx_meets(&m, 50, EFX_NB - 50);
                 efx_mark(&m, 50, 24);            /* (a track's delay beside them, across the masks' words) */
-                ok = ok && m.w[0] == ~0u && m.w[1] == ~0u && m.w[2] == (1u << 10) - 1u && efx_fit(&m, 4) == 74 &&
-                     efx_fit(&m, 5) == -1 && efx_meets(&m, 73, 1) && !efx_meets(&m, 74, 4);
-                check("the pool's masks: 78 blocks, the default sends and a track's delay beside them, 4 left", ok &&
-                      EFX_NB == 78);
+                ok = ok && m.w[0] == ~0u && m.w[1] == ~0u && m.w[2] == (1u << 10) - 1u && efx_fit(&m, 2) == 74 &&
+                     efx_fit(&m, 3) == -1 && efx_meets(&m, 73, 1) && !efx_meets(&m, 74, 2);
+                check("the pool's masks: 76 blocks, the default sends and a track's delay beside them, 2 left", ok &&
+                      EFX_NB == 76);
             }
             check("a track's memory needs: delay 46 at its longest (1.01 s: 1/4D at 89 BPM), plate 12, lush 27, a chorus 1 "
                   "(a send's 2)",

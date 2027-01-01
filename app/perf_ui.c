@@ -389,7 +389,7 @@ static void perf_now_key(int k, int w)               /* SEL held + a white key: 
 static void list_open(int sm);
 static void pages_tick(void)                          /* once a frame */
 {
-    if (ct_trk(sel_trk()) && !store_held)            /* (the pack's patches, a project a frame: PRESETS then waits for none) */
+    if (sel_trk() < CT_NTRK && !store_held)           /* (the pack's patches, a project a frame: PRESETS then waits for none) */
         pack_scan(1);
     const uint32_t now = plat_ms();
     if (ui.page == P_SETUP && !lst.open && !ui.ask && !ui.card && !ui.sv)   /* (GLO's first page is a list, always) */

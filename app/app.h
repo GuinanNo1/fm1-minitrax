@@ -54,11 +54,12 @@ char *slot_num(char *p, int slot);       /* slot (from 0) as its number from 1, 
  * presets keep theirs and places 4 on come after them (OBJ_PROJ, OBJ_PLACE, OBJ_PART); OBJ_BLE, not pooled, last (the
  * radio's pairing kept under its old number is read as none once, and made again) */
 #define NPLACE_A 3
+#define NTRAX 5                         /* OBJ_TRAX0 ..: the pack's trax patches (project.c trax_get), about 33 an object */
 enum { OBJ_PANEL, OBJ_PRESETS, OBJ_PROJ0, OBJ_UP0 = OBJ_PROJ0 + NPLACE_A * PROJ_NOBJ, OBJ_UP1, OBJ_PROJ3,
-       OBJ_BLE = OBJ_PROJ3 + (NPLACE - NPLACE_A) * PROJ_NOBJ, OBJ_NOBJ };
+       OBJ_TRAX0 = OBJ_PROJ3 + (NPLACE - NPLACE_A) * PROJ_NOBJ, OBJ_BLE = OBJ_TRAX0 + NTRAX, OBJ_NOBJ };
 #define OBJ_PROJ(place, k) ((place) < NPLACE_A ? OBJ_PROJ0 + (place) * PROJ_NOBJ + (k) \
                                                : OBJ_PROJ3 + ((place) - NPLACE_A) * PROJ_NOBJ + (k))
-#define OBJ_IS_PROJ(obj) (((obj) >= OBJ_PROJ0 && (obj) < OBJ_UP0) || ((obj) >= OBJ_PROJ3 && (obj) < OBJ_BLE))
+#define OBJ_IS_PROJ(obj) (((obj) >= OBJ_PROJ0 && (obj) < OBJ_UP0) || ((obj) >= OBJ_PROJ3 && (obj) < OBJ_TRAX0))
 #define OBJ_AT(obj) ((obj) < OBJ_UP0 ? (obj) - OBJ_PROJ0 : (obj) - OBJ_PROJ3 + NPLACE_A * PROJ_NOBJ)
 #define OBJ_PLACE(obj) (OBJ_AT(obj) / PROJ_NOBJ)   /* (of an object OBJ_IS_PROJ) */
 #define OBJ_PART(obj) (OBJ_AT(obj) % PROJ_NOBJ)
@@ -79,6 +80,7 @@ enum { OBJ_PANEL, OBJ_PRESETS, OBJ_PROJ0, OBJ_UP0 = OBJ_PROJ0 + NPLACE_A * PROJ_
     0x97000u, 0x99000u, 0x9B000u, 0x9D000u, 0x9F000u, 0xA1000u, 0xA3000u, \
     0xA5000u, 0xA7000u, 0xA9000u, 0xAB000u, 0xAD000u, 0xAF000u, 0xB1000u, \
     OBJ_NOPAIR7, OBJ_NOPAIR, OBJ_NOPAIR, OBJ_NOPAIRS \
+    OBJ_NOPAIR, OBJ_NOPAIR, OBJ_NOPAIR, OBJ_NOPAIR, OBJ_NOPAIR, \
     0xFC000u}                          /* OBJ_BLE: the radio's address and pairing, in Felucca's settings pair */
 /* the projects' objects pooled (fm1-base storage.c): a sector a copy, so a project of a few KB takes two sectors (three
  * for the biggest converted ones) and the slots share the room. A save writes the new copy before the old one goes, so a
@@ -157,7 +159,7 @@ const char *card_pick_name(int trk, int p);      /* the file the sample knob sho
 #define APP_STORE_POOL_OLD 30u
 #endif
 #define APP_STORE_POOL_OBJ0 OBJ_PROJ0
-#define APP_STORE_POOL_OBJN (OBJ_BLE - OBJ_PROJ0)   /* (and OBJ_UP0, OBJ_UP1) */
+#define APP_STORE_POOL_OBJN (OBJ_BLE - OBJ_PROJ0)   /* (and OBJ_UP0, OBJ_UP1, OBJ_TRAX0 ..) */
 /* up to 0.12 a save wrote every stream object past the packed stream as its format word alone (project.c st_flush:
  * PROJ_STREAM, 4 bytes): nothing to keep, so not moved into the pool (a stream object holds data after the word) */
 /* the resource region (fm1-base device/res.c; fm1.toml resources): jacquard's wavetables and the largest text's
@@ -182,11 +184,13 @@ const char *card_pick_name(int trk, int p);      /* the file the sample knob sho
 #define APP_BACKUP_OBJS {OBJ_PRESETS, OBJ_PROJS(0), OBJ_PROJS(1), OBJ_PROJS(2), OBJ_UP0, OBJ_UP1}
 #else
 #define APP_BACKUP_OBJS {OBJ_PRESETS, OBJ_PROJS(0), OBJ_PROJS(1), OBJ_PROJS(2), OBJ_UP0, OBJ_UP1, \
-    OBJ_PROJS(3), OBJ_PROJS(4), OBJ_PROJS(5), OBJ_PROJS(6), OBJ_PROJS(7)}
+    OBJ_PROJS(3), OBJ_PROJS(4), OBJ_PROJS(5), OBJ_PROJS(6), OBJ_PROJS(7), \
+    OBJ_TRAX0, OBJ_TRAX0 + 1, OBJ_TRAX0 + 2, OBJ_TRAX0 + 3, OBJ_TRAX0 + 4}
 #endif
 #define APP_BACKUP_MAGIC 0x4258544Du     /* "MTXB" */
 #if !FM1B_SD                             /* (the first: base/tools/make_site.py reads it for the backup page) */
-#define APP_BACKUP_VERSION 3u            /* 3: places 4 to 8 after them (.mtxpack); an older one leaves those empty */
+#define APP_BACKUP_VERSION 4u            /* 3: places 4 to 8 after them (.mtxpack); 4: the trax patches (OBJ_TRAX0 ..);
+                                         * an older one leaves those empty */
 #else
 #define APP_BACKUP_VERSION 2u            /* 2: the user presets' objects at the end (OBJ_UP0, OBJ_UP1) */
 #endif

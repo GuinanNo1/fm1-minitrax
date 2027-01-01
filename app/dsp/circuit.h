@@ -10,7 +10,7 @@
 #pragma once
 #include <stdint.h>
 
-#define CT_NTRK 2                     /* the tracks that may play it: the first two (Synth 1, Synth 2) */
+#define CT_NTRK 4                     /* the tracks that may play it: the first four (Synth 1, Synth 2, MIDI 1, MIDI 2) */
 #define CT_STEP_N 32                  /* control step, samples (half a chunk) */
 #define CT_PATCH 340                  /* a patch, bytes */
 #define CT_MACRO(k) (204 + 17 * (k))  /* macro knob k's position; then its four rows of destination, start, end, depth */
