@@ -17,7 +17,7 @@ const full = execFileSync('git', ['rev-parse', commit], { cwd: site, encoding: '
 let html = readFileSync(`${site}index.html`, 'utf8');
 const put = (from, to) => { if (html.split(from).length !== 2) throw new Error(`site/index.html must have ${from} once`); html = html.replace(from, () => to); };
 const title = 'Circuit2MiniTrax: Circuit packs to M-Vave FM-1 (MiniTraxFM)', url = `https://guinanno1.github.io/RosettaGM/${at}`;
-const desc = 'Circuit2MiniTrax turns projects from a Circuit Tracks or Circuit Rhythm pack into a MiniTrax pack for an M-Vave FM-1 with the MiniTraxFM firmware. Hear them on the page, then send them over USB. Runs in your browser.';
+const desc = 'Circuit2MiniTrax turns projects from a Circuit Tracks or Circuit Rhythm pack into a Song Pack for an M-Vave FM-1 with the MiniTraxFM firmware. Hear them on the page, then push them over USB. Runs in your browser.';
 put('<title>Circuit2MiniTrax converter</title>', `<title>${title}</title>
 <meta name="description" content="${desc}">
 <meta property="og:type" content="website">
@@ -53,8 +53,8 @@ put('<header class="wrap">', `<nav class="sitenav" aria-label="RosettaGM">
 put('and play them on MiniTraxFM below.', `and play them below as an FM-1 with the <a href="${fm1}">MiniTraxFM</a> firmware would.`);
 put(' The SD version\'s files have only been tried in the emulator so far.</p>', ` They need MiniTraxFM on the FM-1 (<a href="${fm1}install/">install it</a>), not the firmware it comes with. For testing: please <a href="https://github.com/GuinanNo1/RosettaGM/issues">report problems</a>.</p>`);
 put('<fieldset class="versions" id="version">', '<fieldset class="versions" id="version" hidden>');
-put('Save it with <b>Save to a file</b> on the Load a song page, then open that file here.', `Save it with <b>Save to a file</b> on MiniTraxFM's <a href="${fm1}backup/">Load a pack page</a>, in Chrome or Edge, then open that file here.`);
-put('Open <b>Load a song (standard).html</b> from the MiniTraxFM test package, in Chrome or Edge, and choose the file.', `Open this page, or MiniTraxFM's <a href="${fm1}backup/">Load a pack page</a>, in Chrome or Edge on a computer, and choose the file you downloaded.`);
+put('Pull it on MiniTraxFM\'s Song Packs page, then open that file here.', `Pull it on MiniTraxFM's <a href="${fm1}backup/">Song Packs page</a>, in Chrome or Edge, then open that file here.`);
+put('Open MiniTraxFM\'s Song Packs page in Chrome or Edge, choose the file and press Push.', `Open this page, or MiniTraxFM's <a href="${fm1}backup/">Song Packs page</a>, in Chrome or Edge on a computer, choose the file you downloaded and press Push.`);
 put('Pack reading is from RosettaGM. <span id="build"></span></p>', `The converter is MPL-2.0. The firmware that runs in the page is under the GPL, version 3: its <a href="${git}/tree/${full}">source</a> and <a href="${git}/blob/${full}/LICENSING.md">licences</a>. <span id="build"></span></p>
 <p>Not affiliated with M-Vave, Novation or Focusrite; product names are trademarks of their owners. Part of <a href="${up}">RosettaGM</a>. <a href="${git}">Source on GitHub</a> · <a href="https://github.com/GuinanNo1/RosettaGM/issues">Report a problem</a></p>`);
 put('<script type="module" src="js/page.js"></script>', `<script type="module" src="${up}js/filepick.js?v=20261229ip"></script>\n<script type="module" src="js/page.js"></script>`);

@@ -55,7 +55,7 @@ export function unchained(project) {
 /** what the page says of scenes that the chain doesn't play: [text, strong], null when it plays them all */
 function chainNote(project) {
   const alone = unchained(project), has = songParts(project).map((p) => p.scene), extra = storedScenes(project.ncs).filter((i) => !has.includes(i));
-  if (project.chainOnly) return extra.length ? [`Left out, as they are not in the scene chain: ${sceneNames(extra)}, and the samples only they play.${alone ? ` The project was saved without a scene chain, so only scene ${alone.only + 1} is here.` : ''} The setting is under "Smaller pack" in step 2, in Advanced.`, true] : null;
+  if (project.chainOnly) return extra.length ? [`Left out, as they are not in the scene chain: ${sceneNames(extra)}, and the samples only they play.${alone ? ` The project was saved without a scene chain, so only scene ${alone.only + 1} is here.` : ''} The setting is under "Smaller Song Pack" in step 2, in Advanced.`, true] : null;
   if (alone) return [`${alone.scenes === 2 ? 'Both' : `All ${alone.scenes}`} scenes are here, but the project was saved without a scene chain, so PLAY repeats scene ${alone.only + 1} until you pick another. To have PLAY run through them all, switch on Advanced and tick the project under "Scenes not chained" in step 2.`, true];
   const names = sceneNames(extra);
   return extra.length ? [`${names[0].toUpperCase()}${names.slice(1)} ${extra.length > 1 ? 'are' : 'is'} outside the project's scene chain. ${extra.length > 1 ? 'They are' : 'It is'} on the FM-1 under ${extra.length > 1 ? 'their own numbers' : 'its own number'}, but PLAY doesn't reach ${extra.length > 1 ? 'them' : 'it'} by itself.`, false] : null;

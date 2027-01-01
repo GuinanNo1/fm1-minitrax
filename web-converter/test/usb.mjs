@@ -77,6 +77,6 @@ if (process.argv[4]) {      // a file from then: as it is onto this one, its son
 { // unplugged during the samples
   const d = Object.assign(await SimFM1.start(wasm, full, { id: ID }), { name: 'MiniTraxFM FM-1' }), { sendAll } = await fresh([d]);
   const e = await err(sendAll(song, (s, f) => { if (s === 'samples' && f > 0.3 && !d.unplug) d.unplug = d.out + 1; }));
-  check(e?.code === 'samples' && /Send it again/.test(e.message), `unplugged during the samples: "${e?.message}"`);
+  check(e?.code === 'samples' && /Push it again/.test(e.message), `unplugged during the samples: "${e?.message}"`);
 }
 process.exit(bad ? 1 : 0);

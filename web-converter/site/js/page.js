@@ -215,7 +215,7 @@ async function update() {
       result = r;
       showPlaces(r.report); showRoom(r.report); showSamples(); showSongNotes(r.report);
       const kept = base?.projects.filter((n, k) => n !== null && places[k] === null).length;
-      $('replaces').textContent = base ? `This holds everything you kept, with ${count(songs.length, 'project')} put in${kept ? ` beside ${count(kept, 'project')} of yours` : ''}.` : 'Loading a pack replaces the projects, presets and samples on the FM-1.';
+      $('replaces').textContent = base ? `This holds everything you kept, with ${count(songs.length, 'project')} put in${kept ? ` beside ${count(kept, 'project')} of yours` : ''}.` : 'Pushing a Song Pack replaces the projects, presets and samples on the FM-1.';
     } else {
       const trim = $('trim').checked, list = await ask('list', { project: song, trim });
       if (mine !== round) return;
@@ -265,7 +265,7 @@ function showRoom(r) {
   const fit = rows.filter((x) => x.state === 'in').length, all = rows.filter((x) => !x.missing && x.state !== 'off').length;
   $('room').replaceChildren(el('div', {}, 'Sample room: ', el('b', { textContent: `${kb(r.used)} of ${kb(r.room)}` })),
     el('meter', { min: 0, max: 1, high: 0.9, optimum: 0, value: Math.min(1, r.used / r.room), ariaLabel: 'Sample room used' }),
-    ...(tooBig(r) ? [el('div', { className: 'why', textContent: 'These projects are too big for one pack together. Take one out to save or send it.' })] : []),
+    ...(tooBig(r) ? [el('div', { className: 'why', textContent: 'These projects are too big for one Song Pack together. Take one out to save or push it.' })] : []),
     el('div', { className: fit < all ? 'why' : 'hint', textContent: `${fit === all ? `All ${count(all, 'sample')} fit.` : `${fit} of ${count(all, 'sample')} fit.`}${r.keptBytes ? ` ${kb(r.keptBytes)} is what your other projects play.` : ''}` }));
 }
 
@@ -612,7 +612,7 @@ $('basefile').onchange = (e) => { openBase(e.target.files[0]); e.target.value = 
 $('baseoff').onclick = () => { base = null; ask('base'); $('baseoff').hidden = $('basesave').hidden = true; say('baseinfo', ''); places = fill(chosen()); place = Math.max(0, places.indexOf(song)); update(); };
 $('basesave').onclick = async () => {
   const d = new Date(), day = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => `${n}`.padStart(2, '0')).join('-');
-  try { await hand(new Blob([base.file], { type: 'application/octet-stream' }), `minitraxfm-backup-${day}.${base.ext}`); } catch (e) { say('baseinfo', `Not saved: ${e.message}`, true); }
+  try { await hand(new Blob([base.file], { type: 'application/octet-stream' }), `minitraxfm-song-pack-${day}.${base.ext}`); } catch (e) { say('baseinfo', `Not saved: ${e.message}`, true); }
 };
 
 // ---- the FM-1 over USB
@@ -622,8 +622,8 @@ addEventListener('beforeunload', (e) => { if (busy) e.preventDefault(); });
 function usbHere() {
   const can = usable();
   document.body.classList.toggle('no-usb', can !== 'yes');
-  $('nousb').textContent = can === 'browser' ? 'This browser can\'t talk to the FM-1. Open this page in Chrome or Edge to send projects straight to it.'
-    : 'This copy of the page isn\'t allowed to use USB. Download the page, open the downloaded file in Chrome or Edge, and it can send projects straight to the FM-1 and read what\'s on it.';
+  $('nousb').textContent = can === 'browser' ? 'This browser can\'t talk to the FM-1. Open this page in Chrome or Edge to push Song Packs straight to it.'
+    : 'This copy of the page isn\'t allowed to use USB. Download the page, open the downloaded file in Chrome or Edge, and it can push Song Packs straight to the FM-1 and pull what\'s on it.';
   $('getpage').hidden = oneFile || can !== 'page';
 }
 const pct = (f) => `${Math.floor(f * 100)}%`;
@@ -654,9 +654,9 @@ const send = () => transfer('mtxstate', async () => {
   const show = (text, f) => { say('mtxstate', text); bar.hidden = f === undefined; if (f !== undefined) bar.value = f; };
   await sendAll(mtx, (step, f) => ({
     find: () => show('Looking for the FM-1…'),
-    song: () => show(`Sending the ${at.length > 1 ? 'pack' : 'project'}: ${pct(f)}`, f),
+    song: () => show(`Pushing the Song Pack: ${pct(f)}`, f),
     ask: () => show('Look at the FM-1. Its screen asks whether to load this. Press SEL to load, or HOME to keep what you have.'),
-    samples: () => show(`Loaded. Now sending the samples: ${pct(f)}. Leave the FM-1 connected.`, f),
+    samples: () => show(`Loaded. Now pushing the samples: ${pct(f)}. Leave the FM-1 connected.`, f),
   })[step](), result.own);
   if (base) {                                          // (what the next song goes beside)
     const kept = await ask('base', { buffer: mtx.slice().buffer });
@@ -667,7 +667,7 @@ const send = () => transfer('mtxstate', async () => {
 $('send').onclick = send;
 
 const read = () => transfer('baseinfo', async () => {
-  const { file: bytes, playing: on } = await readAll((step, f) => say('baseinfo', step === 'find' ? 'Looking for the FM-1…' : step === 'song' ? `Reading its projects and presets: ${kb(f)}` : `Reading its samples: ${pct(f)}`));
+  const { file: bytes, playing: on } = await readAll((step, f) => say('baseinfo', step === 'find' ? 'Looking for the FM-1…' : step === 'song' ? `Pulling its projects and presets: ${kb(f)}` : `Pulling its samples: ${pct(f)}`));
   await keepBase(bytes, 'From your FM-1');
   if (on && base) $('baseinfo').append(' It was playing, so changes it had not saved yet are not in this.');
 }, read);
@@ -727,7 +727,7 @@ function setMode(advanced) {
   $('advanced').checked = advanced;
   document.body.classList.toggle('simple', !advanced);
   modeTip.set(advanced ? "You're in Advanced mode: every setting is shown. Switch back to Simple at any time; your settings are kept and still applied."
-    : "You're in simple mode: the main choices, with settings that suit most projects. Switch on Advanced to change the normal sample quality, turn looping off, chain scenes that were saved without a chain, make a smaller pack, or keep the projects already on your FM-1.");
+    : "You're in simple mode: the main choices, with settings that suit most projects. Switch on Advanced to change the normal sample quality, turn looping off, chain scenes that were saved without a chain, make a smaller Song Pack, or keep the projects already on your FM-1.");
   modeNote();
 }
 $('advanced').onchange = (e) => { try { localStorage.setItem(MODE, e.target.checked ? '1' : '0'); } catch { /* a private window */ } setMode(e.target.checked); };
