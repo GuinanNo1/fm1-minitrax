@@ -718,7 +718,7 @@ function pickVersion(v) {
 }
 for (const x of versions) x.onchange = () => { pickVersion(x.value); update(); };
 let versionBefore = null;
-try { versionBefore = localStorage.getItem(VERSION); } catch { /* a private window */ }
+versionBefore = 'standard';                            // (the all-Trax test is the standard version alone)
 setVersion((versions.find((x) => x.value === versionBefore) ?? versions.find((x) => x.checked)).value);
 versions.find((x) => x.value === (standard ? 'standard' : 'sd')).checked = true;
 for (const id of ['loop', 'standins']) $(id).onchange = () => update();

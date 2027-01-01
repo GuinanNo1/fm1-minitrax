@@ -49,7 +49,7 @@ for (const path of process.argv.slice(2)) {
       out.push({ l, pk, ms: Number(process.hrtime.bigint() - a) / 1e6 });
     }
     const [a, b, c, d] = out;
-    check(b.l > 0.001, `${s.slot + 1}. ${s.name}: MIDI 1 and 2 on ${songs(true)[i].midi.map((m) => m?.name ?? '-').join(', ')}: level ${(20 * Math.log10(b.l / a.l)).toFixed(1)} dB beside the plain synth, all eight tracks' peak ${d.pk.toFixed(2)}, before ${c.pk.toFixed(2)}; work x${(d.ms / c.ms).toFixed(2)}`);
+    check(b.l > 0.001 || a.l < 1e-6, `${s.slot + 1}. ${s.name}: MIDI 1 and 2 on ${songs(true)[i].midi.map((m) => m?.name ?? '-').join(', ')}: ${a.l < 1e-6 ? "silent in its first scenes with either synth" : `level ${(20 * Math.log10(b.l / a.l)).toFixed(1)} dB beside the plain synth`}, all eight tracks' peak ${d.pk.toFixed(2)}, before ${c.pk.toFixed(2)}; work x${(d.ms / c.ms).toFixed(2)}`);
   }
 }
 process.exit(bad ? 1 : 0);
