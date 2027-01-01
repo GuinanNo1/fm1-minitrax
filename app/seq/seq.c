@@ -1710,8 +1710,9 @@ static uint32_t bar_end(seq_t *s, int start, const seq_sink_t *o, int *end)
     const int again = !start && s->cue == s->scene;   /* MiniTraxFM: the scene playing launched again (its key) */
     for (t = 0; t < NSEQT; t++)
         next[t] = s->chain[t];
-    if (!start && s->cue < NSCENE && s->cue != s->scene && song_plays(s)) {   /* a scene's key while the song plays:
-                                                  * the scene, as cued, and the song stops following its slots */
+    if (!start && s->cue < NSCENE && song_plays(s) && (s->cue != s->scene || !s->song_wait)) {   /* a scene's key while the song plays:
+                                                  * the scene, as cued, and the song stops following its slots. The one
+                                                  * playing too: it stays (but while a new chain waits: made with its key) */
         scene_now = s->cue;
         s->cue = 0xFF;
         s->song_on = 0;

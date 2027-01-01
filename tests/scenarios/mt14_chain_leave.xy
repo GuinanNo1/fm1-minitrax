@@ -1,0 +1,36 @@
+# MiniTraxFM 0.9.9: a single scene's key leaves the scene chain, the key of the scene playing too (it went on before)
+wait 200
+mtclear
+bpm 240
+mtstep 1 1 1 4 100 0 60
+mtscene 1 1 1 1 1 1 1 1 1
+mtscene 2 1 1 1 1 1 1 1 1
+mtscene 3 1 1 1 1 1 1 1 1
+mtslot 1 1 2
+mtslot 2 2 2
+mtsong 2 1
+mtstart 1
+goto Scenes
+wait 50
+expect page Scenes
+# the chain goes on by itself
+tap PLAY
+wait 2500
+expect scene 2
+# the scene playing, by its key: it stays
+tapkey w1
+wait 2000
+expect scene 2
+wait 3000
+expect scene 2
+# another scene's, from the chain
+tap PLAY
+wait 600
+tapkey w0
+wait 100
+tap PLAY
+wait 2500
+expect scene 2
+tapkey w2
+wait 5000
+expect scene 3

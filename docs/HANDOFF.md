@@ -285,3 +285,8 @@ lag in Hz that creeps in: small steps took two to three times too long. Every pa
 with resonance (`RES_24`) is not its. Only "Da Funk" and "Da Funk Lead" in 26 packs use that filter with much resonance. Cutoff,
 envelope 2, drive, distortion, EQ and chorus were tried each way and were right. The recording's two chords start on their last stored note, as
 0.9.7 has it. Test: `mt13_trax_glide.xy` (`glidingT`).
+
+**Standard 0.9.9, SD 0.8.9** (1 Jan 2027, Ian: "sometimes pressing a single scene doesn't seem to break the pattern chain"). The key of the
+scene playing left the scene chain running (`bar_end`, seq.c, took only another scene's): now it stays on that scene from the next bar line, as
+any other scene's key does. A scene waiting, then the playing one's key: the wait is called off and the chain goes on, as before. PLAY from
+stopped still starts the chain again. Test: `mt14_chain_leave.xy`.
