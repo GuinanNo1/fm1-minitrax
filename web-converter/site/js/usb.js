@@ -4,7 +4,7 @@ import { PB, EXTRAS, Link } from './vendor/fm1usb.js';
 
 const SAMPLES = EXTRAS.find((x) => x.tag === 'LSMP');
 const versionOf = (id) => Number(id.split('_')[1].slice(2));      // (FM-1_13000200: 200, version 0.2; from 0.9.2 on FM-1_07)
-const TRAX_TEST = 2000, EIGHT_SONGS = 200, EIGHT_KITS = 400;      // (from 0.2 packs of eight songs, before it three; from 0.4 a drum kit for every track)
+const TRAX_TEST = 2300, EIGHT_SONGS = 200, EIGHT_KITS = 400;      // (from 0.2 packs of eight songs, before it three; from 0.4 a drum kit for every track)
 const PICKED = 'fm1-ports';
 const fail = (code, text) => Object.assign(new Error(text), { code });
 
@@ -32,7 +32,7 @@ async function connect(only = null) {
 }
 
 // an FM-1 from before the packs of eight songs keeps its songs and samples in another layout: neither read nor written
-const current = (id) => { if (versionOf(id) < TRAX_TEST) throw fail('old', 'This page is for the all-Trax test firmware, MiniTraxFM 0.20 or later. Your FM-1 has another version, so nothing was changed. Install the test firmware first, or use the usual Circuit2MiniTrax page.');
+const current = (id) => { if (versionOf(id) < TRAX_TEST) throw fail('old', 'This page is for the all-Trax test firmware, MiniTraxFM 0.23 or later. Your FM-1 has another version, so nothing was changed. Install the test firmware first, or use the usual Circuit2MiniTrax page.');
   if (versionOf(id) < EIGHT_SONGS) throw fail('old', 'Your FM-1 has an older MiniTraxFM, from before the packs of 8 projects. Update it to the newest standard version first. Nothing on it was changed.'); };
 
 /** a port the person picked from the list 'notfound' gives: asked, and remembered when an FM-1 answers */
