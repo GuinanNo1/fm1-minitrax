@@ -2,9 +2,9 @@
 // A Circuit Tracks project as MiniTraxFM host commands (app/host.c: mtclear, param, mtpat, mtstep, mtkit ...), which
 // the firmware itself then runs and saves (firmware.js). The rules are tools/ct2mtx/ct2mtx.py's; test/parity.mjs
 // compares the commands.
-import { TP, DP, tpDrum, VM, DM_SAMPLE, PM_CHOKE1, SC_MULTIPLY, AUX_FX1, AUX_FX2, RV_LUSH_S, TS, LIMIT, pyRound } from './consts.js';
+import { TP, DP, tpDrum, VM, DM_SAMPLE, PM_CHOKE1, SC_MULTIPLY, AUX_FX1, AUX_FX2, RV_LUSH_S, TS, LIMIT, pyRound, LT } from './consts.js';
 import { patchParams, patchName } from './patch.js';
-import { reverb, reverbSend, delay } from './fx.js';
+import { reverb, reverbSend, delay, sideChain } from './fx.js';
 // (what a Circuit Rhythm project shares with it: rhythm.js)
 
 export const TRACKS = ['Synth 1', 'Synth 2', 'MIDI 1', 'MIDI 2', 'Drum 1', 'Drum 2', 'Drum 3', 'Drum 4'];
@@ -456,14 +456,20 @@ export function projectScript(project, { sampleAt, sampleBase, peak = () => 1, f
   const { ncs } = project, fx = ncs.fx, warnings = [], out = [];
   const warn = (text, strong = false) => { if (!warnings.some((w) => w.text === text)) warnings.push({ text, strong }); };
   const stats = newStats(), alone = unchained(project);
-  const sounds = [];
+  const sounds = [], ducked = [];
   out.push('mtclear', `bpm ${tempoOf(ncs)}`, 'mtgroove 0');
   for (let s = 0; s < 2; s++) {
     const name = patchName(project.patches[s]);
     for (const [p, v] of patchParams(project.patches[s])) out.push(`param ${s + 1} ${p} ${v}`);
+    const side = ncs.sidechain[s], duck = sideChain(side);
+    if (duck) {                            // (its own LFOs are the patch's: the track's is free for it)
+      [TP.LTYPE, TP.LSPEED, TP.LAMT, TP.LDEST, TP.LX].forEach((p, i) => out.push(`param ${s + 1} ${p} ${[LT.PUMP, 4 + side.source, ...duck][i]}`));
+      ducked.push(`Drum ${side.source + 1} ducks Synth ${s + 1}`);
+    }
     out.push(`mtname ${s + 1} ${name.toLowerCase().replaceAll(' ', '_').slice(0, 11)}`);
     sounds.push({ track: s, name });
   }
+  if (ducked.length) warn(`${ducked.join(' and ')}, as the project's side chain does on the Circuit. Copies made before version 1.6 of this page leave that out, so convert the project again.`);
   for (let t = 2; t < 4; t++) {
     const notes = ncs.patterns[t].flatMap((p) => p.steps.flatMap((s) => s.notes.filter((_, k) => s.mask >> k & 1).map((n) => n.note)));
     if (!notes.length) continue;

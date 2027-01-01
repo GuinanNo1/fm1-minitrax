@@ -16,6 +16,7 @@ export const DP = { N: 20, MODEL: 0, K1: 1, K2: 2, K3: 3, K4: 4, PAN: 6, VOLUME:
 export const DF = { OFF: 0, LP: 1, HP: 2 };                // a kit key's filter
 export const tpDrum = (key, k) => TP.DRUM0 + key * DP.N + k;
 export const VM = { POLY: 0, MONO: 1, LEGATO: 2 };
+export const LT = { PUMP: 4 };                              // (a track's LFO as "duck")
 export const EG_CIRCUIT = 15, DM_SAMPLE = 10, PM_CHOKE1 = 3, SC_MULTIPLY = 3;
 export const AUX_FX1 = 10, AUX_FX2 = 11, RV_LUSH_S = 12;   // the delay's and the reverb's tracks
 export const TS = { HALF: 0, X1: 1, X2: 2, X3: 3, X4: 4 };

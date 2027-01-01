@@ -7,7 +7,7 @@ import { packCsp } from './vendor/csp.js';
 import { Firmware } from './firmware.js';
 import { LIMIT } from './consts.js';
 
-export const CARD_DIR = '/FM1/FM-1_43';     // (a placeholder in the firmware too: tools/card_conf.py)
+export const CARD_DIR = '/FM1/FM-1_09';     // (SD 0.8.2 on; before it FM-1_43: tools/card_conf.py)
 // The FM-1 keeps the start of every sample in its own memory (base/lib/cards/cstore.c, app/lcard.c lcard_open), in
 // sectors of 4 KB: a sample up to 48 KB whole while there is room, of the others the first 30 ms. ROOM: the two flash
 // windows every build has (27 + 23 sectors); what is left after the code comes on top, and changes from build to build.

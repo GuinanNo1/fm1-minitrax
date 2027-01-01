@@ -37,6 +37,17 @@ export function reverbSend(fx, i) {
   return knob(fx.reverbSends[i] * SEND_BY_TYPE[Math.max(0, Math.min(5, fx.reverbType))]);
 }
 
+// the side chain: its hold in seconds from the hit, the time constant of its return
+const SIDE_HOLD = [[0, 0.015], [50, 0.025], [110, 0.35], [127, 0.6]].map(([k, s]) => [k, Math.log(s)]);
+const SIDE_TAU = [[0, 0.004], [20, 0.008], [70, 0.044], [120, 0.5], [127, 0.6]].map(([k, s]) => [k, Math.log(s)]);
+const envKnob = (secs) => knob(127 * Math.log2(Math.max(1, secs * 1000)) / 13.2877124);
+
+/** a synth's side chain as its track's LFO on "duck": [amount, hold, decay], null when it is off */
+export function sideChain({ source, hold, decay, depth }) {
+  if (source > 3 || depth <= 0) return null;
+  return [knob(0.991 * depth), envKnob(Math.exp(interp(SIDE_HOLD, hold))), envKnob(6.9 * Math.exp(interp(SIDE_TAU, decay)))];
+}
+
 /** [time, repeats, fine, ping width] of the delay */
 export function delay(time, sync, feedback, width, bpm) {
   const secs = Math.min(DELAY_MAX, sync ? (SYNC_BEATS[sync] ?? SYNC_BEATS[1]) * 60 / bpm : time * FREE_STEP);
