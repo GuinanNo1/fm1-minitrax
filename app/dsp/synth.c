@@ -2620,7 +2620,7 @@ void synth_note_off(synth_t *s, int trk, uint32_t tag)
         }
         if (v->tag != tag)
             return;
-        if (t->mono_n > 0) {                     /* back to the note still held */
+        if (t->mono_n > 0 && !is_circuit(s, trk)) {   /* back to the note still held (a Circuit's mono: not) */
             int k = t->mono_n - 1;
             v->note = t->mono_note[k];
             v->tag = t->mono_tag[k];

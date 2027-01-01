@@ -253,3 +253,10 @@ ENV's pages and LFO 1 and 2 (`keys_scenes`, perf.c); the shared LFO's white keys
 track: `patch_step` (ui.c) over `pack_scan` (project.c), which reads each saved project's first two tracks, one project a frame; on SD only
 the open project's. A pack holds only the patches its projects play. All 128 of a Tracks pack would be about 38 KB raw and, from ten
 measured, 12 to 20 KB packed: 3 to 5 of the 26 blocks, a new store object, and the converter writing it.
+
+**Standard 0.9.4, SD 0.8.4** (1 Jan 2027, from Ian's note that *Da Funk*'s synths were off). A mono *trax* track no longer goes back to a key
+still held when the last one is let go (`synth_note_off`): TracksDECK's note simply ends, and a chord as long as the bar sounded on under
+each riff note. Inferred from TracksDECK and Ian's ear, not yet checked on a Circuit Tracks. Test: `mt11_trax_mono.xy`. Of 438 patches from
+26 packs, each playing a phrase of its project, 19 come closer to TracksDECK and none further; the earlier packs' are as they were.
+What else looked off there was TracksDECK's own: `filterHz` holds the corner at 20 Hz but `capCents` counts from 12 Hz, so a low cutoff
+with a deep envelope opens 0.7 octave too far; and in Mono an already released note rings on.
