@@ -16,6 +16,7 @@ extern const int16_t SYNC_MS[16];
 #include "seq/pattern.h"
 #include "seq/seq.h"
 #include "dsp/synth.h"
+#include "dsp/circuit.h"
 #include "dsp/fx.h"
 
 #define APP_NAME "MiniTraxFM"
@@ -395,7 +396,7 @@ typedef struct {
     uint8_t trk_sel;                    /* the track selected */
     uint8_t rsv[10];                    /* (format 4 had 14: its last four are master[0..3] now); rsv[0] the count-in,
                                          * [1] the theme, [2] bits (pages.c): 1 REC's mode, 2 SCENES SWITCH
-                                         * (SCENES_AT_END), 4 AUTOSAVE_OFF, 8 LOOP_FREE, 16 CC_OUT_OFF, 32 SCENES_OUT, 64 BT_AUDIO_ON, 128 BT_MIDI_OFF (bt.c);
+                                         * (SCENES_AT_BAR), 4 AUTOSAVE_OFF, 8 LOOP_FREE, 16 CC_OUT_OFF, 32 SCENES_OUT, 64 BT_AUDIO_ON, 128 BT_MIDI_OFF (bt.c);
                                          * [3] bits: 1 CC_IN_ENDLESS, 2 MOD_VIEW_OFF, 8 and 16 SCENES_AT_2, _4, 128 OTHER_CH_OFF;
                                          * [4..7] the save count (project.c: the slot saved or loaded last opens at
                                          * power-on); [8] the scenes used, written by every save (GLO's list shows
@@ -440,7 +441,7 @@ static inline int mt_engine_ok(int t, int e)
         return 1;                                /* (the aux tracks: their own rules) */
     if (mt_is_drum_trk(t))
         return e == EG_DRUMLINE;
-    return e == EG_KNIT || e == EG_JACQUARD;
+    return e == EG_KNIT || e == EG_JACQUARD || (e == EG_CIRCUIT && t < CT_NTRK && !mt_rhythm());
 }
 extern uint8_t proj_par[NALLTRK][NTP];  /* the tracks' par[] as one contiguous array: what the synth and the
                                          * sequencer read (engine_init gets it); engine_set / engine_set_all

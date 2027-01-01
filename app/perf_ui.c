@@ -31,8 +31,7 @@ static void scene_by_hand(int n)
 {
     if (playing())
         pj_hold();
-    else
-        sc_pick = (uint8_t)(n + 1);
+    (void)n;                                         /* (scene_go: a scene by itself leaves the chain) */
 }
 static int scene_left(void)                          /* the bars the scene playing still has, this one counted */
 {
@@ -43,19 +42,9 @@ static int scene_left(void)                          /* the bars the scene playi
         return seq.song_rep > 1 ? seq.song_rep : 1;
     return len - seq.scene_bar % len;
 }
-static void engine_scene_off(void)                   /* a scene cued by hand: no longer */
+static int play_slot(void)                           /* PLAY: the chain from its first scene; left: the scene picked, alone (-1) */
 {
-    if (seq.cue < NSCENE)
-        engine_scene(cur_scene(), SCENE_BAR);
-}
-static int play_slot(void)
-{
-    const int want = sc_pick ? sc_pick - 1 : -1;
-    int at = want < 0 ? 0 : -1;
-    sc_pick = 0;
-    for (int i = 0; want >= 0 && i < pats.song.len && at < 0; i++)
-        if (pats.song.slot[i].scene == want)
-            at = i;
+    const int at = chain_left ? -1 : 0;
     if (at < 0)
         seq.song_on = 0;
     return at;
@@ -356,8 +345,6 @@ static void sv_scene_btn(int b)                      /* the answer */
         ui.ask_arg = (uint8_t)n;
         ui.scene_from = 0xFF;
         act_clear_scene();
-        if (sc_pick == n + 1)
-            sc_pick = (uint8_t)(cur_scene() + 1);
         sv_show(SV_SC_DEL);
     }
 }

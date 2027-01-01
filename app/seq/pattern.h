@@ -299,7 +299,8 @@ typedef struct {
     uint8_t len;                      /* slots used, 0 = empty */
     uint8_t loop;                     /* 1 = loop, 0 = stop at the end */
     uint8_t meter;                    /* the project's time signature (METER_SIX; kept over CLEAR SONG) */
-    uint8_t rsv;
+    uint8_t recall_off;               /* MiniTraxFM: 1 = MUTE RECALL off, the scenes leave the mutes alone (0 in every
+                                       * project from before it: on). The project's, not the chain's: kept over CLEAR SONG */
     song_slot_t slot[NSONG];
 } song_t;
 

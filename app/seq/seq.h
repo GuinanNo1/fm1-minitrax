@@ -166,6 +166,9 @@ typedef struct {
     volatile uint8_t cue;             /* the scene cued, 0xFF none */
     volatile uint8_t cue_end;         /* what it waits for: 0 the next bar line, 1 track 1's pattern's end, 2 or 4
                                        * a bar line that many bars from the last such (counted from the start) */
+    volatile uint8_t cue_wait;        /* MiniTraxFM: the scene cued waits for the end of the one playing: its bars left, this
+                                       * one counted (0: it waits as cue_end says) */
+    uint8_t cue_hold;                 /* (six_tick to bar_end: this bar line isn't the cue's) */
     volatile uint8_t song_on;         /* the song decides the scenes */
     volatile uint8_t song_pos, song_rep;
     volatile uint16_t scene_bar;                 /* bars since the scene playing was launched (0: its first) */
@@ -309,6 +312,8 @@ int seq_ext_from(seq_t *s, int src, int tick); /* a clock tick (or Start, Contin
                                                 * (any number to 254): 1 = follow it, 0 = another port's clock is followed */
 void seq_cue_scene(seq_t *s, int scene, int at);   /* at the next bar line (at 0), the end of track 1's pattern (1) or
                                                * every 2 or 4 bars (2, 4): cue_end; stopped: now */
+void seq_cue_scene_end(seq_t *s, int scene, int bars);   /* as the scene playing (bars long) ends; over a chain, as its part ends */
+void seq_cue_off(seq_t *s);                    /* no scene cued */
 int seq_cue_left(const seq_t *s);              /* sixteenths before the cued scene's (0: the next), -1 none */
 void seq_set_scene(seq_t *s, int scene);       /* now: the scene's patterns, mutes, brain */
 void seq_bar_go(seq_t *s, int trk, int go, int from, int to);   /* jump to step GO and play the loop FROM .. TO (to 0 = all), at the next bar line (at once while stopped) */

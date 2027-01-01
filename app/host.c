@@ -545,6 +545,12 @@ static int mt_import_cmd(const char *cmd)
         pats.scene[sc].mute = (uint16_t)(n >= 10 ? v[9] : 0);
         if (sc == cur_scene() && !playing())
             engine_scene(sc, SCENE_NOW);
+    } else if (!strcmp(cmd, "mtrecall")) {          /* mtrecall 0|1: MUTE RECALL (the Tracks project's), on without it */
+        pats.song.recall_off = (uint8_t)(n >= 1 && !v[0]);
+        if (pats.song.recall_off && !playing()) {
+            seq.mute = seq.bring = 0;
+            memset(seq.kmute, 0, sizeof seq.kmute);
+        }
     } else if (!strcmp(cmd, "mtsong")) {
         pats.song.len = (uint8_t)(v[0] < 0 ? 0 : v[0] > NSONG ? NSONG : v[0]);
         pats.song.loop = (uint8_t)(v[1] != 0);
@@ -871,6 +877,10 @@ int app_expect(const char *what, int *got)
         *got = ui.sv;
     else if (!strcmp(what, "lights"))
         *got = proj.lights;
+    else if (!strcmp(what, "recall"))               /* MUTE RECALL */
+        *got = !pats.song.recall_off;
+    else if (!strcmp(what, "songon"))               /* the scene chain plays */
+        *got = seq.song_on != 0;
     else if (!strcmp(what, "songwait"))             /* the bars a new scene chain still waits */
         *got = seq.song_wait != 0;
     else if (!strcmp(what, "swing"))                /* % */

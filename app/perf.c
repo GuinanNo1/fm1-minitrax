@@ -44,7 +44,6 @@ static struct {
     char nm[NPLACE][NAME_LEN + 1];
 } pj = {.pos = 0xFF};
 static uint8_t pj_live;                              /* a project loaded on the way from one to the next */
-static uint8_t sc_pick;                              /* a scene picked while stopped, + 1: PLAY starts there */
 static int pj_next(void)                             /* the slot that plays after this project, -1: none */
 {
     int i = pj.pos == 0xFF ? 0 : pj.pos + 1;
@@ -287,7 +286,7 @@ static int scenes_after(uint8_t *o, int max)         /* the scenes that follow t
         o[n++] = (uint8_t)soon;
         return n;
     }
-    if (sg->len < 2 || (playing() && !seq.song_on))
+    if (sg->len < 2 || (playing() ? !seq.song_on : chain_left))
         return 0;
     if (!playing())
         k = 0;
@@ -338,6 +337,7 @@ static void draw_scenes(void)
                                          (uint32_t)ui.scene_pg << 18 | (uint32_t)nn << 19 | (uint32_t)playing() << 23 |
                                          (uint32_t)(soon >= 0 && beat_on()) << 24);
     h = hash_u(mute_hash(h), chain);
+    h = hash_u(h, pats.song.recall_off);
     for (int i = 0; i < NSCENE; i++)
         h = hash_u(h, pats.scene[i].used);
     for (int i = 0; i < nn; i++)
@@ -364,9 +364,11 @@ static void draw_scenes(void)
     }
     num_s((uint32_t)sc + 1u, t);
     big_text(8, 153, 60, t, AL_L, SCENE_GREEN);
+    if (pats.song.recall_off)                    /* (MUTE RECALL off: what comes next smaller, under it) */
+        pt(233, 120, &PF_H, "MUTE RECALL OFF", AL_R, K_REC);
     if (nn) {
         int32_t x = 12 + big_w(60, t);
-        int k = nn, px = 46;
+        int k = nn, px = pats.song.recall_off ? 27 : 46;
         for (;; k--) {                               /* (as many as there is room for) */
             e = t;
             for (int i = 0; i < k; i++)

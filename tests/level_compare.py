@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Each track's sound in two builds of the simulator, on a converted pack's own projects: python3 -I tests/level_compare.py OLD_HOST NEW_HOST
-SAMPLES.smp STORE.img [PROJECTS]. Every project (1..8) is played from its start and from its fifth scene, a track at a
+SAMPLES.smp STORE.img [PROJECTS]. Every project (1..8) is played from its start, its chain going on, a track at a
 time (LOOM_SOLO). A track more than 1 dB off in any two seconds it is heard, or heard in one build alone, fails. To be run before a build is handed over
 (0.9's synths were 20 dB down and every page test passed). The packs are private: not in the repository."""
 import array, math, os, subprocess, sys, tempfile
@@ -30,11 +30,7 @@ expect projslot {proj}
 wav a.wav
 goto Scenes
 tap PLAY
-wait 9000
-press SEL
-tapkey w4
-release SEL
-wait 7000
+wait 24000
 """)
     r = subprocess.run([host, x, out], capture_output=True, text=True, errors="replace", timeout=110, env={**os.environ, "LOOM_SOLO": str(trk)})
     if "FAIL expect projslot" in r.stdout or not os.path.exists(f"{out}/a.wav"):

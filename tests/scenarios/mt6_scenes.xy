@@ -41,7 +41,7 @@ wait 2500
 expect scene 1
 # a chain made while playing waits for the scene's end
 key w1 down
-wait 30
+wait 280
 key w2 down
 wait 30
 key w2 up
