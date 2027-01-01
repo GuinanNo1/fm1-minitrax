@@ -112,6 +112,9 @@ static const xy_t HP24_BACK[] = {{100, 0}, {105, 2}, {110, 3}, {127, 3.5f}}, HP1
 /* the resonance: its Q by the knob (12 dB, 24 dB), less up high and by the Q normalise knob, and the level it costs */
 static const xy_t Q12[] = {{0, .74f}, {20, 1.05f}, {40, 1.52f}, {60, 2.59f}, {80, 4.9f}, {100, 15}, {127, 35}};
 static const xy_t Q24[] = {{0, .74f}, {20, 1.03f}, {40, 1.5f}, {60, 2.59f}, {80, 4.4f}, {100, 5.2f}, {127, 5.9f}};
+/* the 24 dB high-pass's Q holds here: two saws into it at 127 on a Circuit Tracks (Ian's Da Funk Lead, 1 Jan 2027: 3 to 3.5 fits, where the
+ * 24 dB low-pass's table and Q normalise gave 8.5). Noise at 100 came to about 4.4 */
+#define Q_HP24 3.2f
 static const xy_t Q_HIGH[] = {{1700, 0}, {2600, -3.4f}, {4100, -3.2f}, {6500, -6.8f}, {10300, -7}, {16400, -7.2f}};
 static const xy_t Q_NORM[] = {{0, 3.6f}, {32, 2.4f}, {64, 0}, {96, -2.4f}, {127, -4.3f}};
 static const xy_t RES_DB[] = {{0, 0}, {20, -.8f}, {40, -1.3f}, {60, -2.3f}, {80, -3}, {100, -4.1f}, {127, -5.7f}};
@@ -121,6 +124,9 @@ static const xy_t DIST_DB[] = {{0, 10.9f}, {64, 4.8f}, {100, 0}, {127, -7.2f}}; 
 /* an LFO's Slew: it follows its wave with this lag, seconds, from the middle at a note (a square at 40, 80 and 120, fitted to 0.2 %;
  * between and past them it is assumed) */
 static const xy_t SLEW_S[] = {{0, 0}, {20, .0033f}, {40, .0186f}, {60, .061f}, {80, .1107f}, {100, .168f}, {120, .2313f}, {127, .255f}};
+/* a glide is a lag of the pitch in semitones that aims this far past its note and stops on it: so a step of two semitones is there in a
+ * third of its time constant, two octaves in twice that (calibration set 4, portamento 60 to 127, within 0.03 semitones; Ian's Da Funk) */
+#define GLIDE_PAST 4.0f
 static const xy_t CHORUS_MS[] = {{0, 2}, {29, 4.5f}, {64, 9.5f}, {127, 14.1f}};
 static const xy_t BASS_DB[] = {{0, -25}, {32, -8}, {64, 0}, {96, 7}, {127, 12.6f}};
 static const xy_t MID_DB[] = {{0, -41}, {32, -12}, {64, 0}, {96, 7.4f}, {127, 12.2f}};
@@ -473,8 +479,10 @@ static void make_set(set_t *p, const set_t *was, const uint8_t *b, float bpm)
     p->q = two ? AT_LOG(Q24, (float)b[66]) : AT_LOG(Q12, (float)b[66]);
     x = AT(Q_HIGH, fm_exp2f(cut_oct((float)b[64], 0))) * (p->type >= 4 ? .4f : p->type >= 2 ? .3f : 1.0f);
     p->q = .74f + (p->q - .74f) * db(AT(Q_NORM, (float)b[67]) + x);
+    if (p->type == 5)
+        p->q = fm_minf(p->q, Q_HP24);
     x = AT(RES_DB, (float)b[66]);
-    if (p->type == 1 || p->type == 5)
+    if (p->type == 1)
         x += AT(RES_24, (float)b[66]);
     else if (p->type == 3)
         x += AT(RES_BP, (float)b[66]) + AT(CUT_BP, (float)b[64]);
@@ -508,7 +516,7 @@ static void make_set(set_t *p, const set_t *was, const uint8_t *b, float bpm)
         p->lfo_lag[i] = l[2] ? 1.0f / AT(SLEW_S, (float)l[2]) : 0.0f;
         p->lfo_mode[i] = l[7];
     }
-    p->glide = b[33] ? 1.0f / (.0925f * fm_exp2f((float)(b[33] - 100) * (1.0f / 11.7f))) : 0.0f;
+    p->glide = b[33] ? 1.0f / (.1076f * fm_exp2f((float)(b[33] - 100) * (1.0f / 10.9f))) : 0.0f;
     p->glide_k = fm_expf(-(float)CT_STEP_N * DT * p->glide);
     p->pre_glide = b[33] ? (float)(b[34] - 64) : 0.0f;
     p->nroute = 0;
@@ -675,7 +683,7 @@ typedef struct {
     uint8_t first, lev[2];                       /* lev: each oscillator's set of cycles */
     float note, vel, t, ev[2];                   /* ev: the two envelopes' levels by the velocity */
     float pitch, hz, cut, g;                     /* its frequency, its filter's: what they were made from, and they */
-    float glide, glide_by;                       /* the glide's share still to go; the ratio it began at, less 1 */
+    float glide;                                 /* semitones a glide still has to go, GLIDE_PAST with them; below 0 from under */
     float env[3], lfo[2], lagged[2];
     uint32_t ph[2][3], inc[2][3];
     float amp, amp_d, mix[4], mix_d[4], co[3], co_d[3], k;   /* at this sample, and their moves a sample */
@@ -701,10 +709,14 @@ void circuit_start(int vi, int trk, int note, int vel, float from)
     if (from < 0.0f && p->pre_glide != 0.0f)
         from = v->note + p->pre_glide;
     if (from >= 0.0f && p->glide > 0.0f && from != v->note) {
-        v->glide_by = fm_exp2f((from - v->note) * (1.0f / 12.0f)) - 1.0f;
-        v->glide = 1.0f;
+        v->glide = from - v->note;
+        v->glide += v->glide < 0.0f ? -GLIDE_PAST : GLIDE_PAST;
     }
 }
+
+#ifdef PLAT_HOST
+int circuit_gliding(int vi) { return cvs[vi].glide != 0.0f; }
+#endif
 
 float circuit_step(int vi, float pitch, const circuit_ctl_t *c, int n)
 {
@@ -841,11 +853,12 @@ float circuit_step(int vi, float pitch, const circuit_ctl_t *c, int n)
         v->hz = 440.0f * fm_exp2f((pitch - 69.0f) * (1.0f / 12.0f));
     }
     hz = v->hz;
-    if (v->glide > 0.0f) {
+    if (v->glide != 0.0f) {
         v->glide *= n == CT_STEP_N ? p->glide_k : fm_expf(-dt * p->glide);
-        hz *= 1.0f + v->glide_by * v->glide;
-        if (v->glide < 1e-4f)
+        if (fm_fabsf(v->glide) <= GLIDE_PAST)    /* there */
             v->glide = 0.0f;
+        else
+            hz *= fm_exp2f((v->glide < 0.0f ? v->glide + GLIDE_PAST : v->glide - GLIDE_PAST) * (1.0f / 12.0f));
     }
     for (i = 0; i < 2; i++) {
         const float f = hz * p->semi[i] * (oct[i] != 0.0f ? fm_exp2f(oct[i]) : 1.0f), up = f * (4294967296.0f * DT);

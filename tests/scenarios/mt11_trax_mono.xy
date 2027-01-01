@@ -1,5 +1,6 @@
 # MiniTraxFM 0.9.5: on a mono trax track a key still held is struck again when the last one is let go, as on the Circuit Tracks (Ian, by
-# hand); with the amp's sustain at 0 only a new strike sounds. Two let go together: silence, no note left behind. A pattern's notes the same
+# hand, and in a pattern he recorded); with the amp's sustain at 0 only a new strike sounds. Two let go together: silence, no note left behind. Of several held
+# the lowest returns, and a held note struck again ends with the new one
 wait 300
 master 4096
 bpm 120
@@ -36,20 +37,23 @@ peakreset
 wait 300
 expect peak_db_max -50
 expect held1 0
-# a pattern: a chord held for the bar, one riff note over it
-notes 1 1 1 16 100 C3 G3
-notes 1 1 5 4 100 C4
+# a pattern, the notes of a step struck in their stored order: the last one sounds; each riff note gives way to the lowest held
+notes 1 1 1 16 100 C4 D#4 A#4 G4
+notes 1 1 5 2 100 C3
+notes 1 1 9 2 100 C4
 tap PLAY
-wait 700
-peakreset
-wait 100
-expect peak_db_max -40
-wait 300
-expect peak_db_min -20
 wait 200
-peakreset
+expect heldnote1 67
+wait 400
+expect heldnote1 48
 wait 300
-expect peak_db_max -40
+expect heldnote1 60
+peakreset
+wait 50
+expect peak_db_min -20
+# C4, held, is struck again at step 9 and ends with that: D#4 is the lowest left
+wait 400
+expect heldnote1 63
 tap PLAY
 wait 600
 expect held1 0

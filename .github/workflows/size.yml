@@ -44,9 +44,9 @@ jobs:
         export UPKR="$RUNNER_TEMP/upkr/bin/upkr"
         mkdir -p build/size
         # (the all-Trax test: the standard build alone, no SD build and no web pages)
-        ./build.sh --release 0.21 2>&1 | tee build/size/build.txt
-        cp app/build/minitrax-0.21.fwsc app/build/minitrax-0.21-res.bin build/size/
-        python3 tools/offline_installer.py build/size/minitrax-0.21.fwsc "build/size/Install MiniTraxFM all-Trax test.html" --version "0.21 all-Trax test ${GITHUB_SHA::7}"
+        ./build.sh --release 0.22 2>&1 | tee build/size/build.txt
+        cp app/build/minitrax-0.22.fwsc app/build/minitrax-0.22-res.bin build/size/
+        python3 tools/offline_installer.py build/size/minitrax-0.22.fwsc "build/size/Install MiniTraxFM all-Trax test.html" --version "0.22 all-Trax test ${GITHUB_SHA::7}"
         node tests/offline_installer.mjs "build/size/Install MiniTraxFM all-Trax test.html"
         { echo "standard, all-Trax test:"; grep " ok  *image" build/size/build.txt; } > build/size/size.txt
         cat build/size/size.txt

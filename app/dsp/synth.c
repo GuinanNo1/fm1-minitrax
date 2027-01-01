@@ -2512,6 +2512,9 @@ void synth_note_on(synth_t *s, int trk, int note, int vel, int glide_ms, uint32_
             t->mono_vel[t->mono_n] = (uint8_t)vel;
             t->mono_tag[t->mono_n] = tag;
             t->mono_n++;
+        } else if (k >= 0 && is_circuit(s, trk)) {   /* struck again while held: it goes with this one's end */
+            t->mono_vel[k] = (uint8_t)vel;
+            t->mono_tag[k] = tag;
         }
         t->mono_back = 0;
         if (is_circuit(s, trk)) {                /* a Circuit's mono: a voice of its own for each note, the last one's
@@ -2648,20 +2651,23 @@ void synth_note_off(synth_t *s, int trk, uint32_t tag)
     }
 }
 
-/* a Circuit's mono, its note let go over one still held: that one is struck again, as on the Circuit Tracks (Ian, by hand, 1 Jan
- * 2027; the patterns' notes the same, not heard there yet). Once all the moment's notes are in: a new note takes its place, and a
- * chord let go together ends with the last of them */
+/* a Circuit's mono, its note let go over others still held: the lowest of them is struck again, by hand (Ian) and in a pattern (Ian's
+ * recording of Da Funk, Project 9, 1 Jan 2027). Once all the moment's notes are in: a new note takes its place, and a chord let go
+ * together ends with the last of them */
 static void mono_strike_back(synth_t *s)
 {
     for (int i = 0; i < CT_NTRK; i++) {
         trk_t *t = &s->t[i];
-        const int k = t->mono_n - 1;
+        int k = t->mono_n - 1;
         voice_t *v = t->mono_voice >= 0 ? &s->v[t->mono_voice] : 0;
         if (!t->mono_back)
             continue;
         t->mono_back = 0;
         if (!v || v->trk != i || trk_vmode(s, i) == VM_POLY)
             continue;
+        for (int j = k; j > 0; j--)
+            if (t->mono_note[j - 1] < t->mono_note[k])
+                k = j - 1;
         if (k >= 0)
             synth_note_on(s, i, t->mono_note[k], t->mono_vel[k], 0, t->mono_tag[k]);
         else if (v->steal_phase == 1)
@@ -2699,6 +2705,25 @@ int synth_held_trk(const synth_t *s, int trk)    /* (the simulator's heldT) trac
         n += v->trk == trk && v_sounding(v) && (v->steal_phase == 1 ? v->pend_held : v->held);
     }
     return n;
+}
+int synth_held_note(const synth_t *s, int trk)   /* (heldnoteT) the lowest note of those, -1: none */
+{
+    int n = -1;
+    for (int i = 0; i < NVOICE; i++) {
+        const voice_t *v = &s->v[i];
+        if (v->trk == trk && v_sounding(v) && v->steal_phase != 1 && v->held && (n < 0 || v->note < n))
+            n = v->note;
+    }
+    return n;
+}
+int synth_gliding(const synth_t *s, int trk)     /* (glidingT) a trax voice held on the track, its glide not done */
+{
+    for (int i = 0; i < NVOICE; i++) {
+        const voice_t *v = &s->v[i];
+        if (v->trk == trk && v_sounding(v) && v->held && v->engine == EG_CIRCUIT && circuit_gliding(v->vi))
+            return 1;
+    }
+    return 0;
 }
 #endif
 void synth_all_off(synth_t *s, int trk)

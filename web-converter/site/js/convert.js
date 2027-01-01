@@ -155,6 +155,13 @@ function keep4(notes, root) {            // the lowest, the highest, then the lo
   return [ms[0], ms[ms.length - 1], ...rest].sort((a, b) => a - b);
 }
 
+/** a mono patch's chord, its kept notes in the order they strike: the one stored last stays heard, the others are held under it */
+function lastStruck(notes, kept, root) {
+  const last = midiNote(notes.at(-1).note, root);
+  if (kept.length < 2) return kept;
+  return [...(kept.includes(last) ? kept : kept.slice(0, -1)).filter((m) => m !== last), last];
+}
+
 /** the notes a tie goes on into, by the pack's step: Map step -> Set of its notes. A tied note carries on into the same note
  *  where it ends (or up to a step later), in the next pattern or scene too, so that one isn't struck again. Parts whose
  *  track is muted hold nothing */
@@ -185,7 +192,7 @@ export function tiedNotes(project) {
 
 /** a synth or MIDI track's run of steps, each `scale` MiniTraxFM steps long, as MiniTraxFM steps (n in all). A Circuit
  *  step's notes each have a micro-step of their own: those at the same one go together */
-function synthEvents(seq, scale, root, stats, n, tied) {
+function synthEvents(seq, scale, root, stats, n, tied, mono) {
   const evs = new Map();
   seq.forEach((s, i) => {
     if (!s.mask) return;
@@ -195,7 +202,7 @@ function synthEvents(seq, scale, root, stats, n, tied) {
       const [ev, nud] = place(evs, (i * 24 + delay * 4) * scale, n);
       if (!ev.notes.length) ev.nudge = nud;
       else if (nud !== ev.nudge) { stats.timingMerged += notes.length; if (nud === 0) ev.nudge = 0; }   // (one nudge a step)
-      const kept = keep4(notes, root);
+      const four = keep4(notes, root), kept = mono ? lastStruck(notes, four, root) : four;
       stats.notesDropped += new Set(notes.map((x) => midiNote(x.note, root))).size - kept.length;
       for (const m of kept) {
         if (ev.notes.includes(m)) continue;
@@ -309,7 +316,7 @@ function gridEvents(events, coarsest, n16, stats) {
   return best;
 }
 
-function buildLayout(project, drums, keyMaps, stats, warn) {
+function buildLayout(project, drums, keyMaps, stats, warn, mono) {
   const tied = tiedNotes(project);
   const { ncs } = project, root = ncs.scaleRoot % 12;
   const pats = TRACKS.map(() => []), seen = TRACKS.map(() => new Map()), room = sceneRoom(project, warn), over = patternsOver(warn);
@@ -325,7 +332,7 @@ function buildLayout(project, drums, keyMaps, stats, warn) {
     seen[t].set(key, pats[t].length - 1);
     return pats[t].length - 1;
   };
-  const events = (t, seq, scale, n, st) => (t < 4 ? synthEvents(seq, scale, root, st, n, tied)
+  const events = (t, seq, scale, n, st) => (t < 4 ? synthEvents(seq, scale, root, st, n, tied, mono[t])
     : drumEvents(seq, scale, (p) => keyMaps[t - 4].get(p.id) ?? 0, st, n));
   // (swing moves a sixteenth's steps, not an eighth's or longer, nor a triplet's)
   const gridded = (t, seq, k, coarsest, n16) => {
@@ -524,7 +531,7 @@ export function projectScript(project, { sampleAt, sampleBase, peak = () => 1, f
     }
     if (keys.length) out.push(`mtname ${t} ${(sampleName(def) || TRACKS[4 + d].toLowerCase()).replaceAll(' ', '_').slice(0, 11)}`);
   }
-  const lay = buildLayout(project, drums, keyMaps, stats, warn);
+  const lay = buildLayout(project, drums, keyMaps, stats, warn, [...project.patches.slice(0, 2), midi[0]?.data, midi[1]?.data].map((d) => !!d && d[32] < 2));
   const swing = clamp(pyRound((ncs.swing - 50) * 3.3), -99, 99);
   lay.pats.forEach((list, t) => list.forEach(({ length, scale, straight, steps }, i) => {
     const at = `${t + 1} ${i + 1}`;

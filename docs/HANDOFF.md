@@ -257,8 +257,8 @@ measured, 12 to 20 KB packed: 3 to 5 of the 26 blocks, a new store object, and t
 **Standard 0.9.5, SD 0.8.5** (1 Jan 2027, from Ian's note that *Da Funk*'s synths were off). On a mono *trax* track a key still held is struck
 again when the last one is let go, with its own velocity (`mono_back`, `mono_strike_back`): Ian's test by hand on a Circuit Tracks. Up to 0.9.3 the
 pitch went back without a new strike, so a bar-long chord droned under the riff; 0.9.4 let the note end, as TracksDECK does, which is wrong:
-TracksDECK has no such rule, so don't judge mono by it. Patterns follow the same rule, which is assumed: nobody has heard it there yet. So is
-which note of a chord comes back (here the highest, the last struck). Test: `mt11_trax_mono.xy`.
+TracksDECK has no such rule, so don't judge mono by it. Patterns follow the same rule, and the lowest
+held note is the one that returns: measured, see 0.9.7. Test: `mt11_trax_mono.xy`.
 Also TracksDECK's own: `filterHz` holds the corner at 20 Hz but `capCents` counts from 12 Hz, so a low cutoff with a deep envelope opens 0.7
 octave too far; and in Mono an already released note rings on.
 
@@ -269,11 +269,29 @@ at a note (`SLEW_S`, circuit.c; fitted to calibration set 4's square at 40, 80 a
 synth track's LFO on "duck", listening to its drum's track (`side_chain`, fxmap.py; calibration set 7c). A project has to be converted again
 for it. Not followed: the side chain's Attack (ours falls at once), and hits whose sample was left out of the bank, which duck nothing.
 
+**Standard 0.9.7, SD 0.8.7** (1 Jan 2027, measured on Ian's recording of *Da Funk*, Project 9, Synth 1 pattern 3, on a Circuit Tracks: a chord held
+for the bar under a riff, eight bars all the same). Mono in a pattern: a riff note's end strikes a held note again, always the **lowest** still
+held (0.9.5 and 0.9.6 took the last one struck); a held note struck again by the riff ends with it (`mono_strike_back`, `synth_note_on`). The
+chord itself starts on the note **stored last** in its step, whatever its height: `last_struck` in ct2mtx.py puts it last in `mtstep`, which the firmware
+plays in order, so a project has to be converted again for it. One chord is the evidence for that last rule. It changes, of the songs Ian
+approved, *I Feel Love* (the bass chords of its projects sound the lower octave, 43 then 31) and one step of *Out Of Space*. The public web converter
+does not have it yet. `heldnoteT` in a scenario is the lowest note track T's synth voices hold.
+
+**Standard 0.9.8, SD 0.8.8** (1 Jan 2027, measured on Ian's recording of *Da Funk FINAL*, Project 59, Synth 2, the Circuit Tracks and then an
+FM-1 with the all-Trax test 0.21; the simulator gives the FM-1's half). Two faults, both TracksDECK's too. (1) Portamento: a glide is a lag in
+semitones that aims 4 past its note and stops there (`GLIDE_PAST`, circuit.c; calibration set 4 within 0.03 semitones at 60 to 127), not a
+lag in Hz that creeps in: small steps took two to three times too long. Every patch with portamento has it. (2) The 24 dB high-pass: its Q stops at
+`Q_HP24`, where the 24 dB low-pass's table went on (the peak was 6 to 12 dB too strong at resonance 127), and the low-pass's loss of level
+with resonance (`RES_24`) is not its. Only "Da Funk" and "Da Funk Lead" in 26 packs use that filter with much resonance. Cutoff,
+envelope 2, drive, distortion, EQ and chorus were tried each way and were right. The recording's two chords start on their last stored note, as
+0.9.7 has it. Test: `mt13_trax_glide.xy` (`glidingT`).
+
 ## The all-Trax test build (1 Jan 2027, standard 0.20, branch claude/project-thread-7a7cfz)
 
 Ian's ask, a test and not a release: the trax engine on Synth 1, Synth 2, MIDI 1 and MIDI 2, and PRESET choosing among the Tracks
-pack's patches. On top of 0.9.5 (0.20), then 0.9.6 (0.21: LFO Slew and the side chain,
-in the converter's test copy too, `sideChain`, fx.js). Its identity is FM-1_07002000, 0.21's FM-1_07002100, so installing 0.9.5 or later 0.9 builds over it is going back.
+pack's patches. On top of 0.9.5 (0.20), 0.9.6 (0.21: LFO Slew and the side chain,
+in the converter's test copy too, `sideChain`, fx.js) and 0.9.8 (0.22: `last_struck` in the test copy too, `lastStruck`, convert.js,
+and for MIDI 1 and 2 when their trax patch is mono). Its identity is FM-1_07002000, 0.21's FM-1_07002100, 0.22's FM-1_07002200, so installing 0.9.5 or later 0.9 builds over it is going back.
 
 - `CT_NTRK` 4 (`dsp/circuit.h`): 14.6 KB of RAM, most of it the oscillators' cycles. The effects' pool is 76 blocks (78) to
   make room; 4.5 KB free.
@@ -286,5 +304,5 @@ in the converter's test copy too, `sideChain`, fx.js). Its identity is FM-1_0700
 - **Load**, a model from executed instructions (valgrind), not the FM-1's: Ian's converted songs 32 to 102 % today; a lead and 3-note chords on MIDI 1 and 2
   add about 8 points on knit and 35 on trax. Past the limit release tails are cut (`LOAD_ADMIT`). Only the FM-1 settles it.
 - Tests: `mt12_all_trax.xy`; `web-converter/test/trax.mjs PACK..` (every patch of a pack against PRESET's).
-- `web-converter/` here is the converter's test copy (1.7 trax test), from claude/project-thread-k8rcsq: MIDI 1 and 2 on a patch that suits the part, a list of
+- `web-converter/` here is the converter's test copy (1.8 trax test), from claude/project-thread-k8rcsq: MIDI 1 and 2 on a patch that suits the part, a list of
   patches under Advanced. Its packs load on this build alone. Do not publish it.
