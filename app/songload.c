@@ -33,13 +33,13 @@ static int ld_name(char *o, const uint8_t *h, uint32_t n)   /* a project's name 
 static const char *ld_why(int rc)                    /* what went wrong, up to three lines (backup.c RS_E_*; 100 on: the samples') */
 {
     switch (rc) {
-    case 1: case 3: case 4: return "This isn't a MiniTraxFM project,|or it's for another version.";
+    case 1: case 3: case 4: return "This isn't a MiniTrax Pack,|or it's for another version|of MiniTraxFM.";
     case 2: return "The computer stopped sending.|Check the cable,|then send it again.";
-    case 5: case 6: return "The project arrived damaged.|Send it again.";
+    case 5: case 6: return "The pack arrived damaged.|Send it again.";
     case 13: return "Nobody answered in time.|Send it again when you're ready.";
     case 14: return "There's no room for it.|Send fewer projects at once.";
-    case 100: return "The samples stopped arriving.|Some sounds will be missing:|send the project again.";
-    case 101: return "The samples arrived damaged.|Some sounds will be missing:|send the project again.";
+    case 100: return "The samples stopped arriving.|Some sounds will be missing:|send the pack again.";
+    case 101: return "The samples arrived damaged.|Some sounds will be missing:|send the pack again.";
     default: return "The FM-1 couldn't store it.|Send it again.";
     }
 }
@@ -55,18 +55,16 @@ static const char *ld_line(const char *s, int k, char *o)   /* line k of s (o[48
 }
 static void ld_draw(void)
 {
-    static const char *const TITLE[] = {"", "Project arriving", "Load this project?", "Loaded", "Loading samples", "Ready to play", "Not loaded"};
+    static const char *const TITLE[] = {"", "MiniTrax Pack arriving", "Load these projects?", "MiniTrax Pack loaded", "Loading samples", "Ready to play",
+                                        "MiniTrax Pack not loaded"};
     const uint32_t sig = hash_u(hash_u(hash_tag(0xF0u), (uint32_t)ld.on | (uint32_t)ld.pct << 8 | (uint32_t)ld.have << 16 | (uint32_t)ld.chg << 24),
                                 (uint32_t)ld.kb | (uint32_t)ld.rc << 16);
     char t[48];
-    int n = 0;
     if (sig == ld.sig)
         return;
     ld.sig = sig;
-    for (int s = 0; s < NPLACE; s++)
-        n += ld.chg >> s & ld.have >> s & 1;
     cv_begin(240, 40, K_BG);                         /* (bands of 40 lines: the canvas's room) */
-    ui_t(12, 12, ld.on == LD_ASK && n > 1 ? "Load these projects?" : ld.on == LD_FAIL && ld.rc >= 100 ? "Samples missing" : TITLE[ld.on], FSPEC(FT_B, AL_L, ld.on == LD_FAIL ? CK_REC : CK_TEXT));
+    ui_t(12, 12, ld.on == LD_FAIL && ld.rc >= 100 ? "Samples missing" : ld.on == LD_ASK && !(ld.have & (ld.have - 1u)) ? "Load this project?" : TITLE[ld.on], FSPEC(FT_B, AL_L, ld.on == LD_FAIL ? CK_REC : CK_TEXT));
     cv_blit(0, 0);
     const int many = ld.on != LD_FAIL && (ld.have | ld.had) >> 3;
     for (int i = 0; many && i < 4; i++) {            /* a pack of more than three, or one there: two columns of four */

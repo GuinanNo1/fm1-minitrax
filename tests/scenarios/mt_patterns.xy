@@ -87,7 +87,7 @@ shot mt_scenes.png
 tap PLAY
 wait 300
 key w0 down
-wait 50
+wait 280
 key w2 down
 wait 50
 key w2 up

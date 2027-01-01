@@ -123,7 +123,7 @@ static int lz_compress(const uint8_t *in, uint32_t n, lz_sink_t *o)
     return lz_literals(o, in + lit, i - lit);
 }
 
-/* 0 = exactly n bytes came out; -1 = the stream ended early or does not fit */
+/* 0 = exactly n bytes came out; 1 = n did, and there is more; -1 = the stream ended early or is broken */
 static int lz_decompress(lz_src_t *s, uint8_t *out, uint32_t n)
 {
     uint32_t w = 0;
@@ -134,7 +134,9 @@ static int lz_decompress(lz_src_t *s, uint8_t *out, uint32_t n)
             return -1;
         if (c < 0x80) {
             for (len = (uint32_t)c + 1u; len; len--) {
-                if (w >= n || (b = s->get(s->ctx)) < 0)
+                if (w >= n)
+                    return 1;
+                if ((b = s->get(s->ctx)) < 0)
                     return -1;
                 out[w++] = (uint8_t)b;
             }
@@ -148,10 +150,13 @@ static int lz_decompress(lz_src_t *s, uint8_t *out, uint32_t n)
             return -1;
         dist |= (uint32_t)b << 8;
         dist++;
-        if (dist > w || len > n - w)
+        if (dist > w)
             return -1;
-        for (; len; len--, w++)
+        for (; len; len--, w++) {
+            if (w >= n)
+                return 1;
             out[w] = out[w - dist];
+        }
     }
     return 0;
 }

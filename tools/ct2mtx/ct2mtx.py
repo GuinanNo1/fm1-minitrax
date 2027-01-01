@@ -47,7 +47,7 @@ import fxmap  # noqa: E402
 import circuitpatch  # noqa: E402
 import knitmap  # noqa: E402
 import pool  # noqa: E402
-from consts import TP, DP, tp_drum, DM_SAMPLE, PM_CHOKE1, SC_MULTIPLY, AUX_FX1, AUX_FX2, \
+from consts import LT, TP, DP, tp_drum, DM_SAMPLE, PM_CHOKE1, SC_MULTIPLY, AUX_FX1, AUX_FX2, \
     RV_LUSH_S, NSTEP, NPATT, NSCENE, NSONG, NDRUM, SN, \
     NSMP_FACT_HOST, TS_HALF, TS_1, TS_2, TS_4, VM  # noqa: E402
 import sampleio as sio  # noqa: E402
@@ -187,6 +187,17 @@ def keep4(notes, root):
     return sorted(keep + rest[:SN - 2])
 
 
+def last_struck(notes, kept, root):
+    """a mono patch's chord, its kept notes in the order they strike: the one stored last stays heard (Ian's recording of Da Funk,
+    Project 9, on a Circuit Tracks); the others are held under it"""
+    last = max(1, min(127, notes[-1].note_number - 12 + root))
+    if len(kept) < 2:
+        return kept
+    if last not in kept:                     # (one of more than SN: in place of the highest, the lowest being the one that returns)
+        kept = kept[:-1] + [last]
+    return [m for m in kept if m != last] + [last]
+
+
 def tied_notes(pr):
     """the notes a tie goes on into, by the pack's step (its id): {id: {note number}}. A tied note carries on into the same
     note where it ends (or up to a step later), in the next pattern or scene too, so that one isn't struck again. Parts
@@ -224,7 +235,7 @@ def tie_run(pr, parts, into):
             at += dur
 
 
-def synth_events(seq, scale16, root, stats, nsteps, tied):
+def synth_events(seq, scale16, root, stats, nsteps, tied, mono=False):
     """a synth / MIDI track's run of steps (each scale16 MiniTraxFM steps long; nsteps of those in all) as MiniTraxFM
     steps. A Circuit step's notes each have a micro-step of their own: those at the same one go together"""
     evs = {}
@@ -244,6 +255,8 @@ def synth_events(seq, scale16, root, stats, nsteps, tied):
                 if nud == 0:
                     ev.nudge = 0
             kept = keep4(notes, root)
+            if mono:
+                kept = last_struck(notes, kept, root)
             stats["notes_dropped"] += len(set(max(1, min(127, n.note_number - 12 + root)) for n in notes)) - len(kept)
             for m in kept:
                 if m in ev.notes:
@@ -339,8 +352,9 @@ def grid_events(t, seq, k16, coarsest, n16, root, key_maps, stats):
 class Layout:
     """MiniTraxFM's patterns, scenes and song for one project, built from the Circuit's scenes and chains"""
 
-    def __init__(self, rep):
+    def __init__(self, rep, masks=()):
         self.rep = rep
+        self.masks = masks                          # the mutes each scene has
         self.pats = [[] for _ in range(8)]          # per track: (len, scale, evs, straight) in slot order
         self.keys = [{} for _ in range(8)]          # per track: pattern content hash -> slot
         self.scenes = {}                            # its number (from 0): (8 slots (0-based), the tracks muted (bits))
@@ -365,6 +379,8 @@ class Layout:
     def scene(self, part, slots, bars, first):
         """a scene of the project under its own number, or (first False) more of a long one, in 17 to 32; the chain's go in the song"""
         _, mute, number, extra = part
+        if number is not None:
+            mute = self.masks[number]               # (Mute Recall off: kept, and left alone by the FM-1)
         if first:
             at = number or 0
         else:
@@ -395,8 +411,9 @@ def build_layout(pr, key_maps, rep, stats):
             warned.add(s)
             rep(f"  ~ {s}")
 
-    lay = Layout(rep)
-    key_maps = [*key_maps, tied_notes(pr)]           # (after the four drum tracks' maps)
+    lay = Layout(rep, [pr.scene_mask(i) for i in range(len(ncs.scenes))])
+    mono = [t < 2 and not KNIT and pr.patches[t][32] < 2 for t in range(4)]
+    key_maps = [*key_maps, tied_notes(pr), mono]     # (after the four drum tracks' maps)
     for part, drum in zip(all_parts(pr), drum_parts(pr)):
         chains = part[0]
         seqs = [chain_sequence(ncs, t, a, b, warn) for t, (a, b) in enumerate(chains)]
@@ -442,7 +459,7 @@ def build_layout(pr, key_maps, rep, stats):
 
 def events_for(t, seq, scale16, root, key_maps, stats, nsteps):
     if t < 4:
-        return synth_events(seq, scale16, root, stats, max(1, nsteps), key_maps[4])
+        return synth_events(seq, scale16, root, stats, max(1, nsteps), key_maps[4], key_maps[5][t])
     km = key_maps[t - 4]
     return drum_events(seq, scale16, lambda p: km.get(p, 0), stats, max(1, nsteps))
 
@@ -854,6 +871,12 @@ def sound_lines(pr, slot_to, peaks, key_maps, rep):
             name = knitmap.patch_name(pr.patches[s])
             rep(f"  {TRACK_NAMES[s]}: {name}")
             out += [f"param {s + 1} {p} {v}" for p, v in circuitpatch.params(pr.patches[s])]
+            sc = (fx.sidechain_s1, fx.sidechain_s2)[s]
+            duck = fxmap.side_chain(sc)
+            if duck:                           # (its own LFOs are the patch's: the track's is free for it)
+                rep(f"    ducked by Drum {sc.source + 1} (side chain)")
+                out += [f"param {s + 1} {p} {v}" for p, v in zip((TP.LTYPE, TP.LSPEED, TP.LAMT, TP.LDEST, TP.LX),
+                                                                 (LT.PUMP, 4 + sc.source) + duck)]
             out.append(f"mtname {s + 1} {name.lower().replace(' ', '_')[:11]}")
             continue
         v, notes, gains[s] = knitmap.to_knit(pr.patches[s], max(40, min(240, ncs.timing.tempo)), synth_velocity(pr, s))
@@ -955,7 +978,7 @@ def project_script(pr, slot, slot_to, peaks, rep, stats):
     ncs = pr.ncs
     key_maps = [{}, {}, {}, {}]
     rep(f"Project {slot + 1}: \"{pr.name}\" (pack slot {pr.slot + 1}), {ncs.timing.tempo} BPM")
-    lines = ["mtclear", f"bpm {max(40, min(240, ncs.timing.tempo))}", "mtgroove 0"]
+    lines = ["mtclear", f"mtrecall {int(pr.mute_recall())}", f"bpm {max(40, min(240, ncs.timing.tempo))}", "mtgroove 0"]
     lines += sound_lines(pr, slot_to, peaks, key_maps, rep)
     lay = build_layout(pr, key_maps, rep, stats)
     patches = [knitmap.resolve(p) for p in pr.patches[:2]]
@@ -978,7 +1001,7 @@ def project_script(pr, slot, slot_to, peaks, rep, stats):
                 if e.cond:
                     lines.append(f"mtcond {t + 1} {i + 1} {st + 1} {e.cond}")
     if 0 not in lay.scenes:
-        lay.scenes[0] = ((0,) * 8, 0xFF)             # (the FM-1 always has a scene 1: silent)
+        lay.scenes[0] = ((0 if pr.mute_recall() else NPATT - 1,) * 8, 0xFF)             # (the FM-1 always has a scene 1: silent)
     for i, (slots, mute) in sorted(lay.scenes.items()):
         lines.append(f"mtscene {i + 1} " + " ".join(str(p + 1) for p in slots) + (f" {mute}" if mute else ""))
     if len(lay.song) > 1:

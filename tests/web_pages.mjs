@@ -87,6 +87,12 @@ await page.goto(url("install/index.html"));
 await page.waitForTimeout(800);
 if (await page.$("#go")) check(await page.isEnabled("#go"), `the installer has read its firmware: ${await page.textContent("#status")}`);
 else console.log("  --   no firmware in this copy's installer");
+if (existsSync(join(site, "install/before.html"))) {
+  check(await page.$('a[href="before.html"]'), "the installer leads to the version before");
+  await page.goto(url("install/before.html"));
+  await page.waitForTimeout(800);
+  check(await page.isEnabled("#go"), `and that page has read its own: ${await page.textContent("#status")}`);
+}
 await browser.close();
 // the demo's data area is as big as the firmware's
 const st = new Proxy({}, { get: () => () => 0 }), html = readFileSync(join(site, "emu/index.html"), "utf8");

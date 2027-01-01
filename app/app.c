@@ -34,7 +34,7 @@ static int work_end(uint32_t n);
 static int load_force = -1;             /* the script's "load N": the guard sees N %, -1 measured (host.c) */
 #endif
 
-_Static_assert(OBJ_NOBJ == 26 + (NPLACE - 3) * PROJ_NOBJ && OBJ_PROJ0 == 2 && OBJ_UP0 == 23, "the store map lists every object (APP_STORE_MAP)");
+_Static_assert(OBJ_NOBJ == 26 + (NPLACE - 3) * PROJ_NOBJ + NTRAX && OBJ_PROJ0 == 2 && OBJ_UP0 == 23, "the store map lists every object (APP_STORE_MAP)");
 _Static_assert(SMP_REG0 >= 0xC1000u && SMP_REG0 + SMP_REG0_SIZE <= 0xDC000u && SMP_REG0 >= PLAT_DATA_LO,
                "the user sample bank's first window between the project slots and the panel calibration");
 _Static_assert(SMP_REG1 == PLAT_XDATA1_LO && SMP_REG1 + SMP_REG1_SIZE == PLAT_XDATA1_HI,
@@ -910,7 +910,7 @@ void app_backup_restored(void)
         lp_staged(1);                               /* (the projects it staged on the card: current, lproj.c) */
 #endif
     memset(stored_known, 0, sizeof stored_known);  /* (what project.c knew of the flash is stale) */
-    slot_known = 0;
+    slots_forget();
     proj_slot = (uint8_t)ld_open(proj_slot);        /* (the song that came: songload.c) */
     project_device_get();                          /* (a pack changes no setting of the FM-1's) */
     if (project_load(proj_slot) != 0)

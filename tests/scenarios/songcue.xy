@@ -21,7 +21,7 @@ wait 500
 listen
 tapkey w2
 wait 40
-said S3 next bar
+said S3 at its end
 expect scene 1
 wait 1700
 expect scene 3

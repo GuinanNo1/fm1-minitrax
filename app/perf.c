@@ -44,7 +44,6 @@ static struct {
     char nm[NPLACE][NAME_LEN + 1];
 } pj = {.pos = 0xFF};
 static uint8_t pj_live;                              /* a project loaded on the way from one to the next */
-static uint8_t sc_pick;                              /* a scene picked while stopped, + 1: PLAY starts there */
 static int pj_next(void)                             /* the slot that plays after this project, -1: none */
 {
     int i = pj.pos == 0xFF ? 0 : pj.pos + 1;
@@ -95,11 +94,17 @@ static void swing_seen(void)                         /* a project loaded: which 
     }
 }
 
-/* the pages whose white keys start scenes and whose black keys mute: all but Track (the keys play), SEQ's (steps, a note
- * for Euclid), Patterns, Projects, the Scene chain (white keys add), MOD and the shared LFO */
+/* the pages whose keys play the track: EDIT's (Ian, after 0.23), ENV's, LFO 1 and 2. SEL held, a white key starts its scene there */
+static int keys_sound(int p)
+{
+    return page_group(p) == G_EDIT || page_group(p) == G_ENV || p == P_LFO || p == P_LFO2;
+}
+/* the pages whose white keys start scenes and whose black keys mute: all but those, SEQ's (steps, a note
+ * for Euclid), Patterns, Projects, the Scene chain (white keys add) and MOD.
+ * The shared LFO's black keys pick the tracks it moves instead */
 static int keys_scenes(int p)
 {
-    return p != P_TRACK && p != P_MFX && p != P_PROJ && p != P_PATS && p != P_SONG && p != P_MOD && p != P_GLFO && p != P_EUC && !steps_page(p);
+    return !keys_sound(p) && p != P_MFX && p != P_PROJ && p != P_PATS && p != P_SONG && p != P_MOD && p != P_EUC && !steps_page(p);
 }
 #else
 /* ---- type bigger than the biggest face: L's glyphs enlarged, their edges made sharp again */
@@ -286,7 +291,7 @@ static int scenes_after(uint8_t *o, int max)         /* the scenes that follow t
         o[n++] = (uint8_t)soon;
         return n;
     }
-    if (sg->len < 2 || (playing() && !seq.song_on))
+    if (sg->len < 2 || (playing() ? !seq.song_on : chain_left))
         return 0;
     if (!playing())
         k = 0;
@@ -337,6 +342,7 @@ static void draw_scenes(void)
                                          (uint32_t)ui.scene_pg << 18 | (uint32_t)nn << 19 | (uint32_t)playing() << 23 |
                                          (uint32_t)(soon >= 0 && beat_on()) << 24);
     h = hash_u(mute_hash(h), chain);
+    h = hash_u(h, pats.song.recall_off);
     for (int i = 0; i < NSCENE; i++)
         h = hash_u(h, pats.scene[i].used);
     for (int i = 0; i < nn; i++)
@@ -363,9 +369,11 @@ static void draw_scenes(void)
     }
     num_s((uint32_t)sc + 1u, t);
     big_text(8, 153, 60, t, AL_L, SCENE_GREEN);
+    if (pats.song.recall_off)                    /* (MUTE RECALL off: what comes next smaller, under it) */
+        pt(233, 120, &PF_H, "MUTE RECALL OFF", AL_R, K_REC);
     if (nn) {
         int32_t x = 12 + big_w(60, t);
-        int k = nn, px = 46;
+        int k = nn, px = pats.song.recall_off ? 27 : 46;
         for (;; k--) {                               /* (as many as there is room for) */
             e = t;
             for (int i = 0; i < k; i++)
@@ -947,11 +955,11 @@ static int perf_foot(char *t)
         case P_PATS: a = "SELECT move|SEL play"; break;
         case P_EUC: a = kit ? "BLACK sound" : "KEYS note"; break;
         case P_SONG: a = ui.scene_pg ? "WHITE add|OCT- 1-16" : "WHITE add|OCT+ 17-32"; break;
-        case P_TMIX: a = "ALGO track"; break;
-        case P_ENGINE: case P_PLAY: case P_PLAY2: case P_ENV: case P_ENV2: a = kit ? "BLACK sound" : "ALGO track"; break;
-        case P_FILTER: a = kit ? "BLACK sound|PRESET type" : "PRESET type"; break;
-        case P_MENV1: case P_LFO: case P_LFO2: a = "ALGO track"; break;
-        case P_GLFO: a = "BLACK tracks"; break;
+        case P_TMIX: a = kit ? "BLACK sound" : "KEYS play|OCT octave"; break;
+        case P_ENV: case P_ENV2: case P_MENV1: case P_LFO: case P_LFO2: a = "KEYS play|OCT octave"; break;
+        case P_ENGINE: case P_PLAY: case P_PLAY2: a = kit ? "BLACK sound" : "KEYS play|OCT octave"; break;
+        case P_FILTER: a = "KEYS play|PRESET type"; break;
+        case P_GLFO: a = ui.scene_pg ? "WHITE scene 17-32|BLACK tracks" : "WHITE scene 1-16|BLACK tracks"; break;
         case P_MIX: case P_MFILT: case P_FXS: a = ui.scene_pg ? "WHITE scene 17-32|BLACK mute" : "WHITE scene 1-16|BLACK mute"; break;
         case P_MASTER3: a = ui.fx_x ? "SELECT first knobs" : "SELECT more"; break;
         case P_FX1: case P_FX2: a = "PRESET type"; break;

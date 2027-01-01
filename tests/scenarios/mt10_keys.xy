@@ -1,0 +1,30 @@
+# MiniTraxFM 0.9.3: the keys play on ENV's pages and on LFO 1 and 2, OCT there only the octave; the shared LFO's white keys start
+# scenes, its black ones pick the tracks it moves
+wait 300
+track 3
+expect noteons 0
+tap ENV
+tapkey w3
+expect noteons 1
+tapkey b2
+expect noteons 2
+tap OCT+
+tap OCT-
+expect scenepg 0
+tap ENV
+tapkey w3
+expect noteons 3
+tap ENV
+tapkey w3
+expect noteons 4
+tap LFO
+tapkey w3
+expect noteons 5
+tap LFO
+expect page Shared_LFO
+tapkey w1
+expect noteons 5
+tap OCT+
+expect scenepg 1
+tap OCT-
+expect scenepg 0

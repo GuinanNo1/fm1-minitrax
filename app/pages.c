@@ -138,13 +138,13 @@ static const theme_t THEMES[] = {
     /* MiniTraxFM's own, the default: charcoal, and each track the Circuit Tracks' colour for its part (Synth 1 violet,
      * Synth 2 pale green, MIDI 1 blue, MIDI 2 pink, Drum 1 orange, Drum 2 yellow, Drum 3 purple, Drum 4 aqua); the
      * site (tools/make_pages.py TRACKS) wears the same */
-    {"circuit", RGB(22, 22, 24), RGB(36, 36, 40), RGB(60, 60, 66), RGB(62, 62, 68), RGB(100, 100, 106),
+    {"trax", RGB(22, 22, 24), RGB(36, 36, 40), RGB(60, 60, 66), RGB(62, 62, 68), RGB(100, 100, 106),
      RGB(156, 156, 162), RGB(238, 238, 240), RGB(130, 130, 138), RGB(232, 44, 38), RGB(215, 215, 220),
      {RGB(150, 96, 236), RGB(140, 226, 140), RGB(70, 140, 255), RGB(255, 110, 190), RGB(255, 140, 40),
       RGB(250, 214, 50), RGB(184, 84, 214), RGB(60, 220, 220)}, 6, 9},
 };
 #define NTHEMES (sizeof THEMES / sizeof THEMES[0])
-#define THEME_BW 3                                    /* MiniTraxFM: the default is "circuit" (LOOM-8's was b/w, 2) */
+#define THEME_BW 3                                    /* MiniTraxFM: the default is "trax" (LOOM-8's was b/w, 2) */
 #define THEME_SET 0x80u                               /* rsv[1]: a theme picked since 0.11 (before: 0 the default, then the
                                                        * tape deck, now b/w; 1 and 2 as they were) */
 #define LARGE_TYPE 0x40u                              /* rsv[1] with THEME_SET: large type (Setup > SEL > LARGE TYPE) */
@@ -166,7 +166,7 @@ static void large_type_set(int on)
 static const theme_t *theme = &THEMES[THEME_BW];
 #define THEME_OF_PROJ() (&THEMES[theme_ix()])
 #define AUTOSAVE_OFF 4u                              /* proj.rsv[2]: LOOM-8 saves only when SAVE is pressed */
-#define SCENES_AT_END 2u                              /* proj.rsv[2]: a scene's key waits for T1's pattern's end (bit 0: REC's mode) */
+#define SCENES_AT_BAR 2u                              /* proj.rsv[2]: a scene's key waits for the next bar line only (bit 0: REC's mode) */
 #define SCENES_AT_2 8u                               /* proj.rsv[3]: it waits for every 2 bars, or 4 (before 0.43 a load
                                                       * cleared both: the next bar there) */
 #define SCENES_AT_4 16u
@@ -1179,7 +1179,7 @@ static int rec_mode(void)
 }
 static void rec_mode_set(int m)
 {
-    proj.rsv[2] = (uint8_t)((proj.rsv[2] & ~1u) | (m == 2));   /* (bit 1: SCENES_AT_END) */
+    proj.rsv[2] = (uint8_t)((proj.rsv[2] & ~1u) | (m == 2));   /* (bit 1: SCENES_AT_BAR) */
     proj.rsv[3] = (uint8_t)((proj.rsv[3] & ~(REC_EXTEND | REC_OVERDUB)) | (m == 3 ? REC_EXTEND : m == 1 ? REC_OVERDUB : 0));
     seq.rec_auto = (uint8_t)(m == 0);
     seq.rec_replace = (uint8_t)(m == 2);
@@ -3816,7 +3816,7 @@ static void page_footer(char *t)
                 bpe_cat(t, ui.knote[i] & 0x80 ? S_WHITE_MUTE_A_SOUND_LET_GO_WHEN_DONE : S_WHITE_MUTE_A_SOUND_LET_GO_TO_MUTE_THE_KI);
                 return;
             }
-        s_cat(bpe_cat(t, proj.rsv[2] & SCENES_AT_END ? S_WHITE_CUE_SCENE_AT_T1_END_BLACK_MUTE_ALG : S_WHITE_CUE_SCENE_TAP_TWICE_TO_JUMP_BLACK),
+        s_cat(bpe_cat(t, !(proj.rsv[2] & SCENES_AT_BAR) && !(proj.rsv[3] & (SCENES_AT_2 | SCENES_AT_4)) ? S_WHITE_CUE_SCENE_AT_END_BLACK_MUTE_ALG : S_WHITE_CUE_SCENE_TAP_TWICE_TO_JUMP_BLACK),
               ui.scene_pg ? "1-16" : "17-32");
     } else if (ui.page == P_CHARACTER || ui.page == P_INSERT || ui.page == P_FX1 || ui.page == P_FX2 || ui.page == P_MASTER2) {
         slot_hint(t, ui.page);
@@ -4269,14 +4269,16 @@ static const bit_set_t BIT_SET[] = {
     {A_AUTOSAVE,   2, AUTOSAVE_OFF,  1, S_OFF,           S_ON_2},
 };
 /* SWITCH SCENES AT: when a scene's key lands (engine.h SCENE_*), in the list's order */
-static const uint8_t SCENE_AT[4] = {SCENE_BAR, SCENE_BARS2, SCENE_BARS4, SCENE_END};
+/* (MiniTraxFM: the scene's end unless set otherwise, as on the Circuit Tracks; LOOM-8's next bar is the last choice, in the
+ * bit that was the end of track 1's pattern) */
+static const uint8_t SCENE_AT[4] = {SCENE_DONE, SCENE_BARS2, SCENE_BARS4, SCENE_BAR};
 static int scene_at(void)
 {
-    return proj.rsv[2] & SCENES_AT_END ? 3 : proj.rsv[3] & SCENES_AT_4 ? 2 : proj.rsv[3] & SCENES_AT_2 ? 1 : 0;
+    return proj.rsv[2] & SCENES_AT_BAR ? 3 : proj.rsv[3] & SCENES_AT_4 ? 2 : proj.rsv[3] & SCENES_AT_2 ? 1 : 0;
 }
 static uint16_t scene_at_name(int when)              /* on Arrange and as a key is pressed */
 {
-    return when == SCENE_END ? S_AT_T1_END : when == SCENE_BARS4 ? S_N_4_BARS : when == SCENE_BARS2 ? S_N_2_BARS : S_NEXT_BAR;
+    return when == SCENE_DONE ? S_AT_SCENE_END : when == SCENE_BARS4 ? S_N_4_BARS : when == SCENE_BARS2 ? S_N_2_BARS : S_NEXT_BAR;
 }
 static __attribute__((noinline)) void list_bit_sets(int from, int n)
 {
@@ -4586,7 +4588,7 @@ static void list_home(void)
 {
     char t[20];
     const uint8_t *b = proj.trk[AUX_BRAIN].par;
-    list_add_b(ACTION_NAME_OFF[A_SCENE_AT], scene_at() == 3 ? "scene end" : scene_at() == 2 ? "4 bars" : scene_at() == 1 ? "2 bars" : "next bar",
+    list_add_b(ACTION_NAME_OFF[A_SCENE_AT], scene_at() == 3 ? "next bar" : scene_at() == 2 ? "4 bars" : scene_at() == 1 ? "2 bars" : "scene end",
                LK_PICK, A_SCENE_AT);
     list_act0(A_STORE_SCENE);
     if (!scene_changed())
@@ -5329,10 +5331,12 @@ static const char *mix_nm(int t)                  /* (trk_name's, for a narrow c
 }
 /* MiniTraxFM: the scenes chained (the song's, bit n: scene n + 1), as the Circuit Tracks shows a chain: while the song
  * plays, or stopped, when PLAY plays it; a scene played by itself leaves the chain */
+static uint8_t chain_left;                           /* a scene picked by itself: PLAY plays it alone, till a chain is made or a
+                                                      * project loaded */
 static uint32_t scenes_chained(void)
 {
     uint32_t m = 0;
-    if (pats.song.len > 1 && (seq.song_on || !playing()))
+    if (pats.song.len > 1 && (seq.song_on || (!playing() && !chain_left)))
         for (int i = 0; i < pats.song.len && i < NSONG; i++)
             m |= 1u << pats.song.slot[i].scene;
     return m;
@@ -5349,7 +5353,7 @@ static void draw_arrange(void)
                                           (uint32_t)sel_trk() << 20 | (uint32_t)seq.cue_end << 26 |
                                           (uint32_t)ui.scene_pg << 25);
     h = hash_u(h, (uint32_t)(left + 1) | (uint32_t)meter_of(pats.song.meter) << 16);
-    h = hash_u(h, (uint32_t)seq.off | (uint32_t)seq.song_pos << 16 | (uint32_t)scene_changed() << 24);
+    h = hash_u(h, (uint32_t)seq.off | (uint32_t)seq.song_pos << 16 | (uint32_t)scene_changed() << 24 | (uint32_t)pats.song.recall_off << 25 | (uint32_t)chain_left << 26);
     const uint32_t chained = scenes_chained(), beat = playing() && (seq.step_tick & 3u) >= 2u;
     h = hash_u(hash_u(h, chained), beat);
     for (int k = 0; k < NKITM; k++)
@@ -5404,12 +5408,14 @@ static void draw_arrange(void)
             if (left >= 0)
                 s_num_s(s_cat(e, " in "), (uint32_t)(left + 4) / 4u, (left + 4) / 4 == 1 ? " beat" : " beats");
         } else if (seq.song_on && playing() && pats.song.len)
-            s_num(s_num(s_cat(e, "song, part "), "", (uint32_t)seq.song_pos + 1u), " of ", (uint32_t)pats.song.len);
-        else if (pats.song.len > 1)
-            s_num_s(s_cat(e, "PLAY plays the song, "), (uint32_t)pats.song.len, " parts");
-        if (cue >= NSCENE && !scene_keeps() && scene_changed())   /* (its key brings it back; the list keeps it) */
+            s_num(s_num(s_cat(e, "chain, part "), "", (uint32_t)seq.song_pos + 1u), " of ", (uint32_t)pats.song.len);
+        else if (pats.song.len > 1 && !playing() && !chain_left)
+            s_num(s_cat(e, "PLAY: a chain of "), "", (uint32_t)pats.song.len);
+        if (cue >= NSCENE && !pats.song.recall_off && !scene_keeps() && scene_changed())   /* (its key brings it back; the list keeps it) */
             s_num_s(s_cat(w, "changed, tap "), (uint32_t)sc + 1u, " to bring it back");
         ui_t(6, 57, w, FSPEC(FT_XS, AL_L, CK_DIM));
+        if (pats.song.recall_off)
+            ui_t(206, 57, "MUTE RECALL OFF", FSPEC(FT_XS, AL_R, CK_REC));
         s_cat(t, ui.scene_pg ? "17-32" : "1-16");
         ui_t(234, 57, t, FSPEC(FT_XS, AL_R, CK_DIM));
     }

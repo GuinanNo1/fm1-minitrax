@@ -364,6 +364,12 @@ void engine_scene(int scene, int when)
     if (scene >= 0 && scene < NSCENE)
         cq_put(C_SCENE, (uint32_t)scene, (uint32_t)when, 0);
 }
+void engine_scene_end(int scene, int bars)
+{
+    if (scene >= 0 && scene < NSCENE)
+        cq_put(C_SCENE, (uint32_t)scene, SCENE_DONE, (uint32_t)(bars < 1 ? 1 : bars > 4095 ? 4095 : bars));
+}
+void engine_cue_off(void) { cq_put(C_SCENE, 0, SCENE_OFF, 0); }   /* (in its turn: after a scene cued just before it) */
 void engine_transport(int what)                 /* the sequencer's flags: written from any context */
 {
     switch (what) {
@@ -1243,7 +1249,11 @@ static __attribute__((noinline)) void drain_run(void)
         case C_TEMPO: seq.bpm = (float)v * 0.1f; break;
         case C_GROOVE: seq.groove_type = (uint8_t)a; break;
         case C_SCENE:
-            if (b)
+            if (b == SCENE_OFF)
+                seq_cue_off(&seq);
+            else if (b == SCENE_DONE)
+                seq_cue_scene_end(&seq, (int)a, (int)v);
+            else if (b)
                 seq_cue_scene(&seq, (int)a, (int)b - 1);
             else
                 seq_set_scene(&seq, (int)a);

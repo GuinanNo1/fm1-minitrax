@@ -1551,11 +1551,13 @@ static void scene_read(seq_t *s, int k, uint8_t *next, int harmony)
     int t;
     for (t = 0; t < NSEQT; t++)
         next[t] = CH_OK(sc->pat[t]) ? sc->pat[t] : 0;
-    s->bring = 0;
     s->off = scene_off(sc);
-    s->mute = sc->mute;
-    for (t = 0; t < NKITM; t++)
-        s->kmute[t] = sc->kmute[t];
+    if (!s->P->song.recall_off) {                    /* (MUTE RECALL off: the mutes stay as they were set by hand) */
+        s->bring = 0;
+        s->mute = sc->mute;
+        for (t = 0; t < NKITM; t++)
+            s->kmute[t] = sc->kmute[t];
+    }
     if (harmony) {
         s->brain_key = (uint8_t)(sc->brain_key % 12);
         s->brain_scale = sc->brain_scale < NBS ? sc->brain_scale : BS_MAJOR;
@@ -1587,6 +1589,8 @@ static uint32_t cue_more(const seq_t *s, uint32_t at)
     return past ? (n - past) * bar : 0u;
 }
 
+/* bars past this one that the scene cued still waits */
+static uint32_t cue_bars(const seq_t *s) { return s->cue_wait > 1 ? s->cue_wait - 1u : 0u; }
 /* sixteenths to the next scene change, the one starting now counted (0: none known). The song's: the end of the
  * slots playing this scene (a slot with the same scene after it carries on; the song's end, unlooped, is one); a
  * scene cued: its bar line, or track 1's span's end */
@@ -1596,7 +1600,7 @@ static uint32_t to_change(const seq_t *s)
     if (song_plays(s) && s->song_wait)                /* (a new chain waits for this scene's end) */
         return (s->song_wait - 1u) * bar_now(s) + in_bar;
     if (song_plays(s) && s->cue < NSCENE && s->cue != s->scene)   /* a scene cued over the song: its bar line */
-        return in_bar;
+        return in_bar + cue_bars(s) * bar_now(s);
     if (song_plays(s)) {
         const song_t *sg = &s->P->song;
         int k = s->song_pos < sg->len ? s->song_pos : 0, n, sc = sg->slot[k].scene;
@@ -1614,7 +1618,7 @@ static uint32_t to_change(const seq_t *s)
         return 0;
     }
     if (s->cue < NSCENE && s->cue != s->scene)
-        return s->cue_end != 1 ? in_bar + cue_more(s, s->step_tick + in_bar) : s->bar_len > s->bar_six ? s->bar_len - s->bar_six : 1u;
+        return s->cue_end != 1 ? in_bar + cue_bars(s) * bar_now(s) + cue_more(s, s->step_tick + in_bar) : s->bar_len > s->bar_six ? s->bar_len - s->bar_six : 1u;
     return 0;
 }
 
@@ -1707,18 +1711,21 @@ static uint32_t bar_end(seq_t *s, int start, const seq_sink_t *o, int *end)
     uint8_t next[NSEQT];
     uint32_t changed = 0, part_new = 0;
     int t, scene_now = -1;
-    const int again = !start && s->cue == s->scene;   /* MiniTraxFM: the scene playing launched again (its key) */
+    const int hold = !start && s->cue_hold;           /* (a scene cued that waits past this bar line) */
+    const int again = !start && !hold && s->cue == s->scene;   /* MiniTraxFM: the scene playing launched again (its key) */
     for (t = 0; t < NSEQT; t++)
         next[t] = s->chain[t];
-    if (!start && s->cue < NSCENE && s->cue != s->scene && song_plays(s)) {   /* a scene's key while the song plays:
-                                                  * the scene, as cued, and the song stops following its slots */
+    if (!start && !hold && s->cue < NSCENE && song_plays(s)) {   /* a scene's key while the song plays: the scene, as
+                                                  * cued, and the song stops following its slots. The one playing too: it stays */
+        part_new = s->cue_wait && s->cue != s->scene;
         scene_now = s->cue;
         s->cue = 0xFF;
         s->song_on = 0;
         s->song_wait = 0;
     } else if (song_plays(s) && !start && s->song_wait > 1) {   /* (the new chain waits for the scene's end) */
         s->song_wait--;
-        s->cue = 0xFF;
+        if (!hold)
+            s->cue = 0xFF;
     } else if (song_plays(s) && !start && s->leave > 1 && s->song_rep <= 1) {   /* moved on by hand: at this scene's end */
         *end = 1;
         s->left = 1;
@@ -1751,8 +1758,10 @@ static uint32_t bar_end(seq_t *s, int start, const seq_sink_t *o, int *end)
         }
         s->song_pos = (uint8_t)k;
         scene_now = sg->slot[k].scene;               /* (5 bits: always a scene) */
-        s->cue = 0xFF;
+        if (!hold)
+            s->cue = 0xFF;
     } else if (s->cue < NSCENE) {
+        part_new = !start && s->cue_wait && s->cue != s->scene;   /* (from every track's first step, as the chain's parts) */
         scene_now = s->cue;
         s->cue = 0xFF;
     }
@@ -3111,7 +3120,10 @@ static void six_tick(seq_t *s, const seq_sink_t *o)
         s->bar_six = 0;
     {
         int top = s->bar_six == 0 && !s->bar_fresh;           /* track 1's span came round */
-        int grid = s->cue < NSCENE && s->cue_end != 1, due = grid && line && !cue_more(s, s->step_tick);
+        s->cue_hold = 0;
+        if (line && !s->bar_fresh && s->cue < NSCENE && s->cue_wait > 1)
+            s->cue_wait--, s->cue_hold = 1;
+        int grid = s->cue < NSCENE && s->cue_end != 1, due = grid && line && !s->cue_hold && !cue_more(s, s->step_tick);
         int wait = grid && !due;                              /* a scene cued to a bar line: not before it */
         uint32_t ch = 0;
         int end = 0;
@@ -3271,10 +3283,10 @@ void seq_init(seq_t *s, patterns_t *P, uint8_t (*par)[NTP_ALL])
     for (i = 0; i < NLANE; i++)
         s->lrt[i].applied = LOCK_NONE;
     s->mod_pat = 0xFF;
-    s->mute = P->scene[0].mute;
+    s->mute = P->song.recall_off ? 0 : P->scene[0].mute;
     s->off = scene_off(&P->scene[0]);
     for (int k = 0; k < NKITM; k++)
-        s->kmute[k] = P->scene[0].kmute[k];
+        s->kmute[k] = P->song.recall_off ? 0 : P->scene[0].kmute[k];
     s->brain_scale = BS_MAJOR;
     s->six_to_next = NEVER;
     s->clk_to_next = 0;
@@ -3364,6 +3376,7 @@ void seq_advance(seq_t *s, uint32_t k, const seq_sink_t *o)
         uint32_t ch = 0;
         int k2 = s->req_scene;
         s->req_scene = 0xFF;
+        s->cue = 0xFF;                /* (one cued: this one instead) */
         if (k2 < NSCENE) {
             scene_read(s, k2, next, 1);
             if (mod_want(s, k2) != mod_cur(s))
@@ -3426,7 +3439,8 @@ void seq_advance(seq_t *s, uint32_t k, const seq_sink_t *o)
          * sixteenth about to be a bar line): an instrument track's step due just before it waits for it, so it is
          * not played from the old pattern a hair before the part restarts the track and plays its first step (steps run up
          * to ~23 samples ahead of the sixteenth: SEQ_NEAR's grouping across the render's stretches) */
-        int part_due = song_plays(s) && s->step_tick && !(s->step_tick & 15u) && !s->bar_fresh && s->song_rep <= 1 &&
+        int part_due = (s->cue < NSCENE && s->cue_wait ? s->cue_wait <= 1 && s->cue != s->scene : song_plays(s) && s->song_rep <= 1) &&
+                       s->step_tick && !(s->step_tick & 15u) && !s->bar_fresh &&
                        s->six_to_next < MT_BAR_EARLY;
         if (s->playing && s->six_to_next < SEQ_DUE) {   /* the sixteenth first: its bar may restart tracks */
             SQ_T(q0);
@@ -3573,16 +3587,40 @@ void seq_ext_clock(seq_t *s)
     s->ext_pending++;
 }
 
+/* the scene playing: the one waiting is off, or, none waiting (or over a chain, which it leaves), it comes again as it was kept */
+static void cue_put(seq_t *s, int scene)
+{
+    s->cue = scene == s->scene && !song_plays(s) && s->cue < NSCENE && s->cue != s->scene ? 0xFF : (uint8_t)scene;
+}
 void seq_cue_scene(seq_t *s, int scene, int at)
 {
     if (scene < 0 || scene >= NSCENE)
         return;
     if (s->playing) {
         s->cue_end = (uint8_t)(song_plays(s) ? 0 : at);   /* (the song counts bars: a cue over it, the bar) */
-        /* the scene playing: the one waiting is off, or, none waiting, it comes again as it was kept */
-        s->cue = scene == s->scene && s->cue < NSCENE && s->cue != s->scene ? 0xFF : (uint8_t)scene;
+        s->cue_wait = 0;
+        cue_put(s, scene);
     } else
         s->req_scene = (uint8_t)scene;
+}
+void seq_cue_scene_end(seq_t *s, int scene, int bars)
+{
+    if (scene < 0 || scene >= NSCENE)
+        return;
+    if (!s->playing) {
+        s->req_scene = (uint8_t)scene;
+        return;
+    }
+    bars = bars < 1 ? 1 : bars;
+    bars = song_plays(s) && !s->song_wait && s->P->song.len > 1 ? (s->song_rep ? s->song_rep : 1) : bars - s->scene_bar % bars;
+    s->cue_end = 0;
+    s->cue_wait = (uint8_t)(bars > 255 ? 255 : bars);
+    cue_put(s, scene);
+}
+void seq_cue_off(seq_t *s)
+{
+    s->cue = 0xFF;
+    s->cue_wait = 0;
 }
 
 int seq_cue_left(const seq_t *s)
@@ -3591,7 +3629,7 @@ int seq_cue_left(const seq_t *s)
         return -1;
     if (s->cue_end != 1) {                            /* the sixteenths fired before the bar line's */
         const uint32_t left = (bar_now(s) - s->in_bar) % bar_now(s);
-        return (int)(left + cue_more(s, s->step_tick + left));
+        return (int)(left + cue_bars(s) * bar_now(s) + cue_more(s, s->step_tick + left));
     }
     return s->bar_six >= s->bar_len ? 0 : (int)(s->bar_len - s->bar_six);
 }
@@ -3609,6 +3647,7 @@ void seq_song_next(seq_t *s, int bars)               /* the song from its first 
     s->cue = 0xFF;
     s->song_pos = 0;
     s->song_rep = 1;
+    s->cue_wait = 0;
     s->song_wait = (uint8_t)(bars < 1 ? 1 : bars > 255 ? 255 : bars);
     s->song_on = 1;
 }

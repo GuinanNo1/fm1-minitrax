@@ -1,0 +1,103 @@
+# MiniTraxFM: a single scene's key always leaves the scene chain (0.9.9: the key of the scene playing too), as on the Circuit
+# Tracks. Playing: it comes as the scene playing ends (0.23: not at the next bar). Stopped: it alone is picked, PLAY plays it alone
+wait 200
+mtclear
+bpm 240
+mtstep 1 1 1 4 100 0 60
+mtscene 1 1 1 1 1 1 1 1 1
+mtscene 2 1 1 1 1 1 1 1 1
+mtscene 3 2 1 1 1 1 1 1 1
+mtslot 1 1 4
+mtslot 2 2 2
+mtsong 2 1
+mtstart 1
+goto Scenes
+wait 50
+expect page Scenes
+# the chain goes on by itself (a bar a second)
+tap PLAY
+wait 4500
+expect scene 2
+# the scene playing, by its key: it stays
+tapkey w1
+wait 5000
+expect scene 2
+expect songon 0
+tap PLAY
+wait 200
+# left, it stays left: PLAY plays that scene alone
+tap PLAY
+wait 3000
+expect scene 2
+expect songon 0
+tap PLAY
+wait 200
+# loaded again, the chain is back. Another scene's key: not at the next bar, but at the end of the four
+projsave 1
+projload 1
+wait 300
+expect scene 2
+tap PLAY
+wait 500
+expect scene 1
+expect songon 1
+tapkey w2
+wait 2000
+expect scene 1
+wait 2000
+expect scene 3
+expect songon 0
+wait 4000
+expect scene 3
+# two keys a hair together: no chain, the second
+key w0 down
+wait 60
+key w1 down
+wait 30
+key w0 up
+wait 60
+key w1 up
+wait 1500
+expect scene 2
+expect songon 0
+# its key again while it waits: at once
+tapkey w0
+wait 100
+tapkey w0
+wait 60
+expect scene 1
+tap PLAY
+wait 200
+# one held, then another: the chain; its own scene's key while the chain waits calls it off
+tap PLAY
+wait 300
+key w0 down
+wait 300
+key w1 down
+wait 30
+key w1 up
+key w0 up
+wait 50
+expect songlen 2
+expect songon 1
+tapkey w0
+wait 3000
+expect scene 1
+expect songon 0
+tap PLAY
+wait 500
+# stopped: a scene of the chain picked, alone
+key w0 down
+wait 300
+key w1 down
+wait 30
+key w1 up
+key w0 up
+wait 50
+tapkey w1
+wait 50
+expect scene 2
+tap PLAY
+wait 3000
+expect scene 2
+expect songon 0

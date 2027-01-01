@@ -10,7 +10,7 @@
   backup/index.html       load a converted pack, back one up (fm1-base's, with app/web/backup/extras.js)
   licences/index.html     credits, licences, the source of this very build
 
-  tools/make_pages.py VERSION OUT_DIR [--package X.fwsc] [--esbuild PROGRAM] [--note TEXT]
+  tools/make_pages.py VERSION OUT_DIR [--package X.fwsc] [--before Y.fwsc] [--esbuild PROGRAM] [--note TEXT]
 
 Each page holds everything it needs but the shared fonts, pictures and stylesheet, so the folder works from the disk as it
 does from a server: USB needs one or the other (claude.ai's pages have none). --package puts the firmware in the
@@ -192,14 +192,26 @@ FRAMED = ("<script>if (window.top !== window) document.querySelector('.mt-top').
           "doesn\\u2019t work in this preview.</b> Open this page from the downloaded copy, in Chrome or Edge.</p>');</script>")
 
 
-def install_page(pkg, version, note, why):
+PAD = "<style>body { padding: 0 16px; } body > main { padding-left: 0; padding-right: 0; }</style>"
+
+
+def install_page(pkg, version, note, why, before=None):
+    """the installer; before: the version before, (its package, its version), on a page of its own (install/before.html) this one links to"""
     if not pkg:
-        return dress(INSTALL_NONE.format(why=why), "install/", note)
+        return dress(INSTALL_NONE.format(why=why), "install/", note), None
     import offline_installer
     page = offline_installer.page_of(pkg, version, backup=True)
     # the site's header reaches out over 16 px of the body's padding, which the installer keeps on its main instead
-    page = page.replace("</head>", "<style>body { padding: 0 16px; } body > main { padding-left: 0; padding-right: 0; }</style></head>")
-    return dress(page.replace("</body>", FRAMED + "</body>"), "install/", note)
+    page = once(page, "</head>", PAD + "</head>", "the installer")
+    old = None
+    if before:
+        old = once(offline_installer.page_of(*before, backup=True), "</head>", PAD + "</head>", "the installer")
+        old = once(old, "<h1>Install {}</h1>".format(NAME), f"<h1>Install {NAME} {before[1]}</h1>\n  <p>The version before {version}. Your projects stay. "
+                   f"MiniTrax Packs made for {version} load on {version} only.</p>", "the installer")
+        old = dress(old.replace("</body>", FRAMED + "</body>"), "install/", note)
+        page = once(page, '<h2 data-t="stockh">', f'<h2>Back to MiniTraxFM {before[1]}</h2>\n  <p class="small">If {version} gives you trouble, you can go back to the version '
+                    f'before it. Your projects stay. <a href="before.html">Install MiniTraxFM {before[1]}</a></p>\n  <h2 data-t="stockh">', "the installer")
+    return dress(page.replace("</body>", FRAMED + "</body>"), "install/", note), old
 
 
 def minitrax_packs(page):
@@ -253,7 +265,8 @@ def tool_pages(conf):
               strip_module((SRC / "app" / "web" / "samples" / "loom_samples.js").read_text(encoding="utf-8")) + "\n" +
               (SRC / "app" / "web" / "backup" / "extras.js").read_text(encoding="utf-8") + "})();")
     extra = ("\n  <li>MiniTrax Packs come from Circuit2MiniTrax, or from Download here. They are <code>.mtxpack</code> files; an older <code>.mtx</code> "
-             "works too.</li>")
+             "works too. Packs from Circuit2MiniTrax 2 need MiniTraxFM 1.0 or later: if the FM-1 says a pack is for another version, "
+             '<a href="../install/index.html">install the newest MiniTraxFM</a>. Older packs load on 1.0 as they are.</li>')
     terminal = ("From a terminal, in MiniTraxFM's source folder: <code>python3 base/tools/fm1_backup.py restore FILE.mtxpack</code> "
                 "for the projects, then <code>python3 tools/loom_samples.py restore FILE.mtxpack</code> for the samples.")
     t = base_site.tool_pages(SRC / "app", dict(conf, mirror=True), {"NAME": NAME, "EXTRAS_JS": extras, "EXTRA": extra, "TERMINAL": terminal})
@@ -336,6 +349,7 @@ def main():
     ap.add_argument("version")
     ap.add_argument("out", type=Path)
     ap.add_argument("--package", type=Path)
+    ap.add_argument("--before", type=Path, help="minitrax-X.fwsc, the version before: an installer of its own, to go back to")
     ap.add_argument("--esbuild", default="esbuild")
     ap.add_argument("--note", default="", help="a line over every page (a test copy: what it is)")
     ap.add_argument("--no-firmware-why", default="Installing on the FM-1 is on hold until the last pages are finished. Until then, MiniTraxFM runs in the browser.")
@@ -358,7 +372,11 @@ def main():
         (out / path).write_text(page, encoding="utf-8")
 
     put("emu/index.html", emu_page(a.esbuild, demo, note))
-    put("install/index.html", install_page(a.package, a.version, note, html.escape(a.no_firmware_why)))
+    before = (a.before, re.fullmatch(r"minitrax-([\d.]+)", a.before.stem)[1]) if a.before else None
+    install, old = install_page(a.package, a.version, note, html.escape(a.no_firmware_why), before)
+    put("install/index.html", install)
+    if old:
+        put("install/before.html", old)
     backup, mirror = tool_pages(conf)
     put("backup/index.html", dress(backup.replace("</body>", FRAMED + "</body>"), "backup/", note))
     has = bool(conf.get("mirror"))

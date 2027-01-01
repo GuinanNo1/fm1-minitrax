@@ -1,0 +1,41 @@
+# MiniTraxFM 0.9.6: a trax patch's LFO Slew: a square LFO, high then low, opens oscillator 1. Without Slew it shuts at once, with it it dies
+# away behind (the Circuit Tracks' own lag, measured: app/dsp/circuit.c SLEW_S)
+wait 300
+master 4096
+param 1 0 15
+track 1
+sub EDIT
+row RESET SOUND
+tap SEL
+wait 500
+param 1 69 0
+param 1 70 0
+param 1 86 3
+param 1 88 0
+param 1 91 40
+param 1 93 2
+param 1 118 6
+param 1 119 0
+param 1 120 127
+param 1 121 7
+wait 300
+play 1 C3 on
+wait 300
+expect peak_db_min -24
+wait 350
+peakreset
+wait 100
+expect peak_db_max -60
+play 1 C3 off
+wait 800
+param 1 88 120
+wait 300
+play 1 C3 on
+wait 300
+expect peak_db_min -24
+wait 350
+peakreset
+wait 100
+expect peak_db_min -36
+play 1 C3 off
+wait 800
