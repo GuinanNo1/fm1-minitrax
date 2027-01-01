@@ -262,10 +262,18 @@ which note of a chord comes back (here the highest, the last struck). Test: `mt1
 Also TracksDECK's own: `filterHz` holds the corner at 20 Hz but `capCents` counts from 12 Hz, so a low cutoff with a deep envelope opens 0.7
 octave too far; and in Mono an already released note rings on.
 
+**Standard 0.9.6, SD 0.8.6** (1 Jan 2027: Ian's *Da Funk*, Project 24, sounded off). Two things its synths lean on were missing, here and the
+first in TracksDECK too, so comparing the two never showed it. (1) A patch's LFO *Slew*: the LFO follows its wave with a lag, from the middle
+at a note (`SLEW_S`, circuit.c; fitted to calibration set 4's square at 40, 80 and 120, the rest interpolated). Test: `mt12_trax_slew.xy`. Of
+438 patches only the 28 with Slew on a routed LFO changed, bit for bit. (2) The project's *Side Chain*, left out by the converter without a word: now the
+synth track's LFO on "duck", listening to its drum's track (`side_chain`, fxmap.py; calibration set 7c). A project has to be converted again
+for it. Not followed: the side chain's Attack (ours falls at once), and hits whose sample was left out of the bank, which duck nothing.
+
 ## The all-Trax test build (1 Jan 2027, standard 0.20, branch claude/project-thread-7a7cfz)
 
 Ian's ask, a test and not a release: the trax engine on Synth 1, Synth 2, MIDI 1 and MIDI 2, and PRESET choosing among the Tracks
-pack's patches. On top of 0.9.5. Its identity is FM-1_07002000, so installing 0.9.5 or later 0.9 builds over it is going back.
+pack's patches. On top of 0.9.5 (0.20), then 0.9.6 (0.21: LFO Slew and the side chain,
+in the converter's test copy too, `sideChain`, fx.js). Its identity is FM-1_07002000, 0.21's FM-1_07002100, so installing 0.9.5 or later 0.9 builds over it is going back.
 
 - `CT_NTRK` 4 (`dsp/circuit.h`): 14.6 KB of RAM, most of it the oscillators' cycles. The effects' pool is 76 blocks (78) to
   make room; 4.5 KB free.
@@ -278,5 +286,5 @@ pack's patches. On top of 0.9.5. Its identity is FM-1_07002000, so installing 0.
 - **Load**, a model from executed instructions (valgrind), not the FM-1's: Ian's converted songs 32 to 102 % today; a lead and 3-note chords on MIDI 1 and 2
   add about 8 points on knit and 35 on trax. Past the limit release tails are cut (`LOAD_ADMIT`). Only the FM-1 settles it.
 - Tests: `mt12_all_trax.xy`; `web-converter/test/trax.mjs PACK..` (every patch of a pack against PRESET's).
-- `web-converter/` here is the converter's test copy (1.6 trax test), from claude/project-thread-k8rcsq: MIDI 1 and 2 on a patch that suits the part, a list of
+- `web-converter/` here is the converter's test copy (1.7 trax test), from claude/project-thread-k8rcsq: MIDI 1 and 2 on a patch that suits the part, a list of
   patches under Advanced. Its packs load on this build alone. Do not publish it.

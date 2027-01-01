@@ -32,7 +32,7 @@ async function connect(only = null) {
 }
 
 // an FM-1 from before the packs of eight songs keeps its songs and samples in another layout: neither read nor written
-const current = (id) => { if (versionOf(id) < TRAX_TEST) throw fail('old', 'This page is for the all-Trax test firmware, MiniTraxFM 0.20. Your FM-1 has another version, so nothing was changed. Install the test firmware first, or use the usual Circuit2MiniTrax page.');
+const current = (id) => { if (versionOf(id) < TRAX_TEST) throw fail('old', 'This page is for the all-Trax test firmware, MiniTraxFM 0.20 or later. Your FM-1 has another version, so nothing was changed. Install the test firmware first, or use the usual Circuit2MiniTrax page.');
   if (versionOf(id) < EIGHT_SONGS) throw fail('old', 'Your FM-1 has an older MiniTraxFM, from before the packs of 8 projects. Update it to the newest standard version first. Nothing on it was changed.'); };
 
 /** a port the person picked from the list 'notfound' gives: asked, and remembered when an FM-1 answers */

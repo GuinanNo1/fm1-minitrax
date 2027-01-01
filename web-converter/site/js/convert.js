@@ -4,7 +4,7 @@
 // compares the commands.
 import { TP, DP, tpDrum, VM, DM_SAMPLE, PM_CHOKE1, SC_MULTIPLY, AUX_FX1, AUX_FX2, RV_LUSH_S, TS, LIMIT, pyRound } from './consts.js';
 import { patchParams, patchName } from './patch.js';
-import { reverb, reverbSend, delay } from './fx.js';
+import { reverb, reverbSend, delay, sideChain } from './fx.js';
 // (what a Circuit Rhythm project shares with it: rhythm.js)
 
 export const TRACKS = ['Synth 1', 'Synth 2', 'MIDI 1', 'MIDI 2', 'Drum 1', 'Drum 2', 'Drum 3', 'Drum 4'];
@@ -461,6 +461,8 @@ export function projectScript(project, { sampleAt, sampleBase, peak = () => 1, f
   for (let s = 0; s < 2; s++) {
     const name = patchName(project.patches[s]);
     for (const [p, v] of patchParams(project.patches[s])) out.push(`param ${s + 1} ${p} ${v}`);
+    const duck = sideChain(ncs.sidechain?.[s]);          // (its own LFOs are the patch's: the track's is free for it; 4: pump)
+    if (duck) [4, 4 + ncs.sidechain[s].source, ...duck].forEach((v, i) => out.push(`param ${s + 1} ${[TP.LTYPE, TP.LSPEED, TP.LAMT, TP.LDEST, TP.LX][i]} ${v}`));
     out.push(`mtname ${s + 1} ${name.toLowerCase().replaceAll(' ', '_').slice(0, 11)}`);
     sounds.push({ track: s, name });
   }

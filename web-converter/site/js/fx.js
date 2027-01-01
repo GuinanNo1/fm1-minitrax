@@ -49,3 +49,14 @@ export function delay(time, sync, feedback, width, bpm) {
   const repeats = fb < 0.01 ? 0 : Math.min(126, knob(56 + 14 * Math.log2(-9.966 / Math.log2(fb) / 7.95)));
   return [d <= 0 ? 6 : d >= 10 ? 124 : d === 9 ? 118 : 13 * d + 6, repeats, fine, knob(width)];
 }
+
+// the side chain: its hold in seconds from the hit, the time constant of its return
+const SIDE_HOLD = [[0, 0.015], [50, 0.025], [110, 0.35], [127, 0.6]].map(([k, s]) => [k, Math.log(s)]);
+const SIDE_TAU = [[0, 0.004], [20, 0.008], [70, 0.044], [120, 0.5], [127, 0.6]].map(([k, s]) => [k, Math.log(s)]);
+const envKnob = (secs) => knob(127 * Math.log2(Math.max(1, secs * 1000)) / 13.2877124);
+
+/** a synth's side chain as its track's LFO on "duck": [amount, hold, decay], null when it is off */
+export function sideChain(sc) {
+  if (!sc || sc.source > 3 || sc.depth <= 0) return null;
+  return [knob(0.991 * sc.depth), envKnob(Math.exp(interp(SIDE_HOLD, sc.hold))), envKnob(6.9 * Math.exp(interp(SIDE_TAU, sc.decay)))];
+}

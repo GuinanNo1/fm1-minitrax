@@ -118,6 +118,9 @@ static const xy_t RES_DB[] = {{0, 0}, {20, -.8f}, {40, -1.3f}, {60, -2.3f}, {80,
 static const xy_t RES_24[] = {{0, 0}, {20, 0}, {40, -.5f}, {70, -1.4f}, {90, -3.5f}, {127, -4.5f}};
 static const xy_t RES_BP[] = {{0, 0}, {70, -.1f}, {90, -2.1f}, {127, -3}}, CUT_BP[] = {{0, -1}, {65, -1}, {80, 0}, {127, 0}};
 static const xy_t DIST_DB[] = {{0, 10.9f}, {64, 4.8f}, {100, 0}, {127, -7.2f}};   /* the distortion's compensation */
+/* an LFO's Slew: it follows its wave with this lag, seconds, from the middle at a note (a square at 40, 80 and 120, fitted to 0.2 %;
+ * between and past them it is assumed) */
+static const xy_t SLEW_S[] = {{0, 0}, {20, .0033f}, {40, .0186f}, {60, .061f}, {80, .1107f}, {100, .168f}, {120, .2313f}, {127, .255f}};
 static const xy_t CHORUS_MS[] = {{0, 2}, {29, 4.5f}, {64, 9.5f}, {127, 14.1f}};
 static const xy_t BASS_DB[] = {{0, -25}, {32, -8}, {64, 0}, {96, 7}, {127, 12.6f}};
 static const xy_t MID_DB[] = {{0, -41}, {32, -12}, {64, 0}, {96, 7.4f}, {127, 12.2f}};
@@ -181,7 +184,7 @@ typedef struct {
     float env_a[3], env_d[3], env_s[3], env_r[3], env3_delay, env2;   /* a: a second's rise; d, r: 1 / time constant */
     float env_dk[3], env_rk[3], glide_k;         /* and what is left of a decay, a release, a glide after CT_STEP_N */
     uint8_t env_v[2], lfo_wave[2], lfo_mode[2];
-    float lfo_hz[2], lfo_ph0[2], lfo_delay[2], glide, pre_glide;
+    float lfo_hz[2], lfo_ph0[2], lfo_delay[2], lfo_lag[2], glide, pre_glide;   /* lag: 1 / seconds, 0 none */
     route_t route[20];
     uint8_t eq_on;
     float eq[3][5], post, wet, rate, mean, swing, feed;
@@ -192,7 +195,7 @@ typedef struct {
     set_t set[2];
     volatile uint8_t live, pend;                 /* the render's set; the other is ready for it */
     uint8_t new_lfo;                             /* counts the stretches: a voice takes the free LFOs' phases again */
-    float lfo[2], fx_ph;
+    float lfo[2], lagged[2], fx_ph;              /* lagged: the free LFOs' values behind their Slew */
     int16_t *mem;                                /* the chorus's two lines */
     uint32_t w;
     float ap[2][PH_N + 1], ez[3][2][2];          /* the phaser's all-passes and its last output, left and right; the EQ's */
@@ -502,6 +505,7 @@ static void make_set(set_t *p, const set_t *was, const uint8_t *b, float bpm)
         p->lfo_hz[i] = hz > 0.0f ? hz : 3.39f * fm_exp2f((float)(l[5] - 64) * (1.0f / 12.0f));
         p->lfo_ph0[i] = (float)l[1] * (1.0f / 120.0f);
         p->lfo_delay[i] = delay_s(l[3]);
+        p->lfo_lag[i] = l[2] ? 1.0f / AT(SLEW_S, (float)l[2]) : 0.0f;
         p->lfo_mode[i] = l[7];
     }
     p->glide = b[33] ? 1.0f / (.0925f * fm_exp2f((float)(b[33] - 100) * (1.0f / 11.7f))) : 0.0f;
@@ -620,43 +624,6 @@ int circuit_make(int trk, const uint8_t *patch, float bpm)
     return i < 2;
 }
 
-void circuit_prepare(uint32_t n)
-{
-    for (int k = 0; k < CT_NTRK; k++) {
-        track_t *t = &trk_c[k];
-        const set_t *p;
-        if (t->pend) {
-            t->live ^= 1;
-            t->pend = 0;
-        }
-        p = &t->set[t->live];
-        if (!p->ok)
-            continue;
-        t->new_lfo++;
-        for (int i = 0; i < 2; i++) {
-            t->lfo[i] += p->lfo_hz[i] * (float)n * DT;
-            if (t->lfo[i] >= 6400.0f)            /* (whole cycles, and whole rounds of the random waves' 64) */
-                t->lfo[i] -= 6400.0f;
-        }
-    }
-}
-
-/* ------------------------------------------------------------- the voices --- */
-typedef struct {
-    uint8_t trk, new_lfo, stage[3];              /* stage: 0 attack, 1 decay */
-    uint8_t first, lev[2];                       /* lev: each oscillator's set of cycles */
-    float note, vel, t, ev[2];                   /* ev: the two envelopes' levels by the velocity */
-    float pitch, hz, cut, g;                     /* its frequency, its filter's: what they were made from, and they */
-    float glide, glide_by;                       /* the glide's share still to go; the ratio it began at, less 1 */
-    float env[3], lfo[2];
-    uint32_t ph[2][3], inc[2][3];
-    float amp, amp_d, mix[4], mix_d[4], co[3], co_d[3], k;   /* at this sample, and their moves a sample */
-    float s1[2], s2[2];
-    uint32_t rng;
-    float nz;
-} cv_t;
-static cv_t cvs[NVOICE];
-
 static const int8_t LFO_RAND[64] = {
     -5, -19, 79, -25, 96, -65, 109, -23, 77, 113, 121, 78, 15, -40, -17, -113,
     -37, 7, 15, -53, -46, 38, -117, 70, -28, -82, -35, 50, -18, 59, -123, 6,
@@ -676,6 +643,47 @@ static float lfo_value(int w, float ph)          /* ph in cycles */
     default: return (float)CT_STEP[CT_STEP_AT[w - 7].at + (int)(f * (float)CT_STEP_AT[w - 7].n)] * (1.0f / 12.0f) - 1.0f;
     }
 }
+
+static float lag(float y, float x, float k) { return x + (y - x) * fm_expf(-k); }   /* y follows x for k of its time constants */
+
+void circuit_prepare(uint32_t n)
+{
+    for (int k = 0; k < CT_NTRK; k++) {
+        track_t *t = &trk_c[k];
+        const set_t *p;
+        if (t->pend) {
+            t->live ^= 1;
+            t->pend = 0;
+        }
+        p = &t->set[t->live];
+        if (!p->ok)
+            continue;
+        t->new_lfo++;
+        for (int i = 0; i < 2; i++) {
+            t->lfo[i] += p->lfo_hz[i] * (float)n * DT;
+            if (t->lfo[i] >= 6400.0f)            /* (whole cycles, and whole rounds of the random waves' 64) */
+                t->lfo[i] -= 6400.0f;
+            if (p->lfo_lag[i] > 0.0f)
+                t->lagged[i] = lag(t->lagged[i], lfo_value(p->lfo_wave[i], t->lfo[i]), p->lfo_lag[i] * (float)n * DT);
+        }
+    }
+}
+
+/* ------------------------------------------------------------- the voices --- */
+typedef struct {
+    uint8_t trk, new_lfo, stage[3];              /* stage: 0 attack, 1 decay */
+    uint8_t first, lev[2];                       /* lev: each oscillator's set of cycles */
+    float note, vel, t, ev[2];                   /* ev: the two envelopes' levels by the velocity */
+    float pitch, hz, cut, g;                     /* its frequency, its filter's: what they were made from, and they */
+    float glide, glide_by;                       /* the glide's share still to go; the ratio it began at, less 1 */
+    float env[3], lfo[2], lagged[2];
+    uint32_t ph[2][3], inc[2][3];
+    float amp, amp_d, mix[4], mix_d[4], co[3], co_d[3], k;   /* at this sample, and their moves a sample */
+    float s1[2], s2[2];
+    uint32_t rng;
+    float nz;
+} cv_t;
+static cv_t cvs[NVOICE];
 
 float circuit_lfo(int w, float ph) { return lfo_value(w, ph); }
 void circuit_start(int vi, int trk, int note, int vel, float from)
@@ -730,7 +738,7 @@ float circuit_step(int vi, float pitch, const circuit_ctl_t *c, int n)
         v->new_lfo = t->new_lfo;
         for (i = 0; i < 2; i++)
             if (!(p->lfo_mode[i] & 2))
-                v->lfo[i] = t->lfo[i];
+                v->lfo[i] = t->lfo[i], v->lagged[i] = t->lagged[i];
     }
     for (i = 0; i < 2; i++) {
         float ph = v->lfo[i];
@@ -741,6 +749,8 @@ float circuit_step(int vi, float pitch, const circuit_ctl_t *c, int n)
                 ph = v->lfo[i] = 1.0f;
         }
         l[i] = lfo_value(p->lfo_wave[i], ph);
+        if (p->lfo_lag[i] > 0.0f)
+            l[i] = v->lagged[i] = lag(v->lagged[i], l[i], p->lfo_lag[i] * dt);
     }
     if (v->first) {
         v->ev[0] = env_vel(p->env_v[0], v->vel);
