@@ -215,7 +215,7 @@ def song_packs(page):
             (lede, '<p class="lede">A Song Pack is everything MiniTraxFM plays: up to eight projects, their samples and your presets. It is '
                    "always loaded or saved as a whole. Connect the FM-1 with a USB cable, and use Chrome or Edge.</p>"),
             (push, "  <p>This <b>replaces everything</b> on the MiniTrax. Stop it first, choose your Song Pack and press Push. The FM-1 then "
-                   "asks <b>RESTORE FROM USB?</b> Press <kbd>SEL</kbd> for yes, or <kbd>HOME</kbd> to keep what you have.</p>"),
+                   "asks <b>Load these projects?</b> Press <kbd>SEL</kbd> to load them, or <kbd>HOME</kbd> to keep what you have.</p>"),
             (pull, "  <p>This saves everything on the MiniTrax to one <b>.mtxpack</b> file on this computer. Stop it first, so that changes "
                    "you haven't saved yet go in too.</p>"),
             ('<h2 id="rh">Restore</h2>', '<h2 id="rh">Push a Song Pack to the MiniTrax</h2>'),
@@ -231,7 +231,8 @@ def song_packs(page):
             ("Restored. Now sending", "Loaded. Now sending"), ("Restore again to send them.", "Push again to send them."),
             ("then restore again. Nothing", "then push again. Nothing"), ("restored the backup and reloaded everything", "has the Song Pack and reloaded everything"),
             ("restored the backup, but not", "has the Song Pack, but not"), ("To back up every project", "To pull every project"),
-            ("<kbd>SEL</kbd> to restore, or", "<kbd>SEL</kbd> for yes, or")):
+            ("asks <b>RESTORE FROM USB?</b> on the FM-1. Press <kbd>SEL</kbd> to restore, or",      # (app/songload.c's question)
+             "asks <b>Load these projects?</b> on the FM-1. Press <kbd>SEL</kbd> to load them, or")):
         page = once(page, old, new, where)
     # the words that come more than once, in the page's messages
     for old, new in (("ress Back up again", "ress Pull again"), ("ress Restore again", "ress Push again"), ("and back up again", "and pull again"),
