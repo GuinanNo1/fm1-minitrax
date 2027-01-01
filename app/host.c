@@ -545,6 +545,12 @@ static int mt_import_cmd(const char *cmd)
         pats.scene[sc].mute = (uint16_t)(n >= 10 ? v[9] : 0);
         if (sc == cur_scene() && !playing())
             engine_scene(sc, SCENE_NOW);
+    } else if (!strcmp(cmd, "mtrecall")) {          /* mtrecall 0|1: MUTE RECALL (the Tracks project's), on without it */
+        pats.song.recall_off = (uint8_t)(n >= 1 && !v[0]);
+        if (pats.song.recall_off && !playing()) {
+            seq.mute = seq.bring = 0;
+            memset(seq.kmute, 0, sizeof seq.kmute);
+        }
     } else if (!strcmp(cmd, "mtsong")) {
         pats.song.len = (uint8_t)(v[0] < 0 ? 0 : v[0] > NSONG ? NSONG : v[0]);
         pats.song.loop = (uint8_t)(v[1] != 0);
@@ -564,6 +570,22 @@ static int mt_import_cmd(const char *cmd)
         memset(proj.trk[t - 1].name, 0, NAME_LEN);
         for (int i = 0; w[i] && i < NAME_LEN - 1; i++)
             proj.trk[t - 1].name[i] = w[i] == '_' ? ' ' : w[i];
+    } else if (!strcmp(cmd, "mtpatch")) {          /* (mtpatch NUMBER NAME HEX: a patch of the Tracks pack, all its
+                                                    * 340 bytes; the ones wanted most first. Then mtpatchsave) */
+        static uint8_t b[CT_PATCH];
+        int at = 0;
+        if (sscanf(l, "%*s %d %23s %n", &v[0], w, &at) < 2 || !at)
+            host_die("mtpatch NUMBER NAME HEX", l);
+        for (int i = 0; i < CT_PATCH; i++) {
+            unsigned x;
+            if (sscanf(l + at + 2 * i, "%2x", &x) != 1)
+                host_die("mtpatch: 340 bytes", l);
+            b[i] = (uint8_t)x;
+        }
+        trax_add(v[0], w, b);
+    } else if (!strcmp(cmd, "mtpatchsave")) {      /* (mtpatchsave BLOCKS: into this many of the pack's at most) */
+        printf("patches %d of ", tx_adds);
+        printf("%d\n", trax_save(v[0]));
     } else if (!strcmp(cmd, "mtgroove")) {
         proj.groove = (uint8_t)(v[0] >= 0 && v[0] < NGROOVE ? v[0] : GR_SWING);
         engine_groove(proj.groove);
@@ -855,6 +877,10 @@ int app_expect(const char *what, int *got)
         *got = ui.sv;
     else if (!strcmp(what, "lights"))
         *got = proj.lights;
+    else if (!strcmp(what, "recall"))               /* MUTE RECALL */
+        *got = !pats.song.recall_off;
+    else if (!strcmp(what, "songon"))               /* the scene chain plays */
+        *got = seq.song_on != 0;
     else if (!strcmp(what, "songwait"))             /* the bars a new scene chain still waits */
         *got = seq.song_wait != 0;
     else if (!strcmp(what, "swing"))                /* % */
@@ -878,7 +904,11 @@ int app_expect(const char *what, int *got)
             *got |= (pats.scene[i].used != 0) << i;
     else if (!strcmp(what, "voices"))
         *got = eng_voices;
-    else if (!strncmp(what, "held", 4) && isnum(what + 4) && atoi(what + 4) >= 1 && atoi(what + 4) <= NTRK) {
+    else if (!strncmp(what, "heldnote", 8) && isnum(what + 8) && atoi(what + 8) >= 1 && atoi(what + 8) <= NTRK) {
+        *got = synth_held_note(SY, atoi(what + 8) - 1);  /* heldnoteT: the lowest note track T's synth voices hold, -1 none */
+    } else if (!strncmp(what, "gliding", 7) && isnum(what + 7) && atoi(what + 7) >= 1 && atoi(what + 7) <= NTRK) {
+        *got = synth_gliding(SY, atoi(what + 7) - 1);    /* glidingT: 1 while a trax note on track T slides to its pitch */
+    } else if (!strncmp(what, "held", 4) && isnum(what + 4) && atoi(what + 4) >= 1 && atoi(what + 4) <= NTRK) {
         *got = synth_held_trk(SY, atoi(what + 4) - 1);   /* heldT: track T's synth voices held (synth.c) */
     } else if (!strncmp(what, "arp", 3) && isnum(what + 3) && atoi(what + 3) >= 1 && atoi(what + 3) <= NTRK)
         *got = seq.player[atoi(what + 3) - 1].nheld;   /* arpT: the notes track T's arp holds (0: none, it stopped) */
@@ -2844,7 +2874,7 @@ int app_host_cmd(const char *cmd, const char *a, const char *b, const char *c, c
                                                      * the projects only on it out of reach) */
         lp_card = 0;
         cse_gone();
-        slot_known = 0;
+        slots_forget();
         run_ms(1);
     } else if (!strcmp(cmd, "cardin")) {            /* cardin: started again with the card in (as at boot) */
         if (plat_sd_start() == 0) {

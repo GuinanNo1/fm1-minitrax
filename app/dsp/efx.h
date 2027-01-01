@@ -58,7 +58,7 @@ float efx_lfo_hz(int v, float bpm);          /* an EK_SYNC knob (the LFO's rate)
                                                   * come from here too; a development build one block fewer, for its
                                                   * diagnostics (LOOM_DIAG), 2026-12-10) */
 #else
-#define EFX_NB 78
+#define EFX_NB 76                               /* (78 until the four trax tracks: 4 KB for their sounds; converted songs take 37 and their choruses) */
 #endif
 #define EFX_INS_N 1024                           /* int16 a block (2 KB) */
 extern int16_t efx_pool[EFX_NB][EFX_INS_N];

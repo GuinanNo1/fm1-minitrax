@@ -112,12 +112,21 @@ static const xy_t HP24_BACK[] = {{100, 0}, {105, 2}, {110, 3}, {127, 3.5f}}, HP1
 /* the resonance: its Q by the knob (12 dB, 24 dB), less up high and by the Q normalise knob, and the level it costs */
 static const xy_t Q12[] = {{0, .74f}, {20, 1.05f}, {40, 1.52f}, {60, 2.59f}, {80, 4.9f}, {100, 15}, {127, 35}};
 static const xy_t Q24[] = {{0, .74f}, {20, 1.03f}, {40, 1.5f}, {60, 2.59f}, {80, 4.4f}, {100, 5.2f}, {127, 5.9f}};
+/* the 24 dB high-pass's Q holds here: two saws into it at 127 on a Circuit Tracks (Ian's Da Funk Lead, 1 Jan 2027: 3 to 3.5 fits, where the
+ * 24 dB low-pass's table and Q normalise gave 8.5). Noise at 100 came to about 4.4 */
+#define Q_HP24 3.2f
 static const xy_t Q_HIGH[] = {{1700, 0}, {2600, -3.4f}, {4100, -3.2f}, {6500, -6.8f}, {10300, -7}, {16400, -7.2f}};
 static const xy_t Q_NORM[] = {{0, 3.6f}, {32, 2.4f}, {64, 0}, {96, -2.4f}, {127, -4.3f}};
 static const xy_t RES_DB[] = {{0, 0}, {20, -.8f}, {40, -1.3f}, {60, -2.3f}, {80, -3}, {100, -4.1f}, {127, -5.7f}};
 static const xy_t RES_24[] = {{0, 0}, {20, 0}, {40, -.5f}, {70, -1.4f}, {90, -3.5f}, {127, -4.5f}};
 static const xy_t RES_BP[] = {{0, 0}, {70, -.1f}, {90, -2.1f}, {127, -3}}, CUT_BP[] = {{0, -1}, {65, -1}, {80, 0}, {127, 0}};
 static const xy_t DIST_DB[] = {{0, 10.9f}, {64, 4.8f}, {100, 0}, {127, -7.2f}};   /* the distortion's compensation */
+/* an LFO's Slew: it follows its wave with this lag, seconds, from the middle at a note (a square at 40, 80 and 120, fitted to 0.2 %;
+ * between and past them it is assumed) */
+static const xy_t SLEW_S[] = {{0, 0}, {20, .0033f}, {40, .0186f}, {60, .061f}, {80, .1107f}, {100, .168f}, {120, .2313f}, {127, .255f}};
+/* a glide is a lag of the pitch in semitones that aims this far past its note and stops on it: so a step of two semitones is there in a
+ * third of its time constant, two octaves in twice that (calibration set 4, portamento 60 to 127, within 0.03 semitones; Ian's Da Funk) */
+#define GLIDE_PAST 4.0f
 static const xy_t CHORUS_MS[] = {{0, 2}, {29, 4.5f}, {64, 9.5f}, {127, 14.1f}};
 static const xy_t BASS_DB[] = {{0, -25}, {32, -8}, {64, 0}, {96, 7}, {127, 12.6f}};
 static const xy_t MID_DB[] = {{0, -41}, {32, -12}, {64, 0}, {96, 7.4f}, {127, 12.2f}};
@@ -181,7 +190,7 @@ typedef struct {
     float env_a[3], env_d[3], env_s[3], env_r[3], env3_delay, env2;   /* a: a second's rise; d, r: 1 / time constant */
     float env_dk[3], env_rk[3], glide_k;         /* and what is left of a decay, a release, a glide after CT_STEP_N */
     uint8_t env_v[2], lfo_wave[2], lfo_mode[2];
-    float lfo_hz[2], lfo_ph0[2], lfo_delay[2], glide, pre_glide;
+    float lfo_hz[2], lfo_ph0[2], lfo_delay[2], lfo_lag[2], glide, pre_glide;   /* lag: 1 / seconds, 0 none */
     route_t route[20];
     uint8_t eq_on;
     float eq[3][5], post, wet, rate, mean, swing, feed;
@@ -192,7 +201,7 @@ typedef struct {
     set_t set[2];
     volatile uint8_t live, pend;                 /* the render's set; the other is ready for it */
     uint8_t new_lfo;                             /* counts the stretches: a voice takes the free LFOs' phases again */
-    float lfo[2], fx_ph;
+    float lfo[2], lagged[2], fx_ph;              /* lagged: the free LFOs' values behind their Slew */
     int16_t *mem;                                /* the chorus's two lines */
     uint32_t w;
     float ap[2][PH_N + 1], ez[3][2][2];          /* the phaser's all-passes and its last output, left and right; the EQ's */
@@ -470,8 +479,10 @@ static void make_set(set_t *p, const set_t *was, const uint8_t *b, float bpm)
     p->q = two ? AT_LOG(Q24, (float)b[66]) : AT_LOG(Q12, (float)b[66]);
     x = AT(Q_HIGH, fm_exp2f(cut_oct((float)b[64], 0))) * (p->type >= 4 ? .4f : p->type >= 2 ? .3f : 1.0f);
     p->q = .74f + (p->q - .74f) * db(AT(Q_NORM, (float)b[67]) + x);
+    if (p->type == 5)
+        p->q = fm_minf(p->q, Q_HP24);
     x = AT(RES_DB, (float)b[66]);
-    if (p->type == 1 || p->type == 5)
+    if (p->type == 1)
         x += AT(RES_24, (float)b[66]);
     else if (p->type == 3)
         x += AT(RES_BP, (float)b[66]) + AT(CUT_BP, (float)b[64]);
@@ -502,9 +513,10 @@ static void make_set(set_t *p, const set_t *was, const uint8_t *b, float bpm)
         p->lfo_hz[i] = hz > 0.0f ? hz : 3.39f * fm_exp2f((float)(l[5] - 64) * (1.0f / 12.0f));
         p->lfo_ph0[i] = (float)l[1] * (1.0f / 120.0f);
         p->lfo_delay[i] = delay_s(l[3]);
+        p->lfo_lag[i] = l[2] ? 1.0f / AT(SLEW_S, (float)l[2]) : 0.0f;
         p->lfo_mode[i] = l[7];
     }
-    p->glide = b[33] ? 1.0f / (.0925f * fm_exp2f((float)(b[33] - 100) * (1.0f / 11.7f))) : 0.0f;
+    p->glide = b[33] ? 1.0f / (.1076f * fm_exp2f((float)(b[33] - 100) * (1.0f / 10.9f))) : 0.0f;
     p->glide_k = fm_expf(-(float)CT_STEP_N * DT * p->glide);
     p->pre_glide = b[33] ? (float)(b[34] - 64) : 0.0f;
     p->nroute = 0;
@@ -620,43 +632,6 @@ int circuit_make(int trk, const uint8_t *patch, float bpm)
     return i < 2;
 }
 
-void circuit_prepare(uint32_t n)
-{
-    for (int k = 0; k < CT_NTRK; k++) {
-        track_t *t = &trk_c[k];
-        const set_t *p;
-        if (t->pend) {
-            t->live ^= 1;
-            t->pend = 0;
-        }
-        p = &t->set[t->live];
-        if (!p->ok)
-            continue;
-        t->new_lfo++;
-        for (int i = 0; i < 2; i++) {
-            t->lfo[i] += p->lfo_hz[i] * (float)n * DT;
-            if (t->lfo[i] >= 6400.0f)            /* (whole cycles, and whole rounds of the random waves' 64) */
-                t->lfo[i] -= 6400.0f;
-        }
-    }
-}
-
-/* ------------------------------------------------------------- the voices --- */
-typedef struct {
-    uint8_t trk, new_lfo, stage[3];              /* stage: 0 attack, 1 decay */
-    uint8_t first, lev[2];                       /* lev: each oscillator's set of cycles */
-    float note, vel, t, ev[2];                   /* ev: the two envelopes' levels by the velocity */
-    float pitch, hz, cut, g;                     /* its frequency, its filter's: what they were made from, and they */
-    float glide, glide_by;                       /* the glide's share still to go; the ratio it began at, less 1 */
-    float env[3], lfo[2];
-    uint32_t ph[2][3], inc[2][3];
-    float amp, amp_d, mix[4], mix_d[4], co[3], co_d[3], k;   /* at this sample, and their moves a sample */
-    float s1[2], s2[2];
-    uint32_t rng;
-    float nz;
-} cv_t;
-static cv_t cvs[NVOICE];
-
 static const int8_t LFO_RAND[64] = {
     -5, -19, 79, -25, 96, -65, 109, -23, 77, 113, 121, 78, 15, -40, -17, -113,
     -37, 7, 15, -53, -46, 38, -117, 70, -28, -82, -35, 50, -18, 59, -123, 6,
@@ -677,6 +652,47 @@ static float lfo_value(int w, float ph)          /* ph in cycles */
     }
 }
 
+static float lag(float y, float x, float k) { return x + (y - x) * fm_expf(-k); }   /* y follows x for k of its time constants */
+
+void circuit_prepare(uint32_t n)
+{
+    for (int k = 0; k < CT_NTRK; k++) {
+        track_t *t = &trk_c[k];
+        const set_t *p;
+        if (t->pend) {
+            t->live ^= 1;
+            t->pend = 0;
+        }
+        p = &t->set[t->live];
+        if (!p->ok)
+            continue;
+        t->new_lfo++;
+        for (int i = 0; i < 2; i++) {
+            t->lfo[i] += p->lfo_hz[i] * (float)n * DT;
+            if (t->lfo[i] >= 6400.0f)            /* (whole cycles, and whole rounds of the random waves' 64) */
+                t->lfo[i] -= 6400.0f;
+            if (p->lfo_lag[i] > 0.0f)
+                t->lagged[i] = lag(t->lagged[i], lfo_value(p->lfo_wave[i], t->lfo[i]), p->lfo_lag[i] * (float)n * DT);
+        }
+    }
+}
+
+/* ------------------------------------------------------------- the voices --- */
+typedef struct {
+    uint8_t trk, new_lfo, stage[3];              /* stage: 0 attack, 1 decay */
+    uint8_t first, lev[2];                       /* lev: each oscillator's set of cycles */
+    float note, vel, t, ev[2];                   /* ev: the two envelopes' levels by the velocity */
+    float pitch, hz, cut, g;                     /* its frequency, its filter's: what they were made from, and they */
+    float glide;                                 /* semitones a glide still has to go, GLIDE_PAST with them; below 0 from under */
+    float env[3], lfo[2], lagged[2];
+    uint32_t ph[2][3], inc[2][3];
+    float amp, amp_d, mix[4], mix_d[4], co[3], co_d[3], k;   /* at this sample, and their moves a sample */
+    float s1[2], s2[2];
+    uint32_t rng;
+    float nz;
+} cv_t;
+static cv_t cvs[NVOICE];
+
 float circuit_lfo(int w, float ph) { return lfo_value(w, ph); }
 void circuit_start(int vi, int trk, int note, int vel, float from)
 {
@@ -693,10 +709,14 @@ void circuit_start(int vi, int trk, int note, int vel, float from)
     if (from < 0.0f && p->pre_glide != 0.0f)
         from = v->note + p->pre_glide;
     if (from >= 0.0f && p->glide > 0.0f && from != v->note) {
-        v->glide_by = fm_exp2f((from - v->note) * (1.0f / 12.0f)) - 1.0f;
-        v->glide = 1.0f;
+        v->glide = from - v->note;
+        v->glide += v->glide < 0.0f ? -GLIDE_PAST : GLIDE_PAST;
     }
 }
+
+#ifdef PLAT_HOST
+int circuit_gliding(int vi) { return cvs[vi].glide != 0.0f; }
+#endif
 
 float circuit_step(int vi, float pitch, const circuit_ctl_t *c, int n)
 {
@@ -730,7 +750,7 @@ float circuit_step(int vi, float pitch, const circuit_ctl_t *c, int n)
         v->new_lfo = t->new_lfo;
         for (i = 0; i < 2; i++)
             if (!(p->lfo_mode[i] & 2))
-                v->lfo[i] = t->lfo[i];
+                v->lfo[i] = t->lfo[i], v->lagged[i] = t->lagged[i];
     }
     for (i = 0; i < 2; i++) {
         float ph = v->lfo[i];
@@ -741,6 +761,8 @@ float circuit_step(int vi, float pitch, const circuit_ctl_t *c, int n)
                 ph = v->lfo[i] = 1.0f;
         }
         l[i] = lfo_value(p->lfo_wave[i], ph);
+        if (p->lfo_lag[i] > 0.0f)
+            l[i] = v->lagged[i] = lag(v->lagged[i], l[i], p->lfo_lag[i] * dt);
     }
     if (v->first) {
         v->ev[0] = env_vel(p->env_v[0], v->vel);
@@ -831,11 +853,12 @@ float circuit_step(int vi, float pitch, const circuit_ctl_t *c, int n)
         v->hz = 440.0f * fm_exp2f((pitch - 69.0f) * (1.0f / 12.0f));
     }
     hz = v->hz;
-    if (v->glide > 0.0f) {
+    if (v->glide != 0.0f) {
         v->glide *= n == CT_STEP_N ? p->glide_k : fm_expf(-dt * p->glide);
-        hz *= 1.0f + v->glide_by * v->glide;
-        if (v->glide < 1e-4f)
+        if (fm_fabsf(v->glide) <= GLIDE_PAST)    /* there */
             v->glide = 0.0f;
+        else
+            hz *= fm_exp2f((v->glide < 0.0f ? v->glide + GLIDE_PAST : v->glide - GLIDE_PAST) * (1.0f / 12.0f));
     }
     for (i = 0; i < 2; i++) {
         const float f = hz * p->semi[i] * (oct[i] != 0.0f ? fm_exp2f(oct[i]) : 1.0f), up = f * (4294967296.0f * DT);

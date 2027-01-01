@@ -31,8 +31,7 @@ static void scene_by_hand(int n)
 {
     if (playing())
         pj_hold();
-    else
-        sc_pick = (uint8_t)(n + 1);
+    (void)n;                                         /* (scene_go: a scene by itself leaves the chain) */
 }
 static int scene_left(void)                          /* the bars the scene playing still has, this one counted */
 {
@@ -43,19 +42,9 @@ static int scene_left(void)                          /* the bars the scene playi
         return seq.song_rep > 1 ? seq.song_rep : 1;
     return len - seq.scene_bar % len;
 }
-static void engine_scene_off(void)                   /* a scene cued by hand: no longer */
+static int play_slot(void)                           /* PLAY: the chain from its first scene; left: the scene picked, alone (-1) */
 {
-    if (seq.cue < NSCENE)
-        engine_scene(cur_scene(), SCENE_BAR);
-}
-static int play_slot(void)
-{
-    const int want = sc_pick ? sc_pick - 1 : -1;
-    int at = want < 0 ? 0 : -1;
-    sc_pick = 0;
-    for (int i = 0; want >= 0 && i < pats.song.len && at < 0; i++)
-        if (pats.song.slot[i].scene == want)
-            at = i;
+    const int at = chain_left ? -1 : 0;
     if (at < 0)
         seq.song_on = 0;
     return at;
@@ -356,8 +345,6 @@ static void sv_scene_btn(int b)                      /* the answer */
         ui.ask_arg = (uint8_t)n;
         ui.scene_from = 0xFF;
         act_clear_scene();
-        if (sc_pick == n + 1)
-            sc_pick = (uint8_t)(cur_scene() + 1);
         sv_show(SV_SC_DEL);
     }
 }
@@ -371,7 +358,7 @@ static void perf_now_key(int k, int w)               /* SEL held + a white key: 
             proj_now(w);
         return;
     }
-    if (!keys_scenes(ui.page))
+    if (!keys_scenes(ui.page) && !keys_sound(ui.page))
         return;
     w += ui.scene_pg * 16;
     if (!pats.scene[w].used) {                       /* an empty key on Scenes: what sounds now kept there as a new scene, as
@@ -389,6 +376,8 @@ static void perf_now_key(int k, int w)               /* SEL held + a white key: 
 static void list_open(int sm);
 static void pages_tick(void)                          /* once a frame */
 {
+    if (ct_trk(sel_trk()) && !store_held && !trax_count())           /* (no patches of the pack's own: its projects', one a frame, so PRESETS waits for none) */
+        pack_scan(1);
     const uint32_t now = plat_ms();
     if (ui.page == P_SETUP && !lst.open && !ui.ask && !ui.card && !ui.sv)   /* (GLO's first page is a list, always) */
         list_open(SM_SETTINGS);
@@ -640,7 +629,7 @@ static int perf_oct(int d)                           /* OCT- or OCT+: 0 the octa
         proj_on(d);
         return 1;
     }
-    if (home_held() || ui.page == P_ARRANGE || ui.page == P_SONG) {   /* the white keys' scenes: 1-16, 17-32 */
+    if (home_held() || ui.page == P_ARRANGE || ui.page == P_SONG || ui.page == P_GLFO) {   /* the white keys' scenes: 1-16, 17-32 */
         ui.scene_pg = (uint8_t)(d > 0);
         say_bb(S_SCENES_2, ui.scene_pg ? S_N_17_TO_32 : S_N_1_TO_16);
         return 1;

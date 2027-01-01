@@ -56,7 +56,7 @@ expect mute 2
 wait 2000
 expect scene 1
 expect mute 0
-# its key again while it plays: at the bar line it is back
+# its key again while it plays: at its end it is back (and it stays: the chain is left)
 key b1 down
 wait 30
 key b1 up
@@ -67,7 +67,7 @@ wait 30
 key w0 up
 wait 100
 expect mute 2
-wait 2000
+wait 4000
 expect scene 1
 expect mute 0
 tap PLAY

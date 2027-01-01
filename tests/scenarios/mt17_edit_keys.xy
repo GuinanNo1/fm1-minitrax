@@ -1,0 +1,84 @@
+# 1.0: the keys play on every EDIT page (Ian), OCT there only the octave, a drum track's black keys pick and play; SEL held, a
+# white key starts its scene at once there; ENGINE on EDIT's extras offers only the synths the track may take
+wait 300
+mtclear
+mtkit 5 1 1 1 100 0
+mtstep 1 1 1 4 100 0 60
+mtscene 1 1 1 1 1 1 1 1 1
+mtscene 2 1 1 1 1 1 1 1 1
+track 3
+wait 50
+expect noteons 0
+tap EDIT
+tapkey w3
+expect noteons 1
+tap EDIT
+expect page Track_mix
+tapkey w3
+expect noteons 2
+tapkey b2
+expect noteons 3
+expect mute 0
+shot edit_mix.png
+tap OCT+
+expect scenepg 0
+tap OCT-
+tap EDIT
+expect page Voice
+tapkey w1
+expect noteons 4
+expect scene 1
+tap EDIT
+expect page Output
+tapkey w4
+expect noteons 5
+# SEL held: the scene, silent, at once
+press SEL
+tapkey w1
+release SEL
+wait 50
+expect scene 2
+expect noteons 5
+expect page Output
+press SEL
+wait 50
+leds
+tapkey w0
+release SEL
+wait 50
+expect scene 1
+# ENGINE
+tap EDIT
+wait 60
+expect listopen 1
+row ENGINE
+rowval ENGINE = knit
+turn ALGO 1
+rowval ENGINE = jacquard
+turn ALGO 1
+rowval ENGINE = jacquard
+turn ALGO -1
+rowval ENGINE = knit
+turn ALGO -1
+rowval ENGINE = trax
+tap SEL
+wait 60
+expect par3.0 15
+# a drum track
+track 5
+wait 60
+expect page Track
+tap EDIT
+tapkey b2
+expect dsound 2
+tap EDIT
+expect page Sample
+tapkey b3
+expect dsound 3
+tapkey w1
+expect scene 1
+shot edit_kit.png
+tap EDIT
+expect page Sound
+tapkey b1
+expect dsound 1

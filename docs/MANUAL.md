@@ -52,9 +52,15 @@ brought up to date as the new pages are finished. Press a button for its first p
 | ARP | Mixer, Master filter, Master out |
 | GLO | Global, MIDI tracks |
 
-- **Scenes**: white keys start scenes, black keys mute. Hold one scene and press another to chain them; while playing, the
-  chain starts when the scene playing ends, and flashes till then. **KNOB 1** is the tempo, **KNOB 2** the swing, **KNOB 4** the
+- **Scenes**: white keys start scenes, black keys mute. Hold one scene for a moment and press another to chain them; while
+  playing, the chain starts when the scene playing ends, and flashes till then. A scene pressed by itself always leaves the chain:
+  while playing, it comes when the scene playing ends (the key of the scene playing: it stays on that one); press it again to go
+  at once. Stopped, **PLAY** plays it alone. To have the chain back, hold its first scene and press its last, or load the project. **KNOB 1** is the tempo, **KNOB 2** the swing, **KNOB 4** the
   track's pattern: the first click only shows it.
+- **Mute Recall**, as on the Circuit Tracks: **SEL** + **ARP** turns it off and on. On, each scene brings the mutes saved with it, and
+  brings them again as it loops. Off, the tracks stay muted or playing as you set them, whatever scene comes, and the scenes keep
+  theirs; Scenes says MUTE RECALL OFF and ARP stays lit. On again, the mutes of the scene playing are back at once. The project
+  keeps the switch when you save it. To hear only the synths: turn it off and mute the four drum tracks with their black keys.
 - **New scenes**: on Scenes, hold **SEL** and press an empty white key to keep the patterns and mutes playing now there. What
   plays goes on. SEL and the key of a scene you already have switches to it at once and never overwrites it.
 - **Replace or delete a scene**: on Scenes, hold **SAVE** and press the scene's key; it doesn't start. Then press **SAVE** again to
@@ -65,7 +71,16 @@ brought up to date as the new pages are finished. Press a button for its first p
   its scene chain, or, with one scene, eight times its longest pattern. Press it again to go at once. Hold one and press another
   to chain them; **KNOB 4** says whether the chain stops or loops at its end. A scene picked by hand makes the next project wait.
 - **SELECT** highlights a scene or a project, **SEL** chooses it, **PLAY** starts it when stopped.
-- **Track**: the keys play. SELECT turns between its two sets of four knobs, OCT moves the keys an octave.
+- **EDIT's and ENV's pages, LFO 1 and LFO 2**: the keys play the track, and OCT moves them an octave, so you hear a sound as you change it.
+  Hold **SEL** there and press a white key to start that scene at once. On Track, SELECT turns between its two sets of four knobs.
+- **Shared LFO**: white keys start scenes (**OCT** turns to 17-32), black keys pick the tracks it moves, **PRESETS** the sound of a
+  sampled track.
+- **Patches**: on synth 1 and 2 and MIDI 1 and 2, **PRESETS** goes through the Circuit Tracks patches in the pack: as many of the Tracks
+  pack's as the converter put in, or, in an older pack, those that its projects play. A patch that projects changed a little comes up once for each version. The track keeps its level, pan and sends.
+- **The synth of a track**: on Track, hold **EDIT** and turn **ALGORITHM**: *trax*, *knit*, *jacquard*. **PRESETS** then goes through that
+  synth's own sounds. Back on *trax*, the patch is there with your changes, until another project is loaded. ENGINE on EDIT's Extras offers the same three.
+- **SEQ on a drum track**: every step with a hit is lit, those of the sound picked with the black keys brighter, the step playing full.
+- **Engine names**: *trax* plays Circuit Tracks patches, *rytm* plays samples, as the Circuit Rhythm does.
 - **Mixer**: OCT+ is the pans, OCT- the levels, SELECT tracks 1-4 or 5-8. On FX's sends, OCT+ is the delay, OCT- the reverb.
 - **On most other pages** the white keys start scenes and the black keys mute. Hold **ARP** anywhere and press black keys to mute.
 - **Hold SEL**: REC undoes, GLO redoes, PLAY stops every sound, a knob goes back to its default (or loses its recorded
@@ -88,7 +103,7 @@ brought up to date as the new pages are finished. Press a button for its first p
 - **MIDI tracks**: **SELECT** picks a track. **KNOB 1** is the channel it listens to, **KNOB 2** the channel it sends on (both can be off),
   **KNOB 3** turns its own sound off, so that it only plays another instrument. They belong to the FM-1 now, not to a project.
 - **LFO and Mod env on synth 1 and 2** are the Circuit sound's own: its two LFOs and its third envelope.
-- **Sampled tracks**: on ENV's and EDIT's pages a black key picks one of the track's sounds and plays it. White keys start scenes.
+- **Sampled tracks**: on ENV's and EDIT's pages a black key picks one of the track's sounds and plays it. The white keys play them too.
 
 ## From Circuit Tracks to MiniTraxFM
 
@@ -141,9 +156,9 @@ room, and `--no-alt` leaves a missing drum silent where it would otherwise get a
 **2. Load it.** Any of these:
 
 - **On the FM-1, from the browser.** Open the [backup page](https://guinanno1.github.io/fm1-minitrax/backup/) in Chrome or Edge with the FM-1
-  connected by USB and stopped. Pick the `.mtxpack` file (an older `.mtx` works too) and **Restore**. MiniTraxFM names each song on its
-  screen, with the project it goes to and what it replaces: press **SEL** to load or **HOME** to keep what's there.
-  The samples follow, counted on the screen, in about 20 seconds. Then the song is open on Scenes: press **PLAY**. If
+  connected by USB and stopped. Choose your MiniTrax Pack (an `.mtxpack` file; an older `.mtx` works too) and press **Load**. MiniTraxFM names each project on its
+  screen and asks **Load these projects?**: press **SEL** to load or **HOME** to keep what's there.
+  The samples follow, counted on the screen, in about 20 seconds. Then a project is open on Scenes: press **PLAY**. If
   something goes wrong, the screen says what, and whether to send it again.
 - **In the emulator.** Open the [emulator](https://guinanno1.github.io/fm1-minitrax/emu/), switch it on and press **Load converted pack…**.
 - **From a terminal**, in the source folder: `python3 base/tools/fm1_backup.py restore "My Pack.mtxpack"`, then
@@ -157,12 +172,12 @@ opens; **PLAY** starts the new one, and **HOME** goes back to Scenes.
 
 - Press **PLAY**. A project with a song plays the song from its first part, from any page.
 - **HOME** opens Scenes: the scenes on the white keys, the one playing bright green and its chain dark green, then the eight tracks with their
-  patterns. Press a white key and that scene starts at the next bar. The black keys 1 to 8 mute the tracks.
+  patterns. Press a white key and that scene starts when the one playing ends. The black keys 1 to 8 mute the tracks.
 - Press **HOME** again for Patterns: the eight tracks and their eight patterns. White keys 1 to 8 pick a pattern for
   the track **ALGORITHM** has picked.
 - Press **HOME** once more for the Song page: the song's parts, each a scene played for a number of bars.
-- Pressing a scene's key leaves the song and stays on that scene. Press **PLAY** twice, to stop and start, to play the
-  song again.
+- Pressing a scene's key leaves the chain and stays on that scene. Hold the chain's first scene and press its last, or load the
+  project again, to have the chain back.
 
 ## The tracks
 
@@ -256,7 +271,7 @@ Count the white keys 1 to 16 from the left, and the black keys 1 to 11. "Hold **
 | set the tempo | Press **HOME** and turn **KNOB 1**. Hold **HOME** while you turn it for tenths. On any page, you can also hold **HOME** and turn **SELECT**. |
 | use a throw | Press **FX** and turn **SELECT** to Throws. Hold a key: the lower octave works on the drums and the upper octave on the melodic tracks. Hold **REC** while it plays to record throws into the THROW track. <!-- hint: press FX; turn SELECT; white 1-16 --> |
 | make a new scene | Press **HOME** and press an empty white key. It becomes a copy of the scene that is playing. **OCT+** puts scenes 17 to 32 on the white keys. <!-- hint: press HOME; white 2 --> |
-| switch scenes while playing | On Scenes, press the scene's white key, and it starts at the next bar. Press it again to switch at once. To wait for the end of T1's pattern instead, set SCENES SWITCH in the **SEL** list to "pattern end". <!-- hint: press HOME; white 2 --> |
+| switch scenes while playing | On Scenes, press the scene's white key, and it starts when the scene playing ends. Press it again to switch at once. To wait for the end of T1's pattern instead, set SCENES SWITCH in the **SEL** list to "pattern end". <!-- hint: press HOME; white 2 --> |
 | mute a track | On Scenes or Mix, press its black key. On Mix, hold it to solo the track for as long as you hold it. <!-- hint: black 1 --> |
 | mute one drum sound in a scene | On Scenes, hold the kit track's black key and press white keys 1 to 11. <!-- hint: black 1; white 1-11 --> |
 | make the whole mix pump with the kick | Press **GLO**, turn **SELECT** to Master out and turn **KNOB 4** (pump). **SEL** picks what drives it and how fast it swells back. <!-- hint: press GLO; turn SELECT, KNOB 4 --> |
@@ -946,16 +961,16 @@ as P2-4, and a bar that fills as it plays. A muted track says so. The line betwe
 cued scene starts, or which part of the song is playing.
 
 - When stopped, press a scene's key and it switches at once.
-- While playing, the scene starts at the next bar line. Press its key again to switch at once, or press the
+- While playing, the scene starts when the one playing ends. Press its key again to switch at once, or press the
   playing scene's key to cancel the cue.
-- With nothing cued, press the playing scene's key to bring it back as it was saved, at the next bar line.
+- With nothing cued, press the playing scene's key to bring it back as it was saved, when it ends.
 - To make a key wait for the end of T1's pattern instead, set SCENES SWITCH in the **SEL** list to "pattern end".
   The tracks can have different lengths and drift apart, so T1's pattern sets the scene's length. On a 64-step T1,
   that's up to four bars.
 - COPY SCENE in the **SEL** list copies the scene that is playing. Switch to another scene and pick PASTE SCENE to
   make it the same again: its patterns, its mutes, the conductor's key and the weave. While playing, you hear the
   change at the next bar.
-- Turn **PRESETS** to cue the next scene for the next bar in the same way. It steps through the scenes you've
+- Turn **PRESETS** to cue the next scene in the same way. It steps through the scenes you've
   made and skips the empty ones, so a turn never makes a new scene.
 - Press an empty scene's key to turn it into a copy of the scene that is playing.
 - To chain scenes, hold one scene's key and press another's. The scenes from the one to the other play in turn and go

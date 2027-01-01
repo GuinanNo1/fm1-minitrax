@@ -87,7 +87,7 @@ static void lp_forget(int slot)                       /* what project.c knew of 
 {
     for (int k = 0; k < PROJ_NOBJ; k++)
         stored_known[OBJ_SLOT(slot, k)] = 0;
-    slot_known = 0;
+    slots_forget();
 }
 /* the slot from the flash to the card: every object's file written and read back, then its flash copies erased */
 static int lp_out(int slot)
@@ -223,7 +223,7 @@ static void lp_staged(int commit)
 void lproj_gone(void)
 {
     lp_card = 0;
-    slot_known = 0;
+    slots_forget();
 }
 /* PROJ/NEWn on the card (n the slot's number): a computer has just put slot n's project there (tools/ct2mtx/ct2card.py,
  * the converter page), and it wins over what the flash holds of slot n, once. Without it the flash's copy goes over the
@@ -268,7 +268,7 @@ int lproj_mount(void)
     lp_staged(!any);                                  /* (a committed restore erased the flash's: its projects current) */
     const int newer = lp_newer();
     lp_settle(proj_slot);
-    slot_known = 0;
+    slots_forget();
     if (newer)
         return 2;
     for (int s = 0; s < NPROJ && !any; s++)           /* none in the flash, one on the card: app.c opens the newest */

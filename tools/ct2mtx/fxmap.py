@@ -57,6 +57,28 @@ def reverb_send(fx, i):
     return _knob(fx.reverb_sends[i] * SEND_BY_TYPE[max(0, min(5, fx.reverb_type))])
 
 
+# the side chain (calibration set 7c, a held saw under a kick; js/pw/mixlaws.js sidechainShape, but Decay 120, which was read too
+# short there): its hold in seconds from the hit, the time constant of its return
+SIDE_HOLD = ((0, 0.015), (50, 0.025), (110, 0.35), (127, 0.6))
+SIDE_TAU = ((0, 0.004), (20, 0.008), (70, 0.044), (120, 0.5), (127, 0.6))
+
+
+def _log_interp(pts, x):
+    return math.exp(_interp([(k, math.log(s)) for k, s in pts], x))
+
+
+def _env_knob(seconds):                              # synth.c env_seconds: 1 ms .. 10 s
+    return _knob(127 * math.log2(max(1.0, seconds * 1000)) / 13.2877124)
+
+
+def side_chain(sc):
+    """a synth's side chain as its track's LFO on "duck": (amount, hold, decay), None when it is off. The level falls at the
+    hit, where a Circuit takes 3 to 33 ms (its Attack; 4 ms in the presets)."""
+    if sc.source > 3 or sc.depth <= 0:
+        return None
+    return _knob(0.991 * sc.depth), _env_knob(_log_interp(SIDE_HOLD, sc.hold)), _env_knob(6.9 * _log_interp(SIDE_TAU, sc.decay))
+
+
 def _time_knob(d):                                   # efx.h fx_delay_at
     return 6 if d <= 0 else 124 if d >= 10 else 118 if d == 9 else 13 * d + 6
 

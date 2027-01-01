@@ -242,7 +242,98 @@ thread; every page test had passed. Since then: `mt9_circuit_level.xy` measures 
 converted projects a track at a time in an older simulator and the new one: **run it before every hand-over**. With
 `CC` set to a wrapper adding `-fsanitize=address,bounds`, `build.sh --host` makes a simulator that stops at memory faults (it found one, in
 the Scene chain page's "looping into slot").
+Project 5 of the Blue Monday pack has chance in its tracks 2 and 3: up to 2.6 dB between two runs of the same build.
 
 **Standard 0.9.2, SD 0.8.2: a new identity, nothing else.** `FM-1_07` (standard) and `FM-1_09` (SD, and its card folder `/FM1/FM-1_09`) in place of
 `FM-1_13` and `FM-1_43`, which are in LOOM-8's range. Keep them as text: the 0 counts. The short handshake answers `FM-1_070`, which looks like
 M-VAVE's own numbers, but the installers ask for the whole identity next and call only a *package* named so M-VAVE's.
+
+**Standard 0.9.3, SD 0.8.3** (Ian, 1 Jan 2027). The engine names are *trax* (EG_CIRCUIT) and *rytm* (EG_DRUMLINE), the theme too. The keys play on
+ENV's pages and LFO 1 and 2 (`keys_scenes`, perf.c); the shared LFO's white keys start scenes, its kit sound moved to PRESETS. PRESETS on a trax
+track: `patch_step` (ui.c) over `pack_scan` (project.c), which reads each saved project's first two tracks, one project a frame; on SD only
+the open project's. A pack holds only the patches its projects play. All 128 of a Tracks pack would be about 38 KB raw and, from ten
+measured, 12 to 20 KB packed: 3 to 5 of the 26 blocks, a new store object, and the converter writing it.
+
+**Standard 0.9.5, SD 0.8.5** (1 Jan 2027, from Ian's note that *Da Funk*'s synths were off). On a mono *trax* track a key still held is struck
+again when the last one is let go, with its own velocity (`mono_back`, `mono_strike_back`): Ian's test by hand on a Circuit Tracks. Up to 0.9.3 the
+pitch went back without a new strike, so a bar-long chord droned under the riff; 0.9.4 let the note end, as TracksDECK does, which is wrong:
+TracksDECK has no such rule, so don't judge mono by it. Patterns follow the same rule, and the lowest
+held note is the one that returns: measured, see 0.9.7. Test: `mt11_trax_mono.xy`.
+Also TracksDECK's own: `filterHz` holds the corner at 20 Hz but `capCents` counts from 12 Hz, so a low cutoff with a deep envelope opens 0.7
+octave too far; and in Mono an already released note rings on.
+
+**Standard 0.9.6, SD 0.8.6** (1 Jan 2027: Ian's *Da Funk*, Project 24, sounded off). Two things its synths lean on were missing, here and the
+first in TracksDECK too, so comparing the two never showed it. (1) A patch's LFO *Slew*: the LFO follows its wave with a lag, from the middle
+at a note (`SLEW_S`, circuit.c; fitted to calibration set 4's square at 40, 80 and 120, the rest interpolated). Test: `mt12_trax_slew.xy`. Of
+438 patches only the 28 with Slew on a routed LFO changed, bit for bit. (2) The project's *Side Chain*, left out by the converter without a word: now the
+synth track's LFO on "duck", listening to its drum's track (`side_chain`, fxmap.py; calibration set 7c). A project has to be converted again
+for it. Not followed: the side chain's Attack (ours falls at once), and hits whose sample was left out of the bank, which duck nothing.
+
+**Standard 0.9.7, SD 0.8.7** (1 Jan 2027, measured on Ian's recording of *Da Funk*, Project 9, Synth 1 pattern 3, on a Circuit Tracks: a chord held
+for the bar under a riff, eight bars all the same). Mono in a pattern: a riff note's end strikes a held note again, always the **lowest** still
+held (0.9.5 and 0.9.6 took the last one struck); a held note struck again by the riff ends with it (`mono_strike_back`, `synth_note_on`). The
+chord itself starts on the note **stored last** in its step, whatever its height: `last_struck` in ct2mtx.py puts it last in `mtstep`, which the firmware
+plays in order, so a project has to be converted again for it. One chord is the evidence for that last rule. It changes, of the songs Ian
+approved, *I Feel Love* (the bass chords of its projects sound the lower octave, 43 then 31) and one step of *Out Of Space*. The public web converter
+does not have it yet. `heldnoteT` in a scenario is the lowest note track T's synth voices hold.
+
+**Standard 0.9.8, SD 0.8.8** (1 Jan 2027, measured on Ian's recording of *Da Funk FINAL*, Project 59, Synth 2, the Circuit Tracks and then an
+FM-1 with the all-Trax test 0.21; the simulator gives the FM-1's half). Two faults, both TracksDECK's too. (1) Portamento: a glide is a lag in
+semitones that aims 4 past its note and stops there (`GLIDE_PAST`, circuit.c; calibration set 4 within 0.03 semitones at 60 to 127), not a
+lag in Hz that creeps in: small steps took two to three times too long. Every patch with portamento has it. (2) The 24 dB high-pass: its Q stops at
+`Q_HP24`, where the 24 dB low-pass's table went on (the peak was 6 to 12 dB too strong at resonance 127), and the low-pass's loss of level
+with resonance (`RES_24`) is not its. Only "Da Funk" and "Da Funk Lead" in 26 packs use that filter with much resonance. Cutoff,
+envelope 2, drive, distortion, EQ and chorus were tried each way and were right. The recording's two chords start on their last stored note, as
+0.9.7 has it. Test: `mt13_trax_glide.xy` (`glidingT`).
+
+## The all-Trax test build (1 Jan 2027, standard 0.20, branch claude/project-thread-7a7cfz)
+
+Ian's ask, a test and not a release: the trax engine on Synth 1, Synth 2, MIDI 1 and MIDI 2, and PRESET choosing among the Tracks
+pack's patches. On top of 0.9.5 (0.20), 0.9.6 (0.21: LFO Slew and the side chain,
+in the converter's test copy too, `sideChain`, fx.js) and 0.9.8 (0.22: `last_struck` in the test copy too, `lastStruck`, convert.js,
+and for MIDI 1 and 2 when their trax patch is mono). Its identity is FM-1_07002000, 0.21's FM-1_07002100, 0.22's FM-1_07002200, 0.23's FM-1_07002300, so installing 0.9.5 or later 0.9 builds over it is going back.
+
+- `CT_NTRK` 4 (`dsp/circuit.h`): 14.6 KB of RAM, most of it the oscillators' cycles. The effects' pool is 76 blocks (78) to
+  make room; 4.5 KB free.
+- **The pack's patches** are in `OBJ_TRAX0` .. `+4` (project.c `trax_*`; the format is said there): about 100 bytes each, 33 an
+  object, each object whole in itself and read one patch at a time, so no RAM. `mtpatch`, then `mtpatchsave BLOCKS` (host.c) write them: the ones
+  wanted most come first, as many as fit, kept in the Tracks pack's order. Backup version 4; older packs load, their patches empty.
+  `OBJ_BLE`'s number moved, so a Bluetooth pairing is made again.
+- **PRESET** (`patch_step`, ui.c) is the pack's patches on all four synth tracks, or with a pack without them its projects' patches
+  (Synth 1's and 2's). A MIDI track on knit becomes a trax one; knit's own presets are only reached when the pack has no trax patch at all.
+- **Load**, a model from executed instructions (valgrind), not the FM-1's: Ian's converted songs 32 to 102 % today; a lead and 3-note chords on MIDI 1 and 2
+  add about 8 points on knit and 35 on trax. Past the limit release tails are cut (`LOAD_ADMIT`). Only the FM-1 settles it.
+- Tests: `mt12_all_trax.xy`; `web-converter/test/trax.mjs PACK..` (every patch of a pack against PRESET's).
+- `web-converter/` here is the converter's test copy (1.8 trax test), from claude/project-thread-k8rcsq: MIDI 1 and 2 on a patch that suits the part, a list of
+  patches under Advanced. Its packs load on this build alone. Do not publish it.
+
+## The all-Trax test 0.23 (1 Jan 2027, branch claude/project-thread-22uffy): controls Ian asked for
+
+On top of 0.22 and 0.9.9 (whose chain rule this replaces). Ian chose each after trying 0.22 on the FM-1.
+
+- **A single scene leaves the chain**, as on Ian's Tracks. `scene_go` (ui.c) sets `chain_left` (perf: PLAY then plays the scene alone, `play_slot`);
+  `scene_pair`, a load and PLAY on Scene chain clear it. Playing, the scene comes at the end of the one playing: `seq_cue_scene_end`,
+  `cue_wait` counts its bars (over a chain the part's, `song_rep`), and every track starts from its first step. Before: the next bar. SWITCH SCENES
+  AT's choices are now the scene's end (the default), 2 bars, 4 bars, next bar; the bit that was "T1 end" is "next bar". A chain needs its
+  first key held `CHAIN_HOLD_MS` (250): two keys a hair together made one before. At once (SEL + key, or the key again) leaves the chain too.
+- **MUTE RECALL** (SEL + ARP, `mute_recall`), the Circuit Tracks' (Mixer view, pad 9): `song_t.recall_off`, a byte that was spare, so no new format and
+  0 = on in every older project. Off: `scene_read` leaves `mute`, `kmute` and `bring`; mutes by hand are not written into an only scene; a load starts
+  with nothing muted. Undo and CLEAR SONG keep it. The converter: `mtrecall 0|1` after `mtclear`, and `mtscene`'s mask always.
+- **The synth**: EDIT + ALGORITHM goes trax, knit, jacquard (`mt_engine_ok`, `EG_ORDER`); `tx_kept` keeps each track's trax sound when it leaves it (`trax_keep`,
+  `trax_back`), 1.9 KB of RAM. The player, level, pan and MIDI stay over a change of synth (they were reset). PRESET stays in the synth (`patch_trk`).
+- **SEQ's lights**: a drum track's steps with any hit glow, the sound picked at the middle level (`leds`).
+- **"Song Pack"** on the loading screens (songload.c). Scenes' small line says chain, not song.
+- `tests/level_compare.py` plays each project's chain for 24 s now (it pressed scene 5, which today leaves the chain): 0.23 is as 0.22 on all 34 tracks.
+- Tests: `mt14_chain_leave`, `mt15_recall`, `mt16_lights`, `mt12_all_trax` (the synths).
+
+## Standard 1.0 (1 Jan 2027, branch claude/project-thread-22uffy): the version that goes public, replacing 0.9.2
+
+0.23 and what Ian asked for after trying it ("It sounds awesome", "now user friendly"). Identity FM-1_07010000, backup version 4. No SD build of it yet.
+
+- **The keys play on every EDIT page** (`keys_sound`, perf.c: EDIT's, ENV's, LFO 1 and 2; OCT the octave). Track mix, Voice, Output, Sample and Sound
+  started scenes and muted before. A drum track's black keys pick and play. SEL held, a white key starts its scene at once on those pages, its
+  lights the scenes'. Mutes: ARP held and a black key, as anywhere.
+- **ENGINE on EDIT's Extras** offers only the synths the track may take (`eg_pick`, ui.c): trax, knit, jacquard. It went through all sixteen.
+- **Words** (Ian: "Song" confuses): a MiniTrax Pack, made of projects. songload.c: "MiniTrax Pack arriving", "Load these projects?" ("Load this project?"),
+  "MiniTrax Pack loaded", "MiniTrax Pack not loaded".
+- Tests: `mt17_edit_keys`; level_compare against 0.23: 34 tracks, 0 off.

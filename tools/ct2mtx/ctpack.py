@@ -47,6 +47,14 @@ class Project:
         """the tracks scene i mutes, bits in track order (0 where the project's scenes leave the mutes alone)"""
         return self.raw[SCENES + SCENE_LEN * i + SCENE_FLAGS + 1] if self.raw[SCENE_MUTES_ON] == 1 else 0
 
+    def scene_mask(self, i):
+        """the same, Mute Recall on or off: off, the scene has its mutes but leaves them alone"""
+        return self.raw[SCENES + SCENE_LEN * i + SCENE_FLAGS + 1]
+
+    def mute_recall(self):
+        """Mute Recall as saved; a project without scenes: on, as a new one"""
+        return self.raw[SCENE_MUTES_ON] == 1 or not any(self.scene_saved(i) for i in range(16))
+
     def has_content(self):
         n = self.ncs
         return (any(s.assigned_note_mask for p in n.synth_patterns + n.midi_patterns for s in p.steps)

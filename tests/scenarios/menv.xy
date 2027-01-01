@@ -72,7 +72,7 @@ expect page Envelope
 turn SELECT 2
 expect page Mod_env_1
 # a kit: its four pages, no mod envelope
-knob 3 engine kit
+knob 3 engine rytm
 tap ENV
 turn SELECT 4
 expect page Amp_env

@@ -187,7 +187,7 @@ expect knobs oct - - -
 turn SELECT 1
 expect page Engine
 # a kit: Engine, Key (model, random, pan, volume), Sends (the key's)
-knob 3 engine kit
+knob 3 engine rytm
 turn SELECT 1
 expect page Sound
 expect knobs d1.model d1.random d1.pan d1.volume

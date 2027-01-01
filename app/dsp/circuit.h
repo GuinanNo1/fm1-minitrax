@@ -10,7 +10,7 @@
 #pragma once
 #include <stdint.h>
 
-#define CT_NTRK 2                     /* the tracks that may play it: the first two (Synth 1, Synth 2) */
+#define CT_NTRK 4                     /* the tracks that may play it: the first four (Synth 1, Synth 2, MIDI 1, MIDI 2) */
 #define CT_STEP_N 32                  /* control step, samples (half a chunk) */
 #define CT_PATCH 340                  /* a patch, bytes */
 #define CT_MACRO(k) (204 + 17 * (k))  /* macro knob k's position; then its four rows of destination, start, end, depth */
@@ -38,6 +38,9 @@ typedef struct {                      /* what a track adds to a voice's step */
     float gain;                       /* (ramped) */
     uint8_t rel, choke;               /* let go; its release a few ms */
 } circuit_ctl_t;
+#ifdef PLAT_HOST
+int circuit_gliding(int vi);                       /* (glidingT) voice vi is still on its way to its note */
+#endif
 void circuit_start(int vi, int trk, int note, int vel, float from);   /* from: glide from this pitch (below 0: none) */
 /* a control step of n frames begins: the voice's level now (its amp envelope), below 0 once it has ended */
 float circuit_step(int vi, float pitch, const circuit_ctl_t *c, int n);
