@@ -386,9 +386,15 @@ static void drive_poll(void)
         const int drv = plat_drive() == PLAT_DRIVE_USB;
         if (drv && m == USBH_MSG_DRIVE) {
             drive_found();
-        } else if (drv && m == USBH_MSG_LOST && plat_sd_state() == 1) {
+        } else if (drv && m == USBH_MSG_LOST) {      /* (also when a read or write met it first, the card off already:
+                                                     * that said USB MIDI LOST until 2 Jan 2027) */
             card_down();
+#ifdef PLAT_HOST
             say_no_bb(S_USB_DRIVE, S_LOST);
+#else
+            static const char *const WHY[4] = {"lost", "lost: cable/power", "lost: no answer", "lost: bad signal"};
+            say_no_bs(S_USB_DRIVE, WHY[plat_drive_why() & 3]);
+#endif
         } else if (m > USBH_MSG_NONE && m <= USBH_MSG_DRIVE && MSG[m][0] != BPE_NULL) {
             if (m == USBH_MSG_MIDI || m == USBH_MSG_ON)
                 say_bb(MSG[m][0], MSG[m][1]);

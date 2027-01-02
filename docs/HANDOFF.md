@@ -353,6 +353,10 @@ Standard 1.0's source with the SD build's gaps closed; standard 1.0 itself behav
 - **Ian's test folder** was made with the converter's own code (2.0, `convertSong` in web-converter/site/js/job.js on branch k8rcsq, its card
   firmware at aa8e865), a slot a song, with `mtrecall` let through and MIDI 1 and 2 `levelled` as for the standard version. The public page hides its SD
   choice and does neither yet. Synth tracks measured the same as standard 1.0's, project by project; samples are whole and at their own rate.
+- **SD 1.0.1, the same day**: on Ian's FM-1, 1.0 said USB DRIVE READY, then USB MIDI LOST: the stick mounted, then did not answer within
+  500 ms and its session was given up. A guess at the cause, not proven: a slow stick at a write, or its power. Now 5 s for a command, 2 s for a
+  stream's block (`base-patches/usb-stick-waits.patch`; a pulled stick is still known in 8 ms), and the message is USB DRIVE LOST with why:
+  cable/power (its line went), no answer, bad signal. The card is also taken down when a read or write met the loss first.
 - Proven in the simulator only. To learn from Ian's FM-1: is the stick found, do samples play without gaps, how long does a project take.
 - Test: `tests/card/mt_stick.xy`. Of `tests/card/`, audition, bg, browse, cap, card, drive, fresh, lib, prep and proj fail as they did at aa8e865
   (at least some press the SEL lists that 0.9 removed; not looked into one by one); `run.sh` stops at the first of them.

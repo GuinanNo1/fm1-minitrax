@@ -43,9 +43,9 @@ jobs:
         cargo install --locked --git https://github.com/exoticorn/upkr --rev a9e56d9d50d1f64cab7590f2c584a12b173e7715 --root "$RUNNER_TEMP/upkr" upkr
         export UPKR="$RUNNER_TEMP/upkr/bin/upkr"
         mkdir -p build/size
-        ./build.sh --card --release 1.0 2>&1 | tee build/size/card.txt
-        cp app/build/minitrax-sd-1.0.fwsc app/build/minitrax-sd-1.0-res.bin build/size/
-        python3 tools/offline_installer.py build/size/minitrax-sd-1.0.fwsc "build/size/Install MiniTraxFM SD.html" --version "1.0 test ${GITHUB_SHA::7}"
+        ./build.sh --card --release 1.0.1 2>&1 | tee build/size/card.txt
+        cp app/build/minitrax-sd-1.0.1.fwsc app/build/minitrax-sd-1.0.1-res.bin build/size/
+        python3 tools/offline_installer.py build/size/minitrax-sd-1.0.1.fwsc "build/size/Install MiniTraxFM SD.html" --version "1.0.1 test ${GITHUB_SHA::7}"
         node tests/offline_installer.mjs "build/size/Install MiniTraxFM SD.html"
         ./build.sh --release 1.0 2>&1 | tee build/size/build.txt
         cp app/build/minitrax-1.0.fwsc app/build/minitrax-1.0-res.bin build/size/

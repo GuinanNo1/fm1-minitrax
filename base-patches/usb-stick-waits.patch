@@ -1,0 +1,125 @@
+diff --git a/device/drive.c b/device/drive.c
+index 79af36a..8af1dae 100644
+--- a/device/drive.c
++++ b/device/drive.c
+@@ -16,6 +16,7 @@ void plat_drive_select(int drive)
+ }
+ int plat_drive(void) { return drv_sel; }
+ int plat_drive_usb(void) { return usb_msc_ready() != 0; }
++int plat_drive_why(void) { return uh.why; }
+ 
+ int plat_sd_read(uint32_t s, void *b, uint32_t n) { return drv_sel ? ud_read(s, b, n) : mc_sd_read(s, b, n); }
+ int plat_sd_write(uint32_t s, const void *b, uint32_t n) { return drv_sel ? ud_write(s, b, n) : mc_sd_write(s, b, n); }
+diff --git a/device/usbdisk.c b/device/usbdisk.c
+index 42189a0..441b9c7 100644
+--- a/device/usbdisk.c
++++ b/device/usbdisk.c
+@@ -11,7 +11,8 @@
+  * or SD_E_WRITE); a transport out of step gets the reset recovery; a drive gone (pulled, silent) is SD_E_TIMEOUT and
+  * the card no longer started (SD_E_NOCARD) until plat_sd_start finds it again. */
+ #define UD_CHUNK 16u                       /* a stream's blocks a READ(10) */
+-#define UD_WAIT_MS 500u                    /* a packet of a command under way (the transport's own deadline too) */
++#define UD_WAIT_MS 5000u                   /* a packet of a command under way (the transport's own deadline too): a stick
++                                            * may be busy for seconds after a write */
+ #define UD_READY_MS 3000u                  /* a drive that says "becoming ready" this long at the start */
+ #ifndef UD_TICKS
+ #define UD_TICKS() fm1_ticks()             /* (the fine clock plat_sd_read_next's wait_us is counted on) */
+@@ -21,7 +22,7 @@
+ #define UD_IDLE() fm1_wdt_feed()           /* a wait's turn (the tests move their clock here) */
+ #endif
+ #ifndef UD_SILENT_MS
+-#define UD_SILENT_MS 250u                  /* a stream's block not begun this long: SD_E_TIMEOUT, as the m-card's */
++#define UD_SILENT_MS 2000u                 /* a stream's block not begun this long: SD_E_TIMEOUT (the m-card: 250) */
+ #endif
+ 
+ #ifndef FM1B_SD_PROF
+diff --git a/include/plat.h b/include/plat.h
+index 68a2138..a2247ab 100644
+--- a/include/plat.h
++++ b/include/plat.h
+@@ -1057,6 +1057,8 @@ enum { PLAT_DRIVE_MCARD, PLAT_DRIVE_USB };
+ void plat_drive_select(int drive);                    /* main loop */
+ int plat_drive(void);                                 /* the one selected */
+ int plat_drive_usb(void);                             /* 1: a USB drive is connected and taken (the port a host) */
++int plat_drive_why(void);                             /* why the last drive was lost: 0 none yet, 1 its line went (cable,
++                                                       * power), 2 no answer for 5 s, 3 errors in a row (device only) */
+ void plat_drive_stats(uint32_t *v);                   /* a test build's (FM1B_SD_PROF): v[9] the USB drive's commands,
+                                                        * stream blocks, SD_E_BUSY, resets, stalls, drives lost, the
+                                                        * longest a block held the caller and its first packet took
+diff --git a/bsp/chip/usb_host.c b/bsp/chip/usb_host.c
+index e72e9b0..030e4e0 100644
+--- a/bsp/chip/usb_host.c
++++ b/bsp/chip/usb_host.c
+@@ -135,9 +135,16 @@ static struct {
+     int8_t x_res;                                       /* ... ended: 0, or USB_MSC_* */
+     uint32_t rx_ms;                                     /* when the request was made */
+     uint32_t msc_gen;                                   /* sessions started (usb_msc_session) */
++    uint8_t why;                                        /* why the last one ended: UH_WHY_* */
+ #endif
+ } uh;
+ #if FELUCCA_USB_HOST_MSC
++/* a drive's packet waited for this long before the session is given up (a stick busy with a write may take seconds to
++ * answer; a pulled one is known by its line in 8 ms) */
++#ifndef UH_MSC_WAIT_MS
++#define UH_MSC_WAIT_MS 5000u
++#endif
++enum { UH_WHY_LINE = 1, UH_WHY_SILENT, UH_WHY_ERRORS };
+ static uint32_t uh_x_left;                              /* usb_msc_rx's transfer: bytes still wanted (they go to rx_to) */
+ #endif
+ 
+@@ -1084,7 +1091,12 @@ static void uh_poll(void)
+ #endif
+     if (!fm1_usb_line()) {
+         /* EOP also drives SE0 briefly. Require 8 ms of idle samples, not one sample during a packet. */
+-        if (++uh.line_idle >= 16u) uh_fail();
++        if (++uh.line_idle >= 16u) {
++#if FELUCCA_USB_HOST_MSC
++            uh.why = UH_WHY_LINE;
++#endif
++            uh_fail();
++        }
+         return;
+     }
+     uh.line_idle = 0;
+@@ -1133,7 +1145,7 @@ static void uh_poll(void)
+  * incoming one is asked for (usb_msc_rx_req) and looked at (usb_msc_rx_poll) without waiting, so a caller can do other
+  * work while the device fetches its data, or wait (usb_msc_rx). A packet lands straight in the caller's buffer (by
+  * DMA) when that is word-aligned in main SRAM (uh_dma_ok) with UH_RX_ROOM bytes of room, else in uh_rx and is copied (an
+- * outgoing one through ep1tx). A stall is the protocol's (USB_MSC_STALL: the caller clears it, usb_msc_clear, and reads the CSW); 16 errors in a row or 500 ms without an
++ * outgoing one through ep1tx). A stall is the protocol's (USB_MSC_STALL: the caller clears it, usb_msc_clear, and reads the CSW); 16 errors in a row or UH_MSC_WAIT_MS without an
+  * ACK end the session (USB_MSC_GONE: usb_host_task looks for the device again), as the cable pulled does. */
+ enum { USB_MSC_ERR = -1, USB_MSC_STALL = -2, USB_MSC_GONE = -3 };
+ 
+@@ -1159,8 +1171,10 @@ static uint32_t usb_msc_session(void) { return usb_msc_ready() ? uh.msc_gen : 0u
+ static int uh_msc_gone(void)
+ {
+     uh.rx_to = 0;
+-    if (uh.msc && !uh.fault)
++    if (uh.msc && !uh.fault) {
++        uh.why = uh.rx_errors >= UH_MAX_ERRORS ? UH_WHY_ERRORS : UH_WHY_SILENT;
+         uh_fail();
++    }
+     return USB_MSC_GONE;
+ }
+ 
+@@ -1191,14 +1205,18 @@ static int usb_msc_out(const void *p, uint32_t n)       /* n bytes from p, 64 a
+                 return USB_MSC_STALL;
+             }
+             if (csr & 0x84u) {                          /* Error / NAK timeout: the same packet again */
+-                if ((csr & 0x04u) && ++errors >= UH_MAX_ERRORS)
++                if ((csr & 0x04u) && ++errors >= UH_MAX_ERRORS) {
++                    uh.rx_errors = UH_MAX_ERRORS;
+                     return uh_msc_gone();
++                }
+                 sie_wr(S_TXCSR1, 0x01u);
+             } else if (!(csr & 0x03u)) {
+                 break;                                  /* TxPktRdy and FIFONotEmpty clear: ACKed */
+             }
+-            if (fm1_ms - t > 500u || !usb_msc_ready())
++            if (fm1_ms - t > UH_MSC_WAIT_MS || !usb_msc_ready()) {
++                uh.rx_errors = 0;
+                 return uh_msc_gone();
++            }
+             fm1_wdt_feed();
+         }
+         b += k;
