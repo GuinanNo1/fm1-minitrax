@@ -200,7 +200,7 @@ def install_page(pkg, version, note, why, before=None):
     if not pkg:
         return dress(INSTALL_NONE.format(why=why), "install/", note), None
     import offline_installer
-    page = offline_installer.page_of(pkg, version, backup=True)
+    page = offline_installer.page_of(pkg, version, backup=True, boot=True)   # (m-bootloader to choose: Ian, 2 Jan 2027)
     # the site's header reaches out over 16 px of the body's padding, which the installer keeps on its main instead
     page = once(page, "</head>", PAD + "</head>", "the installer")
     old = None
@@ -317,6 +317,7 @@ def licences_page(version, sha):
     bsd = re.search(r"```\n(Copyright \(c\) 2014, Kenneth MacKay.*?)```", lic, re.S)[1]
     mit = psx.split("\n\n", 1)[1]
     ctt = (SRC / "tools" / "ct2mtx" / "vendor" / "LICENSE.circuit-tracks-tools").read_text(encoding="utf-8")
+    boot = (SRC / "base" / "web" / "m-bootloader" / "LICENSE").read_text(encoding="utf-8")
     rows = [("MiniTraxFM, a fork of LOOM-8 by Charles Vestal", "MPL-2.0"),
             ("fm1-base by Charles Vestal and felucca-bsp, from Felucca by Leo Kuroshita (Hügelton Instruments)", "MPL-2.0"),
             ("Second-core audio: keremimo. USB MIDI host: Adrien Tibi and Kerem Kilic (Melodee)", "MPL-2.0"),
@@ -327,6 +328,7 @@ def licences_page(version, sha):
             ("Plate reverb, and the 909 kick, snare and clap in the browser version: 9W9 by athousanddetails", "MPL-2.0, by permission"),
             ("PlayStation reverbs: PSXVerb by Charles Vestal. Unison: NuSaw. Chords: Chordism. Gate: Open-XY's Trance Gate", "MIT, below"),
             ("The 909 closed hat in the browser version: ER-99 by Matthew Cieplak, through 9W9. Not in the FM-1's firmware", "GPL-3.0"),
+            ("m-bootloader by Julius Vitkauskas, which Install can also put on the FM-1", "MIT, below"),
             ("Recorded instruments in the browser version: VSCO 2 CE; singing bowl by hollandm (Freesound)", "CC0"),
             ("Barlow and Terminus, the typefaces", "SIL OFL 1.1"),
             ("The demo pack: written and synthesised for this page", "MPL-2.0")]
@@ -334,7 +336,7 @@ def licences_page(version, sha):
     notices = "".join(f"<details><summary>{t}</summary><pre>{html.escape(x.strip())}</pre></details>" for t, x in (
         ("MIT License: PSXVerb, NuSaw, Chordism, Open-XY's Trance Gate", "Copyright (c) 2025 Charles Vestal (PSXVerb)\nCopyright (c) 2026 "
          "Charles Vestal (NuSaw, Chordism)\nCopyright (c) 2026 Open-XY contributors (Trance Gate)\n\n" + mit),
-        ("MIT License: circuit-tracks-tools", ctt), ("BSD 2-Clause License: micro-ecc", bsd)))
+        ("MIT License: circuit-tracks-tools", ctt), ("MIT License: m-bootloader", boot), ("BSD 2-Clause License: micro-ecc", bsd)))
     return dress(f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MiniTraxFM credits and licences</title></head><body class="own"><main><h1>Credits and licences</h1>
 <p>MiniTraxFM is free software under the Mozilla Public License 2.0. The source of this version ({html.escape(version)}) is at

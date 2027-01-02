@@ -87,6 +87,11 @@ await page.goto(url("install/index.html"));
 await page.waitForTimeout(800);
 if (await page.$("#go")) check(await page.isEnabled("#go"), `the installer has read its firmware: ${await page.textContent("#status")}`);
 else console.log("  --   no firmware in this copy's installer");
+if (await page.$("#go")) {                       // m-bootloader: offered, never chosen beforehand, its warning beside it
+  await page.waitForSelector("#mbootopt:not([hidden])");
+  check(!(await page.isChecked("#mboot")), "m-bootloader is offered, and off");
+  check(/doesn't need it.*late 2026/.test(await page.textContent("#mbootopt")), "with its warning");
+}
 if (existsSync(join(site, "install/before.html"))) {
   check(await page.$('a[href="before.html"]'), "the installer leads to the version before");
   await page.goto(url("install/before.html"));
