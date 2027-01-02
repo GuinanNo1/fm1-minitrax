@@ -7,10 +7,11 @@ fm1-base's installer page (base/web/installer.html) with the package and its res
     python3 tools/offline_installer.py PACKAGE.fwsc OUT.html [--version TEXT]
 
 PACKAGE-res.bin beside the package goes in too. Open OUT.html from the disk in Chrome or Edge. The page never offers
-m-bootloader, and has no backup page to point to: its words say to back up with the tools of the firmware on it now.
+m-bootloader (the site's Install does, page_of's boot), and has no backup page to point to: its words say to back up with the tools of the firmware on it now.
 """
 import argparse
 import base64
+import hashlib
 import html
 import json
 import re
@@ -29,8 +30,9 @@ def once(page, old, new):
     return page.replace(old, new)
 
 
-def page_of(package, version, backup=False):
-    """the installer with PACKAGE and its resources inside (backup: the site's, with its backup page beside it)"""
+def page_of(package, version, backup=False, boot=False):
+    """the installer with PACKAGE and its resources inside (backup: the site's, with its backup page beside it; boot: with
+    m-bootloader to choose, never chosen beforehand)"""
     raw = package.read_bytes()
     product = M.product_of(raw)
     if not re.fullmatch(r"FM-1_(07|09)\d*", product):
@@ -45,6 +47,9 @@ def page_of(package, version, backup=False):
         payload_of(res.read_bytes())
         meta["res"] = data_url(res.read_bytes())
     web = M.SRC / "base" / "web"
+    if boot:
+        mb = (web / "m-bootloader" / f"fm1-uboot-{M.base_site.MBOOT_VERSION}.fwsc").read_bytes()
+        meta["boot"] = {"pkg": data_url(mb), "version": M.base_site.MBOOT_VERSION, "sha256": hashlib.sha256(mb).hexdigest()}
     page = (web / "installer.html").read_text(encoding="utf-8")
     lib = "\n".join(M.strip_module((web / f).read_text(encoding="utf-8")) for f in ("fm1ports.js", "fm1pkg.js", "fm1ota.js"))
     if backup:
@@ -56,6 +61,20 @@ def page_of(package, version, backup=False):
         page = once(page, '  <p><a href="../" data-t="manual">Back to {{NAME}}</a></p>\n', "")
         page = once(page, '<p data-t="warn">', f'<p><b>A test build ({html.escape(version)}).</b> It has not run on a real '
                     'FM-1 yet.</p>\n  <p data-t="warn">')
+    if boot:                                       # (said plainly: it is the one thing here that can need more than a cable)
+        v = M.base_site.MBOOT_VERSION
+        for old, new in (
+                ('mboot: "Also install m-bootloader: hold PLAY', f'mboot: "Optional: also install m-bootloader {v}. Hold PLAY'),
+                ('mbootwhy: "An open bootloader by', 'mbootwhy: "{{NAME}} doesn\'t need it, so leave this off if you\'re not sure. It replaces the '
+                 'program that starts the FM-1. If writing it is cut off, the FM-1 may not start, and a USB cable alone may not bring it back. '
+                 'It is an open bootloader by'),
+                ('(MIT). It replaces M-VAVE\'s bootloader and stays', '(MIT). It stays'),
+                ('confirmboot: "m-bootloader is written after the firmware: the FM-1 restarts once more for it."',
+                 'confirmboot: "You chose m-bootloader too. It is written after the firmware, and the FM-1 restarts once more for it. Don\'t unplug '
+                 'the cable or switch off until this page says Done, with m-bootloader."'),
+                ('mbootwhy: "Julius Vitkauskas による', 'mbootwhy: "{{NAME}} には必要ありません。迷ったら選ばないでください。書き込みが途中で切れると FM-1 が'
+                 '起動しなくなり、USB ケーブルだけでは戻せないことがあります。Julius Vitkauskas による')):
+            page = once(page, old, new)
     conf = M.base_site.read_conf(M.SRC / "app" / "fm1.toml")
     for key, val in (("RES", conf.get("resources_what", "")), ("RES_JA", conf.get("resources_what_ja", "")), ("NAME", name),
                      ("REPO", M.REPO), ("REPO_SHORT", M.REPO.replace("https://", "")),

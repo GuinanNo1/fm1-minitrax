@@ -360,3 +360,11 @@ Standard 1.0's source with the SD build's gaps closed; standard 1.0 itself behav
 - Proven in the simulator only. To learn from Ian's FM-1: is the stick found, do samples play without gaps, how long does a project take.
 - Test: `tests/card/mt_stick.xy`. Of `tests/card/`, audition, bg, browse, cap, card, drive, fresh, lib, prep and proj fail as they did at aa8e865
   (at least some press the SEL lists that 0.9 removed; not looked into one by one); `run.sh` stops at the first of them.
+
+## m-bootloader on the site's Install page (2 Jan 2027, same branch): awaiting Ian's test and yes, not on main
+
+- Ian: "yes please. Include it as an option." Unticked, with a warning: `page_of(boot=True)` in tools/offline_installer.py, used by tools/make_pages.py for the
+  current version's page alone (not install/before.html). m-bootloader 2.4, the copy in fm1-base (`MBOOT_VERSION`); LOOM-8 0.47's page has 3.1, whose installer its
+  own notes call untested on a unit.
+- It goes to main as this one commit by itself: this branch also holds SD work that changes the standard build's bytes, and main rebuilds the public firmware.
+- The pages' emulator tests need a fresh `./build.sh --web` (no emcc in the container): the installer's were run alone, with release v1.0's package.
