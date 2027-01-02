@@ -66,13 +66,14 @@ def page_of(package, version, backup=False, boot=False):
         for old, new in (
                 ('mboot: "Also install m-bootloader: hold PLAY', f'mboot: "Optional: also install m-bootloader {v}. Hold PLAY'),
                 ('mbootwhy: "An open bootloader by', 'mbootwhy: "{{NAME}} doesn\'t need it, so leave this off if you\'re not sure. It replaces the '
-                 'program that starts the FM-1. If writing it is cut off, the FM-1 may not start, and a USB cable alone may not bring it back. '
+                 'program that starts the FM-1. Leave it off on an FM-1 bought in late 2026 or later: with the newer flash chip, one did not start after an '
+                 'earlier version. If writing it is cut off, the FM-1 may not start, and a USB cable alone may not bring it back. '
                  'It is an open bootloader by'),
                 ('(MIT). It replaces M-VAVE\'s bootloader and stays', '(MIT). It stays'),
                 ('confirmboot: "m-bootloader is written after the firmware: the FM-1 restarts once more for it."',
                  'confirmboot: "You chose m-bootloader too. It is written after the firmware, and the FM-1 restarts once more for it. Don\'t unplug '
                  'the cable or switch off until this page says Done, with m-bootloader."'),
-                ('mbootwhy: "Julius Vitkauskas による', 'mbootwhy: "{{NAME}} には必要ありません。迷ったら選ばないでください。書き込みが途中で切れると FM-1 が'
+                ('mbootwhy: "Julius Vitkauskas による', 'mbootwhy: "{{NAME}} には必要ありません。迷ったら選ばないでください。2026 年後半以降に購入した FM-1 では選ばないでください（新しいフラッシュチップの 1 台が、以前のバージョンの書き込み後に起動しませんでした）。書き込みが途中で切れると FM-1 が'
                  '起動しなくなり、USB ケーブルだけでは戻せないことがあります。Julius Vitkauskas による')):
             page = once(page, old, new)
     conf = M.base_site.read_conf(M.SRC / "app" / "fm1.toml")
