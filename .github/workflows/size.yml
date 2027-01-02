@@ -43,12 +43,15 @@ jobs:
         cargo install --locked --git https://github.com/exoticorn/upkr --rev a9e56d9d50d1f64cab7590f2c584a12b173e7715 --root "$RUNNER_TEMP/upkr" upkr
         export UPKR="$RUNNER_TEMP/upkr/bin/upkr"
         mkdir -p build/size
-        # (the standard build alone: 1.0 has no SD build yet)
+        ./build.sh --card --release 1.0 2>&1 | tee build/size/card.txt
+        cp app/build/minitrax-sd-1.0.fwsc app/build/minitrax-sd-1.0-res.bin build/size/
+        python3 tools/offline_installer.py build/size/minitrax-sd-1.0.fwsc "build/size/Install MiniTraxFM SD.html" --version "1.0 test ${GITHUB_SHA::7}"
+        node tests/offline_installer.mjs "build/size/Install MiniTraxFM SD.html"
         ./build.sh --release 1.0 2>&1 | tee build/size/build.txt
         cp app/build/minitrax-1.0.fwsc app/build/minitrax-1.0-res.bin build/size/
         python3 tools/offline_installer.py build/size/minitrax-1.0.fwsc "build/size/Install MiniTraxFM standard.html" --version "1.0 ${GITHUB_SHA::7}"
         node tests/offline_installer.mjs "build/size/Install MiniTraxFM standard.html"
-        { echo "standard:"; grep " ok  *image" build/size/build.txt; } > build/size/size.txt
+        { echo "SD:"; grep " ok  *image" build/size/card.txt; echo "standard:"; grep " ok  *image" build/size/build.txt; } > build/size/size.txt
         cat build/size/size.txt
         # the web pages (tools/make_pages.py) with this very firmware in their installer, as a folder to open from the disk:
         # kept with the run like the rest, published nowhere

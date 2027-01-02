@@ -1279,9 +1279,6 @@ static __attribute__((noinline)) int grp_pages(int g, const uint8_t **out)
 #define PGS(a, n) (*out = (a), (int)(n))
     switch (g) {
     case G_HOME:
-#if LOOM_CARD                                        /* (the card build's sixteen slots: GLO's list, as before) */
-        { static const uint8_t H2[] = {P_ARRANGE, P_SONG}; return PGS(H2, sizeof H2); }
-#endif
         return PGS(P_HOP, sizeof P_HOP);
     case G_SEQ: return PGS(P_SQP, sizeof P_SQP);
     case G_EDIT:

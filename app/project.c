@@ -1602,6 +1602,10 @@ static uint32_t slot_reads;                           /* (the simulator's count:
 #define SLOT_HEAD ((uint32_t)offsetof(settings_t, master))   /* the raw header: magic .. rsv */
 static uint16_t slot_tempo[NPROJ];
 static uint8_t slot_scenes[NPROJ];
+#if LOOM_CARD
+static char slot_name[NPROJ][NAME_LEN + 1];
+static int proj_head(const uint8_t *h, uint32_t n, char *o);
+#endif
 int project_exists(int slot)
 {
     int n;
@@ -1614,6 +1618,7 @@ int project_exists(int slot)
 #endif
 #if LOOM_CARD
     n = lproj_head(slot, io_buf, SLOT_HEAD);
+    proj_head(io_buf, n > 0 ? (uint32_t)n : 0u, slot_name[slot]);
 #else
     n = plat_store_load(OBJ_SLOT(slot, 0), io_buf, SLOT_HEAD);
 #endif
@@ -1896,6 +1901,12 @@ static int proj_head(const uint8_t *h, uint32_t n, char *o)
 }
 static int project_name(int slot, char *o)       /* a saved project's name; 0: none, or not in the flash */
 {
+#if LOOM_CARD                                        /* (the slots on the card: kept as project_exists read them) */
+    *o = 0;
+    if (project_exists(slot))
+        memcpy(o, slot_name[slot], NAME_LEN + 1);
+    return *o != 0;
+#endif
     uint8_t h[PROJ_HEAD];
     *o = 0;
     return slot < NPLACE && plat_store_head(OBJ_PROJ(slot, 0), h, sizeof h) == (int)sizeof h && proj_head(h, sizeof h, o) && *o;

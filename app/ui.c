@@ -7250,9 +7250,9 @@ static void leds(void)
             for (i = 0; i < NTRK; i++)
                 if (!perf_muted((int)i))
                     mid |= 1u << BLACK_K[i];
-        } else if (ui.page == P_PROJ) {          /* the projects on white keys 1-8 */
+        } else if (ui.page == P_PROJ) {          /* the projects on white keys 1-8 (the card build's: 1-16) */
             const int nx = playing() ? pj_next() : -1;
-            for (i = 0; i < NPLACE; i++) {
+            for (i = 0; i < NPROJ; i++) {
                 if (project_exists((int)i))
                     dim |= 1u << WHITE_K[i];
                 for (int q = 0; q < pj.n; q++)

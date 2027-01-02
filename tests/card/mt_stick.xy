@@ -1,0 +1,92 @@
+# MiniTraxFM SD with a USB stick, by the FM-1's own pages (1.0; until then the SD build had no Projects page): the port and
+# CARD set on GLO, the stick put in, its projects on Projects, two screens of eight, opened by key, SELECT, OCT+ and one
+# after the other while playing; the setting kept over a restart; the stick pulled and back. Run as drive.xy is
+wait 500
+tap GLO
+wait 200
+turn SELECT 1
+wait 100
+tap SEL
+wait 200
+tap SEL
+wait 200
+expect usbh 1
+turn SELECT 1
+wait 100
+tap SEL
+wait 1000
+expect sd_present 0
+usbdrive build/gen/usb.img
+wait 4000
+expect sd_present 1
+# three projects put on it
+mtclear
+projsave 1 First
+wait 1500
+projsave 2 Second
+wait 1500
+projsave 12 Twelfth
+wait 1500
+projpick 1
+wait 2000
+expect projslot 1
+goto Projects
+wait 200
+shot stick_projects1.png
+tapkey w11
+wait 2000
+expect projslot 12
+wait 200
+shot stick_projects2.png
+# an empty one stays shut
+tapkey w4
+wait 200
+expect projslot 12
+# SELECT to the next there is, round to the first; SEL opens it
+turn SELECT 1
+wait 100
+tap SEL
+wait 2000
+expect projslot 1
+# moving on by hand, stopped: the next there is
+tap OCT+
+wait 2000
+expect projslot 2
+tap OCT+
+wait 2000
+expect projslot 12
+# playing: SEL + a key at once, and it plays on
+tap PLAY
+wait 500
+press SEL
+tapkey w1
+release SEL
+wait 2500
+expect projslot 2
+expect playing 1
+tap PLAY
+wait 200
+# off and on again, no computer on the cable: the stick read again, the same project open
+usb unplug
+wait 5000
+reboot
+wait 1000
+expect projslot 2
+wait 6000
+expect sd_present 1
+expect projslot 2
+# pulled: a project on it is out of reach, the open one stays; back in: there again
+usbdrive out
+wait 500
+expect sd_present 0
+goto Projects
+tapkey w0
+wait 500
+expect projslot 2
+usbdrive build/gen/usb.img
+wait 4000
+expect sd_present 1
+goto Projects
+tapkey w0
+wait 2000
+expect projslot 1

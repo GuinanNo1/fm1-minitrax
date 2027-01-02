@@ -337,3 +337,22 @@ On top of 0.22 and 0.9.9 (whose chain rule this replaces). Ian chose each after 
 - **Words** (Ian: "Song" confuses): a MiniTrax Pack, made of projects. songload.c: "MiniTrax Pack arriving", "Load these projects?" ("Load this project?"),
   "MiniTrax Pack loaded", "MiniTrax Pack not loaded".
 - Tests: `mt17_edit_keys`; level_compare against 0.23: 34 tracks, 0 off.
+
+## SD 1.0 (2 Jan 2027, branch claude/project-thread-i9imv3): for Ian to test with a USB stick, not public
+
+Standard 1.0's source with the SD build's gaps closed; standard 1.0 itself behaves as before (its scenarios give the same results). Identity FM-1_09010000.
+
+- **Projects** (HOME, second press) is on the SD build too. Since SD 0.8 (0.9's lists) nothing on the FM-1 could open another of its
+  sixteen projects. White keys 1 to 16, eight on the screen at a time (`draw_projs`: the eight with the highlight, else the open one's).
+  Names come with `project_exists`'s read (`slot_name`), kept in RAM.
+- **Opening another** no longer writes the one leaving to the card when its files are the same already (`lp_file_same`, lproj.c).
+  In the simulator, with the USB drive's times as measured in December 2026, opening one of Ian's songs holds the FM-1 1.6 to 3.6 s, so a project
+  chain has a gap there that the standard build has not.
+- **The stick, on the FM-1**: GLO, USB, SEL; USB PORT, SEL (host); CARD, SEL (USB drive). FAT32 in an MBR: no exFAT, no GPT.
+- Not as the standard build: four tracks of samples (a Circuit Rhythm song needs eight), and PRESET offers only the open project's trax patches.
+- **Ian's test folder** was made with the converter's own code (2.0, `convertSong` in web-converter/site/js/job.js on branch k8rcsq, its card
+  firmware at aa8e865), a slot a song, with `mtrecall` let through and MIDI 1 and 2 `levelled` as for the standard version. The public page hides its SD
+  choice and does neither yet. Synth tracks measured the same as standard 1.0's, project by project; samples are whole and at their own rate.
+- Proven in the simulator only. To learn from Ian's FM-1: is the stick found, do samples play without gaps, how long does a project take.
+- Test: `tests/card/mt_stick.xy`. Of `tests/card/`, audition, bg, browse, cap, card, drive, fresh, lib, prep and proj fail as they did at aa8e865
+  (at least some press the SEL lists that 0.9 removed; not looked into one by one); `run.sh` stops at the first of them.

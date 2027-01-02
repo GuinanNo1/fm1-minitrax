@@ -41,7 +41,7 @@ static struct {
                                                       * entry is OCT+'s own */
     uint8_t ended;                                   /* stopped by AT END: PLAY starts from the first again */
     uint8_t seen;                                    /* nm read */
-    char nm[NPLACE][NAME_LEN + 1];
+    char nm[NPROJ][NAME_LEN + 1];
 } pj = {.pos = 0xFF};
 static uint8_t pj_live;                              /* a project loaded on the way from one to the next */
 static int pj_next(void)                             /* the slot that plays after this project, -1: none */
@@ -61,11 +61,9 @@ static void pj_names(void)
     if (pj.seen)
         return;
     pj.seen = 1;
-#if !LOOM_CARD
-    for (int i = 0; i < NPLACE; i++)
+    for (int i = 0; i < NPROJ; i++)
         if (!project_name(i, pj.nm[i]) && project_exists(i))
             s_cat(pj.nm[i], "Project");
-#endif
 }
 
 /* ---- swing: every pattern's groove together, in %, as the Tracks (50: straight) */
@@ -409,17 +407,19 @@ static void draw_projs(void)
     const int lit = nx >= 0 && (pj.wait ? 1 : fast ? (seq.step_tick & 1u) == 0 : beat_on());
     uint32_t in = 0, h;
     char t[4];
+    /* eight at a time: the card build's sixteen are two screens, the one shown with the highlight on it, or the open project */
+    const int first = (ui.hi ? ui.hi - 1 : proj_slot < NPROJ ? proj_slot : 0) / 8 * 8;
     pj_names();
     for (int i = 0; i < pj.n; i++)
         in |= 1u << pj.q[i];
     h = hash_u(hash_tag(0xA7u), in | (uint32_t)lit << 16 | (uint32_t)ui.hi << 17 | (uint32_t)(nx + 1) << 23);
     h = hash_u(h, (uint32_t)proj_slot);
-    for (int i = 0; i < NPLACE; i++)
+    for (int i = first; i < first + 8; i++)
         h = hash_s(hash_u(h, (uint32_t)project_exists(i)), pj.nm[i]);
     if (!begin_main(h))
         return;
-    for (int i = 0; i < NPLACE; i++) {
-        const int32_t x = 5 + i / 4 * 117, y = 2 + i % 4 * 49;
+    for (int i = first; i < first + 8; i++) {
+        const int32_t x = 5 + i % 8 / 4 * 117, y = 2 + i % 4 * 49;
         const int have = project_exists(i), on = i == proj_slot;
         const uint16_t c = on ? SCENE_GREEN : !have ? K_BG : (in >> i & 1u) || i == nx ? ink_mix(SCENE_GREEN, 6) : K_PANEL2;
         const uint16_t fg = on ? K_BG : have ? K_TEXT : K_FAINT;

@@ -53,6 +53,7 @@ static int play_slot(void)                           /* PLAY: the chain from its
 /* ---- projects: one after the other. The sequencer stops as the project's cycle ends (seq.leave), and the next is loaded
  * and started at once */
 static void do_load_proj(void);
+static void say_card_needed(void);
 static uint8_t pj_start;                             /* loaded, to be started once the one before has stopped */
 static void pj_started(void)
 {
@@ -124,9 +125,9 @@ static void proj_on(int d)
             say_no("LAST", "of the chain");
             return;
         }
-        n = proj_slot < NPLACE ? proj_slot : NPLACE - 1;
-        for (int i = 0; i < NPLACE; i++) {
-            n = (n + 1) % NPLACE;
+        n = proj_slot < NPROJ ? proj_slot : NPROJ - 1;
+        for (int i = 0; i < NPROJ; i++) {
+            n = (n + 1) % NPROJ;
             if (project_exists(n))
                 break;
         }
@@ -161,8 +162,12 @@ static void proj_press(int k, int w)                 /* a project's key (k < 0: 
 {
     char t[24];
     int a = -1;
-    if (w >= NPLACE)
+    if (w >= NPROJ)
         return;
+    if (project_away(w)) {                           /* (the card build: no card or USB drive in) */
+        say_card_needed();
+        return;
+    }
     if (!project_exists(w)) {
         s_num(t, "PROJECT ", (uint32_t)w + 1u);
         say_no(t, "is empty");
@@ -354,7 +359,7 @@ static void perf_now_key(int k, int w)               /* SEL held + a white key: 
     ui.kmode[k] = KM_IDLE;
     ui.btn_used |= 1u << B_SEL;
     if (ui.page == P_PROJ) {
-        if (w < NPLACE && project_exists(w))
+        if (w < NPROJ && project_exists(w))
             proj_now(w);
         return;
     }
@@ -557,9 +562,9 @@ static int perf_select(int d)                        /* SELECT a step: 0 the pag
         ui.scene_pg = (uint8_t)(n / 16);
         break;
     case P_PROJ:
-        n = ui.hi ? ui.hi - 1 : proj_slot < NPLACE ? proj_slot : 0;
-        for (int i = 0; i < NPLACE; i++) {
-            n = (n + d + NPLACE) % NPLACE;
+        n = ui.hi ? ui.hi - 1 : proj_slot < NPROJ ? proj_slot : 0;
+        for (int i = 0; i < NPROJ; i++) {
+            n = (n + d + NPROJ) % NPROJ;
             if (project_exists(n))
                 break;
         }

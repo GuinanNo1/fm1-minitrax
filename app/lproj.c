@@ -89,6 +89,24 @@ static void lp_forget(int slot)                       /* what project.c knew of 
         stored_known[OBJ_SLOT(slot, k)] = 0;
     slots_forget();
 }
+/* object k's file already is these n bytes (c: their CRC): left alone, so a project only opened costs the card no writes on
+ * its way out, and the next one plays sooner */
+static int lp_file_same(int slot, int k, uint32_t n, uint32_t c)
+{
+    char p[LP_NAME];
+    FIL f;
+    FILINFO fi;
+    uint8_t h[4];
+    UINT got = 0;
+    lp_name(p, slot, k, 0);
+    if (!n)
+        return f_stat(p, &fi) == FR_NO_FILE;
+    if (f_open(&f, p, FA_READ) != FR_OK)
+        return 0;
+    const int same = (uint32_t)f_size(&f) == n + 4u && f_read(&f, h, 4, &got) == FR_OK && got == 4u && get32(h) == c;
+    f_close(&f);
+    return same;
+}
 /* the slot from the flash to the card: every object's file written and read back, then its flash copies erased */
 static int lp_out(int slot)
 {
@@ -97,6 +115,8 @@ static int lp_out(int slot)
         if (n < 0)
             n = 0;
         const uint32_t c = crc32_of(io_buf, (uint32_t)n);
+        if (lp_file_same(slot, k, (uint32_t)n, c))
+            continue;
         if (lp_file_save(slot, k, io_buf, (uint32_t)n, 0))
             return -1;
         if (n && (lp_file_load(slot, k, io_buf, PLAT_STORE_MAX, 0) != n || crc32_of(io_buf, (uint32_t)n) != c))
@@ -119,6 +139,8 @@ static int lp_copy(int slot)
         if (n < 0)
             n = 0;
         const uint32_t c = crc32_of(io_buf, (uint32_t)n);
+        if (lp_file_same(slot, k, (uint32_t)n, c))
+            continue;
         if (lp_file_save(slot, k, io_buf, (uint32_t)n, 0))
             return -1;
         if (n && (lp_file_load(slot, k, io_buf, PLAT_STORE_MAX, 0) != n || crc32_of(io_buf, (uint32_t)n) != c))

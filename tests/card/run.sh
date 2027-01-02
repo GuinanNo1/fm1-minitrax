@@ -101,6 +101,11 @@ FM1B_SD_IMAGE=build/gen/card.img app/build/host/minitrax-sd_host tests/card/driv
     || { cat build/card/drive.txt; exit 1; }
 if grep -q FAIL build/card/drive.txt; then grep FAIL build/card/drive.txt; exit 1; fi
 grep -c "  ok" build/card/drive.txt | sed "s/^/drive.xy: /; s/$/ checks ok/"
+# MiniTraxFM: a USB stick set up and its projects opened on the FM-1's own pages (tests/card/mt_stick.xy)
+"$PY" tests/card/make_image.py build/gen/card.img && cp build/gen/card.img build/gen/usb.img
+app/build/host/minitrax-sd_host tests/card/mt_stick.xy build/card > build/card/mt_stick.txt 2>&1 || { cat build/card/mt_stick.txt; exit 1; }
+if grep -q FAIL build/card/mt_stick.txt; then grep FAIL build/card/mt_stick.txt; exit 1; fi
+grep -c "  ok" build/card/mt_stick.txt | sed "s/^/mt_stick.xy: /; s/$/ checks ok/"
 # custom slices on a card sample: the track's own edits, their starts kept in flash (tests/card/slices.xy)
 "$PY" tests/card/make_image.py build/gen/card.img
 "$PY" -c "import sys; sys.path[:0] = ['tools', 'tests/card']; import make_image
